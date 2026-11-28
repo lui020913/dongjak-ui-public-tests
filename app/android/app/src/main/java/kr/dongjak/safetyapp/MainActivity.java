@@ -21,6 +21,8 @@ import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapLibreMapOptions;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.android.style.sources.Source;
 
 public class MainActivity extends BridgeActivity {
     private MapView nativeView;
@@ -97,6 +99,32 @@ public class MainActivity extends BridgeActivity {
         return new CameraPosition.Builder().target(new LatLng(lat,lng)).zoom(zoom).tilt(pitch).bearing(bearing).build();
     }
     void syncCamera(PluginCall call){runOnUiThread(()->{try{latestCamera=readCamera(call);if(nativeMap!=null)nativeMap.setCameraPosition(latestCamera);call.resolve();}catch(Exception error){call.reject("camera",error);}});}
+    void updateSources(PluginCall call){
+        runOnUiThread(()->{
+            try{
+                if(!visible||nativeMap==null||nativeMap.getStyle()==null)throw new IllegalStateException("Native style unavailable");
+                JSONObject changes=call.getObject("sources");
+                if(changes==null)throw new IllegalArgumentException("sources");
+                Style style=nativeMap.getStyle();
+                java.util.Iterator<String> ids=changes.keys();
+                // Validate all IDs before applying any updates.
+                while(ids.hasNext()){
+                    String id=ids.next();
+                    Source source=style.getSource(id);
+                    if(!(source instanceof GeoJsonSource))throw new IllegalArgumentException("Not a GeoJSON source: "+id);
+                    String payload=changes.getString(id);
+                    if(payload.length()>35000000)throw new IllegalArgumentException("Source too large: "+id);
+                    new JSONObject(payload);
+                }
+                ids=changes.keys();
+                while(ids.hasNext()){
+                    String id=ids.next();
+                    ((GeoJsonSource)style.getSource(id)).setGeoJson(changes.getString(id));
+                }
+                call.resolve();
+            }catch(Exception error){call.reject("Native source update failed",error);}
+        });
+    }
     void hideNative(){
         generation++;visible=false;
         if(pending!=null){PluginCall canceled=pending;pending=null;canceled.reject("Native snapshot superseded");}
