@@ -17,15 +17,17 @@ test('stationary phone rotation supplies absolute heading independently of GPS f
 test('one ground-aligned GPS marker is shared by all three modes',()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
  assert.match(main,/gpsCompass=startNavigationCompass\(window,updateGpsDirection\)/);
- assert.match(main,/pitchAlignment:'map',rotationAlignment:'map'/);
+ const renderer=readFileSync(new URL('../src/ground-gps-renderer.mjs',import.meta.url),'utf8');
+ assert.match(renderer,/'circle-pitch-alignment':'map'/);
+ assert.match(renderer,/'icon-pitch-alignment':'map','icon-rotation-alignment':'map'/);
  assert.match(main,/signedHeadingDelta\(heading,gpsArrowRotation\)/);
  assert.doesNotMatch(main,/heading-map\.getBearing\(\)/);
- assert.match(main,/marker\.append\(pulse,arrow\)/);
+ assert.match(main,/gpsRenderer.set\(gpsLastPosition,gpsArrowRotation\)/);
  assert.match(main,/if\(owner!==gpsPositionOwner\(\)\|\|!pos.every\(Number.isFinite\)\)return false/);
  assert.match(main,/if\(time<gpsLastFixAt\)return false/);
  for(const owner of ['map','walk','transit'])assert.ok(main.includes("paintGpsPosition('"+owner+"'"));
  assert.doesNotMatch(main,/\b(?:navMarker|transitGuideMarker)\b/);
- assert.equal((main.match(/gpsMarker=new maplibregl\.Marker/g)||[]).length,1);
+ assert.equal((main.match(/gpsRenderer\?\?=createGroundGpsRenderer/g)||[]).length,1);
  assert.match(main,/if\(wasGuiding\)releaseGuideGpsMarker\(\)/);
  assert.match(main,/if\(wasActive\)releaseGuideGpsMarker\(\)/);
 });
