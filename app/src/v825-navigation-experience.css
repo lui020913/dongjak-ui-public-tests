@@ -5,20 +5,6 @@
     display:none!important;visibility:hidden!important;pointer-events:none!important;
   }
 }
-/* The marker is created only by the real GPS watchPosition callback. */
-html body #app#app#app.route-guiding .maplibregl-marker.nav-position-dot{
-  width:25px!important;height:25px!important;min-width:25px!important;min-height:25px!important;
-  display:block!important;visibility:visible!important;opacity:1!important;
-  border:4px solid #fff!important;border-radius:50%!important;
-  background:#1268f3!important;box-shadow:0 0 0 7px rgba(39,118,248,.22),0 2px 14px rgba(0,45,116,.48)!important;
-  z-index:6500!important;pointer-events:none!important;overflow:visible!important;
-}
-html body #app#app#app.route-guiding .maplibregl-marker.nav-position-dot::after{
-  content:'내 위치';position:absolute;top:-34px;left:50%;transform:translateX(-50%);
-  padding:4px 8px;white-space:nowrap;font:700 12px/1.3 'Pretendard Variable',sans-serif;
-  color:#104fbd;border:1px solid #b7d5ff;border-radius:9px;background:#fff;
-  box-shadow:0 3px 9px rgba(0,0,0,.15);pointer-events:none;
-}
 html body #app#app#app.route-guiding #nav-live-card:not([hidden]){
   box-sizing:border-box!important;animation:none!important;
   max-width:520px!important;
