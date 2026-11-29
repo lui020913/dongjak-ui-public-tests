@@ -291,7 +291,7 @@ let gpsFollow = true;
 let gpsLastPosition = null;
 let gpsLastAccuracy = 0;
 let gpsLastFixAt = 0;
-let gpsCompass=null,gpsDeviceHeading=NaN,gpsCourseHeading=NaN,gpsArrowRotation=NaN;
+let gpsCompass=null,gpsCourseHeading=NaN,gpsArrowRotation=NaN;
 const outsideDistrictAlert=createOutsideDistrictNotifier(()=>toast('현재 위치는 동작구가 아닙니다. 동작구 내 보행안전 정보 중심으로 제공됩니다.'));
 const GPS_AUTO_KEY = 'dongjak_gps_tracking_optin_v1714';
 // 구버전의 자동 위치 재개 기록 제거: 사용자가 위치 버튼을 눌렀을 때만 시작합니다.
@@ -1135,7 +1135,6 @@ function onGpsPosition(position){
   if(!coords||!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
   const lng=coords.longitude,lat=coords.latitude;
   if(!paintGpsPosition('map',[lng,lat],coords.accuracy,coords.heading,position.timestamp))return;
-  gpsDeviceHeading=gpsCompass?.heading()??NaN;
   outsideDistrictAlert.check(lng,lat,boundaryGeometry,gpsLastAccuracy);
   if(gpsFollow && mapReady && app.dataset.tab==='map'){
     const center=map.getCenter();
@@ -1148,7 +1147,7 @@ function onGpsPosition(position){
 function stopGpsTracking({forget=false}={}){
   if(gpsWatchId!==null)stopDeviceWatch(gpsWatchId);
   gpsWatchId=null;gpsStarting=false;
-  gpsCompass?.stop();gpsCompass=null;gpsDeviceHeading=NaN;gpsCourseHeading=NaN;gpsArrowRotation=NaN;updateGpsDirection();
+  gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map'){gpsCourseHeading=NaN;gpsArrowRotation=NaN;}updateGpsDirection();
   if(forget){try{localStorage.removeItem(GPS_AUTO_KEY);}catch{}}
   renderGpsStatus(false);
 }
@@ -1165,7 +1164,7 @@ async function startGpsTracking({manual=false}={}){
   if(gpsStarting)return;
   gpsStarting=true;
   // Request iOS orientation permission in the actual GPS button gesture.
-  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,heading=>{gpsDeviceHeading=heading;updateGpsDirection();});
+  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,updateGpsDirection);
   if(manual)toast('위치 권한을 확인하고 계속 추적합니다.');
   try{
     const id=await startDeviceWatch(onGpsPosition,error=>{
@@ -1176,7 +1175,7 @@ async function startGpsTracking({manual=false}={}){
     gpsWatchId=id;
   }catch(error){
     gpsStarting=false;
-    gpsCompass?.stop();gpsCompass=null;gpsDeviceHeading=NaN;gpsCourseHeading=NaN;updateGpsDirection();
+    gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map')gpsCourseHeading=NaN;updateGpsDirection();
     if(errorLocationCode(error)===1)stopGpsTracking({forget:true});
     if(manual)toast('GPS 추적을 시작하지 못했습니다. 위치 권한을 확인해 주세요.');
     return;
@@ -4273,8 +4272,8 @@ function clearTransitGuideCamera(){
 function paintTransitGuideFix(position){
  const fix=transitFollowFix(position);
  if(!fix||!transitGuideActive||!transitPreview||app.dataset.tab!=='map'||(transitGuideLast&&fix.timestamp<=transitGuideLast.timestamp))return;
+ if(!paintGpsPosition('transit',fix.coords,fix.accuracy,position.coords.heading,fix.timestamp))return;
  transitGuideLast=fix;
- if(!paintGpsPosition('transit',fix.coords,position.coords.accuracy,position.coords.heading,fix.timestamp))return;
  if(transitGuideFollow)followTransitGuideCamera(fix.coords);
 }
 function followTransitGuideCamera(coords){
