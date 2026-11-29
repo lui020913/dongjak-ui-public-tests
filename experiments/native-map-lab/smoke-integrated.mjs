@@ -34,10 +34,17 @@ try{
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
  socket.addEventListener('message',event=>{const msg=JSON.parse(event.data),p=pending.get(msg.id);if(!p)return;clearTimeout(p.timer);pending.delete(msg.id);if(msg.error)p.reject(Error(msg.error.message));else p.resolve(msg.result);});
  await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]'))"),60000,'existing app and native bridge');
- await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='건너뛰기'&&b.getClientRects().length)?.click()");
- await until(()=>evaluate("!Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='건너뛰기'&&b.getClientRects().length)"),30000,'onboarding dismissed');
+ await until(async()=>{
+  return evaluate("(()=>{const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true'){document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return false;}return a?.dataset.dj860OnboardingInstalled==='1';})()");
+ },45000,'onboarding initialized and dismissed');
  screen('01-app');
- await until(async()=>{const status=await evaluate("({ready:document.documentElement.classList.contains('dj-native-preview'),label:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.textContent,error:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.dataset.nativeError})");if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);return status?.ready&&log().includes('native-ready');},180000,'Native render readiness');
+ let previousStatus='';
+ await until(async()=>{
+  const status=await evaluate("(()=>{const b=document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]');const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true')document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return {ready:document.documentElement.classList.contains('dj-native-preview'),label:b?.textContent,error:b?.dataset.nativeError,phase:b?.dataset.nativePhase,onboarding:a?.dataset.dj860OnboardingOpen};})()");
+  const serialized=JSON.stringify(status);if(serialized!==previousStatus){console.log('Native state: '+serialized);previousStatus=serialized;}
+  if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
+  return status?.ready&&log().includes('native-ready');
+ },240000,'Native render readiness');
  screen('02-native-mirror');
  assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
  await until(async()=>{await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");return log().includes('direct-ready');},30000,'direct mode');

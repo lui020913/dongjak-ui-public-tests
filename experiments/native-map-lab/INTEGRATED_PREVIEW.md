@@ -12,3 +12,6 @@ CI now runs an isolated emulator after building the APK. It checks app launch, N
 
 ## Failed runtime gate and recovery
 Run 46206087393 compiled successfully but actual Android smoke failed: Native reverted to GL. Screenshot showed first-run onboarding still open. The diagnostic artifact had an empty filtered log, so the precise Native error is not established. This checkpoint dismisses onboarding in the smoke, delays snapshot until onboarding closes, records exact bridge error and Java load milestones, extends the initial rendering deadline to 90 seconds, and includes diagnostic logs in CI output. Do not label this fixed until native-ready and direct gesture return pass. No visual precision reductions.
+
+## Bootstrap readiness checkpoint
+Run 46272782407 passed compilation and source CI but the emulator made no Native snapshot request. The old readiness gate used GL isStyleLoaded(), which can stay false during source streaming; the onboarding check also inferred visibility from unrelated button geometry. Bootstrap now checks the actual onboarding owner flag and a serializable nonempty style; later source changes still synchronize. The smoke test logs readiness transitions and dismisses the actual onboarding owner. Native render correctness remains unverified until runtime test passes.
