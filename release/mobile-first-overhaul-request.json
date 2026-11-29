@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.297",
+  "application_version": "9.2.298",
   "public_work_branch": "main",
-  "purpose": "1·2차 미사용 파일 정리: 구형 런타임 3개 제거, 오프라인 야간 분석 자료와 보호구역 연구 자료 원본 보존 후 공개 폴더에서 분리(총 5.86 MB). CPU 프로파일 기반 지하철 광역 표시 확대 구간 최적화, 기존 LOD·해상도·표시 기준 유지. 성능 회귀 검증 및 소스 CI 통과. 사용자 요청에 따른 운영 배포와 모바일 QA 병렬 실행, 기본 출처·API 검증 및 롤백 유지.",
-  "attempt": 542,
+  "purpose": "건물 레이어 전환 개선(PR #648): GIS 건물 공개 전에 기존 건물 마스크 적용 및 렌더링 안정화 확인, 기존 LOD·색상·단계적 타일 로딩 유지. 소스 CI, 모바일 호환성, 실제 중앙대·흑석동 건물 모션 검증 및 대중교통 회귀 검사 통과. 보호된 프리뷰 및 운영 배포 절차와 출처·API 검증 유지.",
+  "attempt": 543,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
