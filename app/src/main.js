@@ -3,6 +3,7 @@ import {registerNativeBuildingProtocol,isolateNativeBuildingTiles} from './nativ
 import {BUS_GROUP_EXPAND_ZOOM} from './bus-display-grouping.mjs';
 import {installSiteLanduse} from './site-landuse-palette.mjs';
 import {loadSeoulBoundary,getSeoulBoundary} from './seoul-transit-boundary.mjs';
+import {createGroundGpsRenderer} from './ground-gps-renderer.mjs';
 import {sameBusTransfer,transitFollowFix} from './transit-transfer-guidance.mjs';
 import {installReviewedBaseRoads} from './reviewed-base-road-layer.mjs';
 import {installCommunityActivity} from './community-activity.js';
@@ -299,7 +300,7 @@ try{localStorage.removeItem(GPS_AUTO_KEY);}catch{}
 
 let boundaryGeometry = null;
 let boundaryBounds = null;
-let gpsMarker = null;
+let gpsRenderer=null,gpsMarkerVisible=false;
 let pendingMarker = null;
 let points = [];
 let chosenLocation = null;
@@ -1093,20 +1094,17 @@ function gpsPositionOwner(){
   return navMode==='gps'?'walk':transitGuideActive?'transit':'map';
 }
 function updateGpsDirection(){
-  const arrow=gpsMarker?.getElement()?.querySelector('.dj-current-position-heading');
-  if(!arrow)return;
+  if(!gpsMarkerVisible||!gpsRenderer)return;
   const owner=gpsPositionOwner();
   const compassHeading=owner==='walk'?navCompass?.heading():owner==='transit'?(transitGuideCompass||gpsCompass)?.heading():gpsCompass?.heading();
   const course=owner==='walk'&&Number.isFinite(navMovementHeading)?navMovementHeading:gpsCourseHeading;
   const heading=Number.isFinite(compassHeading)?compassHeading:Number.isFinite(course)?course:NaN;
   if(!Number.isFinite(heading)||(owner==='map'&&!gpsStarting&&gpsWatchId===null)){
-    arrow.hidden=true;gpsArrowRotation=NaN;return;
+    gpsArrowRotation=NaN;gpsRenderer.set(gpsLastPosition,NaN);return;
   }
-  // MapLibre applies camera bearing and pitch to the outer marker. The inner
-  // arrow is absolute north-referenced heading, not screen-relative heading.
+  // Map-plane symbol rotation uses absolute north-referenced heading.
   gpsArrowRotation=Number.isFinite(gpsArrowRotation)?gpsArrowRotation+signedHeadingDelta(heading,gpsArrowRotation):heading;
-  arrow.style.transform='rotate('+gpsArrowRotation+'deg)';
-  arrow.hidden=false;
+  gpsRenderer.set(gpsLastPosition,gpsArrowRotation);
 }
 function paintGpsPosition(owner,pos,accuracy,heading,timestamp=Date.now()){
   if(owner!==gpsPositionOwner()||!pos.every(Number.isFinite))return false;
@@ -1114,20 +1112,14 @@ function paintGpsPosition(owner,pos,accuracy,heading,timestamp=Date.now()){
   if(time<gpsLastFixAt)return false;
   gpsLastFixAt=time;gpsLastPosition=pos;gpsLastAccuracy=Number(accuracy)||0;
   gpsCourseHeading=Number.isFinite(heading)&&heading>=0?heading:NaN;
-  if(!gpsMarker){
-    const marker=document.createElement('div');marker.className='dj-current-position-marker';
-    marker.setAttribute('aria-label','현재 GPS 위치');
-    const pulse=document.createElement('span');pulse.className='dj-current-position-pulse';
-    const arrow=document.createElement('span');arrow.className='dj-current-position-heading';arrow.hidden=true;arrow.setAttribute('aria-hidden','true');
-    marker.append(pulse,arrow);
-    gpsMarker=new maplibregl.Marker({element:marker,anchor:'center',pitchAlignment:'map',rotationAlignment:'map'}).setLngLat(pos).addTo(map);
-  }else gpsMarker.setLngLat(pos);
+  gpsRenderer??=createGroundGpsRenderer(map,document);
+  gpsMarkerVisible=true;
   updateGpsDirection();
   return true;
 }
 function releaseGuideGpsMarker(){
   if(gpsPositionOwner()!=='map')return;
-  if(!gpsStarting&&gpsWatchId===null){gpsMarker?.remove();gpsMarker=null;gpsArrowRotation=NaN;}
+  if(!gpsStarting&&gpsWatchId===null){gpsRenderer?.clear();gpsMarkerVisible=false;gpsArrowRotation=NaN;}
   else updateGpsDirection();
 }
 function onGpsPosition(position){
