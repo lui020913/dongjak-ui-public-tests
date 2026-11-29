@@ -1464,7 +1464,7 @@ html body #app#app#app #map-safety-controls #sangdo-bocha-toggle[aria-pressed="t
   }
  }
  /* Marker outer transform belongs to MapLibre. Animate only a square child,
-    in the viewport plane; never scale its axes independently. */
+    in its own local plane; MapLibre applies map pitch and bearing. */
  html body #app#app#app#app .dj-current-position-marker {
   width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;
   box-sizing:border-box!important;border-radius:50%!important;aspect-ratio:1!important;overflow:visible!important;
