@@ -47,7 +47,8 @@ try{
  },240000,'Native render readiness');
  screen('02-native-mirror');
  assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
- await until(async()=>{await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");return log().includes('direct-ready');},30000,'direct mode');
+ await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");
+ await until(()=>log().includes('direct-ready'),110000,'direct mode (single queued request)');
  screen('03-native-direct');
  const size=adb('shell','wm','size').match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
  const [w,h]=size;

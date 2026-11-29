@@ -18,3 +18,6 @@ Run 46272782407 passed compilation and source CI but the emulator made no Native
 
 ## Glyph compatibility checkpoint
 Run 46276057053 reached Native initialization but failed the full-frame gate. Logs show repeated HTTP 404s for Korean/CJK glyph ranges requested from a four-font composed stack. Native now explicitly enables local ideograph generation with Android system sans-serif, and static symbol font stacks use their first (preferred-weight) font rather than a combined remote stack. Text content and label layers are retained. This changes font fallback behavior; verify Korean labels and the full frame in the emulator before accepting. Additional runtime errors may remain.
+
+## Direct interaction priority
+Run 46279132542 reached native-ready repeatedly with no glyph failures in the retrieved log; the direct gesture gate timed out because structural refreshes competed with direct entry. A direct request now queues behind the current style/camera call and prevents subsequent snapshot work until direct mode starts or is cancelled. The button stays visible during refresh after the first successful frame. The emulator uses a single click rather than repeated clicks. Native parser warnings remain; layer-by-layer equivalence and physical device FPS are not established.
