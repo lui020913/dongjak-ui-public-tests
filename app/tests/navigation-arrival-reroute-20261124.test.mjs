@@ -33,9 +33,10 @@ test('real turn geometry yields a distance-specific Korean cue',()=>{
   assert.equal(nextTurnCue(turns[0],60,new Set([cue.key])),null);
   assert.notEqual(voiceCueKey(2,60),voiceCueKey(2,20));
 });
-test('nearby sheet and screen-space marker use scoped canonical CSS',()=>{
+test('nearby sheet CSS and map-plane GPS renderer use canonical styling',()=>{
   const css=read('src/mobile-ui/current.css');
   assert.match(css,/:has\(#ped-tools-panel:not\(\[hidden\]\)\) .map-actions/);
-  assert.match(css,/dj-round-location-pulse/);
-  assert.match(css,/width:38px!important;height:38px!important/);
+  const renderer=read('src/ground-gps-renderer.mjs');
+  assert.match(renderer,/circle\(GPS_LAYERS\[0\],19/);
+  assert.match(renderer,/'circle-pitch-alignment':'map','circle-pitch-scale':'map'/);
 });
