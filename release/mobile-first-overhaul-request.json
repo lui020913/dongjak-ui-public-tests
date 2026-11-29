@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.299",
+  "application_version": "9.2.300",
   "public_work_branch": "main",
-  "purpose": "PR #649: 도보 안내 PRI 색상 및 미확인 구간 빗금, 길찾기 220ms 크로스페이드. 필수 소스 CI와 실제 경로 탐색 및 모바일 호환성 통과, 동일 앱 코드의 Preview 배포 성공. 사용자 요청에 따라 기존 운영 우선 배포 방식으로 전환하고 추가 모바일 QA 병렬 실행. 보호된 운영 환경과 출처·API·롤백 검증 유지.",
-  "attempt": 545,
+  "purpose": "PR #650: 현재 위치 원형 마커·파동·방향 화살표의 지도 3D 기울기 및 회전 연동, 일반 GPS·도보·대중교통 안내 위치 마커 단일화 및 안내 종료 시 기존 GPS 복귀. 별도 기능 변경 없음. 전체 필수 CI 통과. 운영 우선 배포 및 추가 QA 병렬 진행.",
+  "attempt": 546,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
