@@ -8,6 +8,7 @@ import {revealSurface,exitSurface,cancelSurfaceMotion} from './surface-motion-fa
  */
 import {routeComparisonItems,sameRoute,metersLabel} from './v804-route-comparison.js';
 import './route-experience.css';
+import './route-crossfade.css';
 import {mountTransitDetail} from './transit-route-detail.js';
 import {recentPlaces} from './v815-place-store.js';
 import {TEAM_FACTORS} from './pri-data.mjs';
@@ -135,8 +136,10 @@ export function mountWalkingRouteExperience(doc=document,win=window){
   const stopPreview=add('button','dj-walk-close');stopPreview.type='button';
   stopPreview.innerHTML='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';stopPreview.setAttribute('aria-label','길찾기 종료');
   top.append(backBtn,head,stopPreview);app.append(top);
+  const crossfade=()=>win.CSS?.supports?.('transition-behavior','allow-discrete');
   const leavePreview=id=>{
     if(app.dataset.djRouteStage!=='preview'||mapCard.hidden)return;
+    if(crossfade()){byId(id)?.click();return;}
     exitSurface(mapCard,()=>{if(app.dataset.djRouteStage==='preview'&&!mapCard.hidden)byId(id)?.click();});
   };
   on(backBtn,'click',()=>leavePreview('route-map-edit'));
@@ -390,7 +393,7 @@ export function mountWalkingRouteExperience(doc=document,win=window){
     oldStage=stage;app.dataset.djRouteStage=stage;
     if(stage!=='preview')closePriHelp();
     cancelSurfaceMotion(mapCard);
-    if(stage==='preview')revealSurface(mapCard);
+    if(stage==='preview'&&!crossfade())revealSurface(mapCard);
     shield.hidden=stage!=='guiding';
     if(stage!=='input')restoreInputFooter();
     mapActions.hidden=stage!=='input';
