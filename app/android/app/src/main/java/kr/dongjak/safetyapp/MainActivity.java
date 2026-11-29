@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.util.Log;
+import android.content.pm.ApplicationInfo;
 import android.view.ViewGroup;
 import android.view.View;
 import android.view.Gravity;
@@ -36,12 +38,13 @@ public class MainActivity extends BridgeActivity {
     private PluginCall pending,directCall;
     private Button returnButton;
     private boolean webPausedForDirect;
-    private CameraPosition latestCamera;
+    private CameraPosition latestCamera,directStartCamera;
     private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state) {
         registerPlugin(NativePreviewPlugin.class);
         super.onCreate(state);
         MapLibre.getInstance(this);
+        if((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
     }
     void showSnapshot(PluginCall call){
         runOnUiThread(()->{
@@ -60,6 +63,10 @@ public class MainActivity extends BridgeActivity {
                     nativeView.setVisibility(View.INVISIBLE);
                     nativeView.setClickable(false);
                     nativeView.onCreate(null);
+                    nativeView.addOnDidFailLoadingMapListener(message->{
+                        Log.e("DJNativePreview","Native map load failed: "+message);
+                        if(pending!=null){PluginCall failed=pending;pending=null;hideNative();failed.reject("Native map load failed: "+message);}
+                    });
                     parent.addView(nativeView,0,new ViewGroup.LayoutParams(-1,-1));
                     if(started)nativeView.onStart();
                     if(resumed)nativeView.onResume();
@@ -89,7 +96,7 @@ public class MainActivity extends BridgeActivity {
                                 if(token!=generation||pending!=call){if(nativeView!=null)nativeView.removeOnDidFinishRenderingFrameListener(listener[0]);return;}
                                 if(!fully)return;
                                 nativeView.removeOnDidFinishRenderingFrameListener(listener[0]);
-                                pending=null;visible=true;web.setBackgroundColor(Color.TRANSPARENT);call.resolve();
+                                pending=null;visible=true;web.setBackgroundColor(Color.TRANSPARENT);Log.i("DJNativePreview","native-ready");call.resolve();
                             };
                             nativeView.addOnDidFinishRenderingFrameListener(listener[0]);
                             nativeView.invalidate();
@@ -138,7 +145,7 @@ public class MainActivity extends BridgeActivity {
                 if(!visible||nativeMap==null||nativeView==null||directCall!=null){call.reject("Native comparison unavailable");return;}
                 latestCamera=readCamera(call);
                 nativeMap.setCameraPosition(latestCamera);
-                directCall=call;
+                directCall=call;directStartCamera=latestCamera;
                 WebView web=getBridge().getWebView();
                 web.setVisibility(View.INVISIBLE);
                 web.onPause();webPausedForDirect=true;
@@ -150,6 +157,7 @@ public class MainActivity extends BridgeActivity {
                 params.setMargins(margin,margin,margin,margin);
                 addContentView(returnButton,params);
                 returnButton.setOnClickListener(v->exitDirect(true));
+                Log.i("DJNativePreview","direct-ready");
             }catch(Exception error){directCall=null;exitDirect(false);call.reject("Native direct mode failed",error);}
         });
     }
@@ -168,7 +176,9 @@ public class MainActivity extends BridgeActivity {
                 JSObject p=new JSObject();
                 p.put("lng",latestCamera.target.getLongitude());p.put("lat",latestCamera.target.getLatitude());
                 p.put("zoom",latestCamera.zoom);p.put("pitch",latestCamera.tilt);p.put("bearing",latestCamera.bearing);
-                call.resolve(p);
+                boolean moved=directStartCamera!=null&&directStartCamera.target!=null&&(Math.abs(latestCamera.target.getLatitude()-directStartCamera.target.getLatitude())>0.000001||Math.abs(latestCamera.target.getLongitude()-directStartCamera.target.getLongitude())>0.000001||Math.abs(latestCamera.zoom-directStartCamera.zoom)>0.001);
+                Log.i("DJNativePreview","direct-return moved="+moved);
+                directStartCamera=null;call.resolve(p);
             }else call.reject("Native direct mode ended");
         }
     }

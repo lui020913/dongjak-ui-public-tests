@@ -1,0 +1,63 @@
+import {execFileSync} from 'node:child_process';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const pkg='kr.dongjak.nativepreview',dir='native-smoke-evidence';
+mkdirSync(dir,{recursive:true});
+const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const log=()=>adb('logcat','-d','-s','DJNativePreview:I','AndroidRuntime:E');
+async function until(fn,timeout,label){
+ const end=Date.now()+timeout;let last;
+ while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await wait(1000);}
+ throw Error(label+' timed out: '+String(last));
+}
+function screen(name){writeFileSync(dir+'/'+name+'.png',execFileSync('adb',['exec-out','screencap','-p'],{timeout:15000}));}
+let socket,seq=0;const pending=new Map();
+async function evaluate(expression){
+ const id=++seq;
+ const p=new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout'));},10000);
+  pending.set(id,{resolve,reject,timer});
+ });
+ socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true}}));
+ const r=await p;
+ if(r.exceptionDetails)throw Error('CDP evaluation exception');
+ return r.result?.value;
+}
+try{
+ adb('install','-r',process.argv[2]);adb('logcat','-c');
+ adb('shell','am','start','-W','-n',pkg+'/kr.dongjak.safetyapp.MainActivity');
+ const pid=await until(()=>adb('shell','pidof',pkg).trim(),30000,'app process');
+ adb('forward','tcp:9223','localabstract:webview_devtools_remote_'+pid.split(/\s+/)[0]);
+ const page=await until(async()=>{const res=await fetch('http://127.0.0.1:9223/json/list');if(!res.ok)return null;return (await res.json()).find(p=>p.type==='page'&&p.webSocketDebuggerUrl);},60000,'debug WebView');
+ socket=new WebSocket(page.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
+ socket.addEventListener('message',event=>{const msg=JSON.parse(event.data),p=pending.get(msg.id);if(!p)return;clearTimeout(p.timer);pending.delete(msg.id);if(msg.error)p.reject(Error(msg.error.message));else p.resolve(msg.result);});
+ await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]'))"),60000,'existing app and native bridge');
+ screen('01-app');
+ await until(async()=>{const status=await evaluate("({ready:document.documentElement.classList.contains('dj-native-preview'),label:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.textContent})");if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label);return status?.ready&&log().includes('native-ready');},180000,'Native render readiness');
+ screen('02-native-mirror');
+ assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
+ await until(async()=>{await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");return log().includes('direct-ready');},30000,'direct mode');
+ screen('03-native-direct');
+ const size=adb('shell','wm','size').match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
+ const [w,h]=size;
+ adb('shell','input','swipe',String(Math.round(w*.7)),String(Math.round(h*.55)),String(Math.round(w*.3)),String(Math.round(h*.55)),'700');
+ await wait(1500);screen('04-native-pan');
+ adb('shell','uiautomator','dump','/sdcard/native-smoke.xml');
+ const xml=adb('shell','cat','/sdcard/native-smoke.xml');
+ const node=xml.match(/<node\b[^>]*text="기존 화면으로 복귀"[^>]*>/)?.[0];
+ const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+ assert.ok(bounds,'Native return button not accessible');
+ const [,x1,y1,x2,y2]=bounds.map(Number);
+ adb('shell','input','tap',String(Math.round((x1+x2)/2)),String(Math.round((y1+y2)/2)));
+ await until(()=>log().includes('direct-return moved=true'),20000,'native camera movement and return');
+ await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')&&!document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]').disabled)"),30000,'web UI restored');
+ screen('05-return');
+ console.log('Native Android smoke passed: launch, rendered mirror, native pan, camera return, UI restoration');
+}finally{
+ try{writeFileSync(dir+'/native-log.txt',log());}catch{}
+ try{screen('final');}catch{}
+ socket?.close();
+ try{adb('forward','--remove','tcp:9223');}catch{}
+}

@@ -6,3 +6,6 @@ Inline GeoJSON payload changes now retain the existing Native style and base til
 
 ## Native direct gesture comparison
 Opt-in direct mode opens the current synchronized map snapshot with native gesture ownership and temporarily hides/pauses the WebView. Return restores the existing UI and transfers the final Native camera back to WebGL. Data streaming is not refreshed while direct mode is active. This is a comparison, not full feature parity or a guarantee that every background WebGL task is suspended. Existing mirrored mode remains default. Physical-device validation and true single-renderer integration remain open.
+
+## Android runtime smoke gate
+CI now runs an isolated emulator after building the APK. It checks app launch, Native fully rendered signal, direct mode, a real adb pan gesture, nonzero camera displacement and return to the original UI. Screenshots and filtered logs are retained even on failure. Debug WebView inspection is enabled only for debuggable builds. Software GPU emulation is not physical-device FPS evidence; style/layer-by-layer parity and live UI-native gestures remain open.
