@@ -110,6 +110,7 @@ import {installPriMap} from './pri-map.js';
 import {installSolidMapLines} from './solid-map-lines.js';
 import {installQuietBasemap} from './quiet-basemap.mjs';
 import {evaluateCompositePriRouteCandidates} from './pri-route-client.js';
+import {remainingPriRoute,unknownPriRoute,priUnknownHatchImage} from './navigation-pri-display.mjs';
 import {chooseTransitWalk} from './transit-walk-priority.mjs';
 import {summarizeTransitWalks,transitReviewPairs,transitAccessPoint} from './transit-candidate-review.mjs';
 import {estimateTransitTime} from './transit-time-estimate.mjs';
@@ -1883,7 +1884,7 @@ map.on('load',()=>{
   map.addLayer({id:'walking-route-outline',type:'line',source:'walking-route',
     layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],11,6,17,11],'line-opacity':0.94}},firstLabel);
-  // 실제 이동한 구간은 회색으로 표시하고, 남은 구간은 녹색으로 표시합니다.
+  // 실제 이동한 구간은 회색 실선, 남은 구간은 PRI 색상/미확인 빗금으로 표시합니다.
   map.addSource('walking-route-traveled',{type:'geojson',data:emptyWalkingRoute()});
   map.addLayer({id:'walking-route-traveled-line',type:'line',source:'walking-route-traveled',
     layout:{'line-cap':'round','line-join':'round'},
@@ -1893,6 +1894,7 @@ map.on('load',()=>{
     layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#2766dc','line-width':['interpolate',['linear'],['zoom'],11,3.5,17,7.5]}},firstLabel);
   map.addSource('walking-route-pri',{type:'geojson',data:emptyWalkingRoute()});
+  if(!map.hasImage('walking-route-pri-hatch'))map.addImage('walking-route-pri-hatch',priUnknownHatchImage(),{pixelRatio:2});
   map.addLayer({id:'walking-route-pri-colors',type:'line',source:'walking-route-pri',
     filter:['!=',['get','tone'],'unknown'],
     layout:{'line-cap':'round','line-join':'round','visibility':'none'},
@@ -1900,8 +1902,7 @@ map.on('load',()=>{
   map.addLayer({id:'walking-route-pri-unknown',type:'line',source:'walking-route-pri',
     filter:['==',['get','tone'],'unknown'],
     layout:{'line-cap':'round','line-join':'round','visibility':'none'},
-    paint:{'line-color':'#85949d','line-width':['interpolate',['linear'],['zoom'],11,4,17,8.5],
-      'line-dasharray':[1.3,1.2]}},firstLabel);
+    paint:{'line-pattern':'walking-route-pri-hatch','line-width':['interpolate',['linear'],['zoom'],11,4,17,8.5]}},firstLabel);
   map.addSource('registered-points',{type:'geojson',data:pointCollection()});
   map.addLayer({id:'registered-points-halo',type:'circle',source:'registered-points',
     paint:{'circle-radius':11,'circle-color':'#ffffff','circle-stroke-color':'#fff','circle-stroke-width':1}});
@@ -3059,19 +3060,24 @@ function clearTransitPreview(){
     }catch(error){console.debug('[대중교통 경로 정리]',error?.message);}
   }
 }
-function syncPriRouteLine(){
+function priRouteLineEnabled(){
+  return Boolean(routeResult?.coords?.length>=2&&app.dataset.tab==='map'&&!transitPreview&&app.dataset.djWalkArrived!=='1');
+}
+function syncPriRouteData(remaining){
   const source=map.getSource('walking-route-pri');
+  if(!source)return;
+  if(!priRouteLineEnabled()){source.setData(emptyWalkingRoute());return;}
   const measured=routePriVisuals?.[selectedRouteVariant];
-  const enabled=Boolean(routeResult?.coords?.length>=2&&app.dataset.tab==='map'&&!navMode&&!transitPreview);
-  // Before PRI completes, or when no six-factor data can be loaded, the route
-  // is unassessed (dashed gray), NEVER automatically safe/green or blue.
-  const unknown=enabled?{
-    type:'FeatureCollection',features:[{
-      type:'Feature',properties:{tone:'unknown',color:'#8c969c',observed:false},
-      geometry:{type:'LineString',coordinates:routeResult.coords}
-    }]
-  }:emptyWalkingRoute();
-  if(source)source.setData(enabled&&measured?.features?.length?measured:unknown);
+  // A late PRI result must be clipped to the current GPS position as well.
+  if(navMode&&navIndex){
+    if(navProgress>=navIndex.total){source.setData(emptyWalkingRoute());return;}
+    remaining=remaining||splitRoute(navIndex,navProgress).remaining;
+    source.setData(remainingPriRoute(measured,remaining,navProgress,navIndex.total));
+  }else source.setData(measured?.features?.length?measured:unknownPriRoute(routeResult.coords));
+}
+function syncPriRouteLine(){
+  const enabled=priRouteLineEnabled();
+  syncPriRouteData();
   for(const id of ['walking-route-pri-colors','walking-route-pri-unknown']){
     if(map.getLayer(id)){
       map.setLayoutProperty(id,'visibility',enabled?'visible':'none');
@@ -3114,6 +3120,7 @@ function paintRouteProgress(progressMeters){
   const finished=map.getSource('walking-route-traveled');
   if(pending)pending.setData(lineFeature(parts.remaining));
   if(finished)finished.setData(lineFeature(parts.traveled));
+  syncPriRouteData(parts.remaining);
 }
 function invalidateRoute() {
   routeCameraFitToken++;
@@ -4460,7 +4467,7 @@ async function autoRerouteFromGps(pos,accuracy){
     routeResult=data;
     // The new GPS-origin geometry is NOT the previously evaluated route.
     // Drop the old alternate and all stale PRI coloring/comparison evidence.
-    // Once guidance ends, show only this actually recomputed path as unassessed.
+    // Show the new path as unassessed until its own PRI evaluation completes.
     routePriVisuals=null;
     routeVariants={standard:null,gentle:null,[selectedRouteVariant]:data};
     window.dispatchEvent(new CustomEvent('dongjak:route-variants-ready',{detail:routeVariants}));
@@ -4469,6 +4476,7 @@ async function autoRerouteFromGps(pos,accuracy){
     navProgress=0;navLastUpdateAt=0;navOffRouteSamples=0;
     navLastVoiceKey='';
     showRouteLine(data.coords);
+    if(selectedRouteVariant==='standard'||selectedRouteVariant==='gentle')void reviewPriCandidates(routeVariants);
     document.getElementById('nav-mode-tag').textContent='● GPS 도보 안내';
     document.getElementById('nav-warning').textContent=routeDataNote(data);
     navReroutePending=false;
