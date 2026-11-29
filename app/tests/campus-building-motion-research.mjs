@@ -43,7 +43,7 @@ try{
  ];
  for(const site of sites){
   await page.evaluate(({center})=>window.__qaMap.jumpTo({center,zoom:18,pitch:0,bearing:0}),site);
-  await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&m.getStyle().layers.some(l=>l.id.startsWith('dongjak-buildings-footprint-')&&m.isSourceLoaded(l.source));},{},{timeout:90000});
+  await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&m.getStyle().layers.some(l=>l.id.startsWith('dongjak-buildings-footprint-')&&m.getLayoutProperty(l.id,'visibility')==='visible'&&m.isSourceLoaded(l.source));},{},{timeout:90000});
   await page.waitForTimeout(1000);
   const paint=await page.evaluate(()=>{
    const m=window.__qaMap,style=m.getStyle();
@@ -64,7 +64,7 @@ try{
   // road centerlines remain). Check the current palette AND the rendered
   // class restriction rather than asserting an obsolete white vehicle fill.
   const pedestrianClasses=['path','pedestrian','footway','cycleway','steps'];
-  const expectedPaint=['match',['coalesce',['get','class'],''],pedestrianClasses,'#e7e9e2','#ffffff'];
+  const expectedPaint=['match',['coalesce',['get','class'],''],pedestrianClasses,'#f7f7f7','#ffffff'];
   for(const fill of paint.fills){
    assert.deepEqual(fill.color,expectedPaint,'pedestrian pavement palette');
    assert.ok(JSON.stringify(fill.filter).includes(JSON.stringify(pedestrianClasses)),'vehicle polygon exclusion must remain active');

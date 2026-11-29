@@ -52,3 +52,21 @@ export function createBuildingWarmCache(load,{limit=4}={}){
   return pending;
  }};
 }
+
+// Native filters rebuild vector-tile buckets asynchronously. A ready GIS
+// source must stay hidden until a later rendered/settled frame confirms the
+// native mask generation has been applied. Never reveal on the mask-write turn.
+export function createBuildingOwnershipHandoff(applyMask,publish){
+ let key=null,pending=false;
+ return {get pending(){return pending;},invalidate(){key=null;pending=false;},
+  advance(sheets,settled=false){
+   const next=JSON.stringify(sheets.map(([id,bbox])=>[String(id),bbox]).sort((a,b)=>a[0].localeCompare(b[0])));
+   if(next!==key){
+    applyMask(sheets.map(([,bbox])=>bbox));
+    key=next;pending=true;return false;
+   }
+   if(!pending||!settled)return false;
+   pending=false;publish(sheets.map(([id])=>id));return true;
+  }
+ };
+}

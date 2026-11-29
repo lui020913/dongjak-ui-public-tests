@@ -90,7 +90,7 @@ import {createBuildingCoverage,uniqueHighRiseFootprints,buildingModeVisibility,n
 import {isDisplayBuilding,partitionDisplayBuildings} from './building-display-detail.js';
 import {greenBuildingFilterEnabled,partitionGreenReview} from './green-building-filter.js';
 import {nearestBuildingSheets} from './building-prewarm.js';
-import {prepareBuildingChunks,nextBuildingStage,waitForBuildingSource,BUILDING_STAGE_GAP_MS,yieldBuildingFrame,coalesceBuildingOwnership,createBuildingWarmCache} from './progressive-building-stream.mjs';
+import {prepareBuildingChunks,nextBuildingStage,waitForBuildingSource,BUILDING_STAGE_GAP_MS,yieldBuildingFrame,coalesceBuildingOwnership,createBuildingWarmCache,createBuildingOwnershipHandoff} from './progressive-building-stream.mjs';
 import {installSafetyLayers,installBridgeDeck} from './safety-layers.js';
 import {installMapOrientationControls,installNeighborDistrictLabels,installDecorativeParkTrees} from './map-polish.js';
 import {installGrassTexture,installForestShade,installBaseBuildingPalette,buildingExtrusionAppearance,buildingFootprintPaint,buildingFootprintOutlinePaint,buildingPlanVisibility,buildingZoomOpacityExpression,BUILDING_ZOOM_FADE_START,BUILDING_ZOOM_FADE_END} from './map-appearance.js';
@@ -797,18 +797,25 @@ function visibleBuilding3D(){
 }
 // Source ownership is committed only when a full GIS sheet has loaded.
 // Until then the native map is the sole visible owner. Never switch on pan frames.
-let lastBuildingOwnershipKey=null;
-function syncBuildingSheetOwnership(){
-  if(!districtBuildingScope)return;
-  let changed=false;
-  const owned=[];
-  for(const [id,info] of loadedBuildingTiles){
-    if(!info.owned&&info.complete&&info.count>0&&map.getSource('dongjak-buildings-data-'+id)&&map.isSourceLoaded('dongjak-buildings-data-'+id)){info.owned=true;changed=true;}
-    if(info.owned)owned.push([id,info.bbox]);
+const buildingHandoff=createBuildingOwnershipHandoff(
+  masks=>districtBuildingScope.setCoveredSheets(masks),
+  ids=>{
+    let changed=false;
+    for(const id of ids){
+      const info=loadedBuildingTiles.get(id);
+      if(info&&!info.owned){info.owned=true;info.lastOpacity=-1;changed=true;}
+    }
+    if(changed){lastFootprintPaintKey='';syncTiltWithBuildings();}
   }
-  const key=JSON.stringify(owned.map(([id,bbox])=>[String(id),bbox]).sort((a,b)=>a[0].localeCompare(b[0])));
-  if(changed||lastBuildingOwnershipKey!==key){lastBuildingOwnershipKey=key;districtBuildingScope.setCoveredSheets(owned.map(([,bbox])=>bbox));}
-  if(changed){lastFootprintPaintKey='';for(const info of loadedBuildingTiles.values())info.lastOpacity=-1;syncTiltWithBuildings();}
+);
+function syncBuildingSheetOwnership(settled=false){
+  if(!districtBuildingScope)return;
+  const covered=[];
+  for(const [id,info] of loadedBuildingTiles){
+    if(!info.masked&&info.complete&&info.count>0&&map.getSource('dongjak-buildings-data-'+id)&&map.isSourceLoaded('dongjak-buildings-data-'+id))info.masked=true;
+    if(info.masked)covered.push([id,info.bbox]);
+  }
+  buildingHandoff.advance(covered,settled);
 }
 function syncTiltWithBuildings() {
   if (!mapReady) return;
@@ -1794,7 +1801,15 @@ map.on('load',()=>{
   buildingCoverage.setExtruding(false);
   const ownershipWork=coalesceBuildingOwnership(syncBuildingSheetOwnership);
   map.on('sourcedata',event=>{if(event.isSourceLoaded&&event.sourceId?.startsWith('dongjak-buildings-data-'))ownershipWork.request();});
-  map.on('idle',ownershipWork.flush);
+  map.on('idle',()=>{
+    // Apply any new mask on this turn, or publish a previously applied mask.
+    syncBuildingSheetOwnership(true);
+  });
+  map.on('render',()=>{
+    // Do not wait for a gesture to end if the map has already rebuilt all
+    // current tile buckets. No per-frame scan when there is no pending handoff.
+    if(buildingHandoff.pending&&map.loaded())syncBuildingSheetOwnership(true);
+  });
   status('지도 준비 완료 · 동작구 경계 불러오는 중');
   // 공개 Terrarium DEM: API 키 없이 지형을 표시합니다. 지형 데이터의 상세도는 지역별로 다릅니다.
   try {
@@ -1914,7 +1929,7 @@ map.on('load',()=>{
       boundaryGeometry=feature.geometry;
       districtBuildingScope?.update(boundaryGeometry);
       boundaryBounds=computeBounds(boundaryGeometry);
-      if(changed){lastBuildingOwnershipKey=null;for(const info of loadedBuildingTiles.values()){info.complete=false;info.owned=false;info.lastOpacity=-1;}lastFootprintPaintKey='';syncBuildingSheetOwnership();syncTiltWithBuildings();scheduleBuildingLoad();}
+      if(changed){buildingHandoff.invalidate();for(const info of loadedBuildingTiles.values()){info.complete=false;info.owned=false;info.masked=false;info.lastOpacity=-1;}lastFootprintPaintKey='';syncBuildingSheetOwnership();syncTiltWithBuildings();scheduleBuildingLoad();}
       if(gpsLastPosition)outsideDistrictAlert.check(...gpsLastPosition,boundaryGeometry,gpsLastAccuracy);
       syncTransitExterior(true);
       // Reclip bus tile fallback against the updated SGIS district polygon.
