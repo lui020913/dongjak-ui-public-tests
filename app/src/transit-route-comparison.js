@@ -1,7 +1,7 @@
 import {findTransitOptions} from './transit-route-planner.mjs';
 import {busRouteColor} from './bus-route-overlay.js';
 import {subwayLineColor} from './transport-map.js';
-import {revealSurface,exitSurface,cancelSurfaceMotion} from './surface-motion-fallback.js';
+import {revealSurface,cancelSurfaceMotion} from './surface-motion-fallback.js';
 import css from './transit-route-comparison.css?inline';
 import {bindTransitSheetHeader} from './transit-sheet-gesture.js';
 import {reviewAllTransitCandidates,formatTransitReview} from './transit-candidate-review.mjs';
@@ -46,9 +46,13 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   if(!keepCache){cached=null;resetReview();}
   gesture.reset();
   delete view.dataset.transitResults;
-  const finish=()=>{if(seq!==generation)return;panel.hidden=true;panel.inert=true;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));list.replaceChildren();options=null;reviewLabels.clear();};
+  // Commit logical state immediately; neither WAAPI callbacks nor a busy WebGL frame may postpone close.
   cancelSurfaceMotion(panel);
-  if(animate&&!panel.hidden){panel.inert=true;panel.style.pointerEvents='none';exitSurface(panel,()=>{panel.style.removeProperty('pointer-events');finish();},{duration:220,win});}else{panel.style.removeProperty('pointer-events');finish();}
+  panel.hidden=true;panel.inert=true;panel.style.removeProperty('pointer-events');
+  if(seq!==generation)return;
+  win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));
+  // Retain outgoing content for the discrete CSS fade; the next search/render owns replacement.
+  options=null;reviewLabels.clear();
  };
  const syncMode=()=>{
   view.dataset.transitMode=mode;
@@ -65,7 +69,7 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   const b=doc.createElement('button');b.type='button';b.dataset.filter=id;b.innerHTML=(id==='all'||id==='mixed'?'':icon(id))+label;b.addEventListener('click',()=>{if(busy)return;filter=id;render(true);});filters.append(b);
  }
  function note(text,retry=false){status.hidden=false;status.textContent=text;list.replaceChildren();if(retry){const b=doc.createElement('button');b.type='button';b.className='tr-retry';b.textContent='다시 조회';b.addEventListener('click',search);list.append(b);}}
- function show(ps){gesture.reset();syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
+ function show(ps){gesture.reset();syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';if(!win.CSS?.supports?.('transition-behavior','allow-discrete'))revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
  function render(animate=false){
   if(!options)return;
   list.replaceChildren();reviewLabels.clear();
