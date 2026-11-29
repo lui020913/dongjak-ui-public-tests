@@ -1,0 +1,36 @@
+/* Route-only crossfade. Logical hidden/stage state remains synchronous.
+   Discrete display/overlay transitions retain outgoing pixels without cloning
+   the map, delaying GPS, or touching sheet drag transforms. */
+@supports (transition-behavior: allow-discrete) {
+  @media (prefers-reduced-motion: no-preference) {
+    #app:not(.dj-reduced-animation) :is(#route-panel,#route-place-search,#route-search-confirm,#route-map-card,#nav-live-card,#route-pick-hint,#route-transit-confirm,#dj-walk-map-head,#dj-route-turn-banner,#dj-walk-arrival,#nav-map-controls,#dj-transit-detail,.dj-tr-start,.dj-tr-step-guide,.dj-tr-guide-body):not([data-dj-primary-transition]):not(.dj889-sheet-transitioning):not(.dj-sheet-dragging) {
+      transition:opacity 220ms ease-in-out,display 220ms allow-discrete,visibility 220ms allow-discrete!important;
+    }
+    #app:not(.dj-reduced-animation) :is(#route-panel,#route-place-search,#route-search-confirm,#route-map-card,#nav-live-card,#route-pick-hint,#route-transit-confirm,#dj-walk-arrival,#nav-map-controls,#dj-transit-detail,.dj-tr-start,.dj-tr-step-guide,.dj-tr-guide-body)[hidden],
+    #app:not(.dj-reduced-animation):not([data-dj-route-stage="preview"]) #dj-walk-map-head,
+    #app:not(.dj-reduced-animation):not([data-dj-route-stage="guiding"]) #dj-route-turn-banner {
+      opacity:0!important;pointer-events:none!important;
+    }
+    #app:not(.dj-reduced-animation)[data-dj-walk-arrived="1"] :is(#route-map-card,#nav-live-card,#dj-walk-map-head,#dj-route-turn-banner,#nav-map-controls) {
+      opacity:0!important;pointer-events:none!important;
+    }
+    @starting-style {
+      #app:not(.dj-reduced-animation) :is(#route-panel,#route-place-search,#route-search-confirm,#route-map-card,#nav-live-card,#route-pick-hint,#route-transit-confirm,#dj-walk-map-head,#dj-route-turn-banner,#dj-walk-arrival,#nav-map-controls,#dj-transit-detail,.dj-tr-start,.dj-tr-step-guide,.dj-tr-guide-body):not([hidden]):not([data-dj-primary-transition]) {opacity:0!important}
+    }
+    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog) {
+      transition:opacity 220ms ease-in-out,display 220ms allow-discrete,overlay 220ms allow-discrete;
+      opacity:0;
+    }
+    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open] {opacity:1}
+    @starting-style {
+      body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open] {opacity:0}
+    }
+    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)::backdrop {
+      transition:opacity 220ms ease-in-out,display 220ms allow-discrete,overlay 220ms allow-discrete;opacity:0;
+    }
+    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open]::backdrop {opacity:1}
+    @starting-style {
+      body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open]::backdrop {opacity:0}
+    }
+  }
+}
