@@ -250,7 +250,6 @@
 .nav-live-actions{display:grid;grid-template-columns:1fr 100px;gap:7px}
 .nav-live-actions button{background:#e6f5ed;border:0;color:#08785f;font-size:12px;font-weight:800;padding:11px 8px;border-radius:10px}
 #nav-stop{background:#f4eee9;color:#9b4f43}
-.nav-position-dot{width:19px;height:19px;background:#2267e9;border:3px solid white;border-radius:50%;box-shadow:0 0 0 5px #2b7fff33,0 2px 10px #122a3755;pointer-events:none}
 .route-guiding .sheet,.route-guiding .detail-sheet,.route-guiding .entry-sheet,.route-guiding .add-point-button,.route-guiding .filter-bar,.route-guiding .filter-result{display:none!important}
 .route-guiding .map-actions{bottom:calc(75px + env(safe-area-inset-bottom) + 232px)}
 @media(max-width:390px){.nav-live-card{padding:11px 12px}.nav-live-actions{grid-template-columns:1fr 92px}.route-map-card-actions button{font-size:10px}}
