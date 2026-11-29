@@ -26,8 +26,24 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
  const safeTop=()=>Math.ceil(q('.header').getBoundingClientRect().bottom+8);
  const syncBounds=()=>{host.style.setProperty('--tr-sheet-top',safeTop()+'px');host.style.setProperty('--tr-font',win.getComputedStyle(app).fontFamily);};
  const gesture=bindTransitSheetHeader({doc,win,panel,header:panel.querySelector('.tr-header'),safeTop,onDismiss:()=>close({animate:true})});
- let focusTimer=0,closeTimer=0;
- const hidePanelNow=()=>{win.clearTimeout(closeTimer);closeTimer=0;panel.style.setProperty('transition','none','important');panel.style.setProperty('display','none','important');};
+ let focusTimer=0,closeTimer=0,outgoing=null;
+ const clearOutgoing=()=>{win.clearTimeout(closeTimer);closeTimer=0;outgoing?.remove();outgoing=null;};
+ const fadeOutgoing=()=>{
+  clearOutgoing();
+  if(panel.hidden||!panel.isConnected||win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||app.classList.contains('dj-reduced-animation'))return;
+  // A presentation-only snapshot of this small sheet, never of the map.
+  // The live controller is hidden synchronously; no timer owns its visibility.
+  const rect=panel.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const ghost=panel.cloneNode(true);ghost.classList.replace('transit-results','transit-results-outgoing');
+  ghost.inert=true;ghost.setAttribute('aria-hidden','true');
+  ghost.removeAttribute('aria-label');ghost.removeAttribute('id');
+  for(const node of ghost.querySelectorAll('[id]'))node.removeAttribute('id');
+  ghost.style.cssText='position:fixed!important;left:'+rect.left+'px!important;top:'+rect.top+'px!important;right:auto!important;bottom:auto!important;width:'+rect.width+'px!important;height:'+rect.height+'px!important;max-height:none!important;pointer-events:none!important;transition:none!important;animation:tr-outgoing-fade 220ms ease-in-out forwards!important;z-index:3!important';
+  view.append(ghost);outgoing=ghost;
+  ghost.addEventListener('animationend',()=>{if(outgoing===ghost)clearOutgoing();},{once:true});
+  closeTimer=win.setTimeout(()=>{if(outgoing===ghost)clearOutgoing();},300);
+ };
  const focus=()=>{win.clearTimeout(focusTimer);focusTimer=win.setTimeout(()=>{if(panel.hidden||app.dataset.tab!=='route'||panel.classList.contains('dj871-sheet-expanded'))return;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-focus',{detail:{sheetTop:panel.getBoundingClientRect().top,toolbarBottom:q('.header').getBoundingClientRect().bottom,plan:options?(groupsOf()[filter]||groupsOf().all)[0]:null,summary:options?reviewed.get((groupsOf()[filter]||groupsOf().all)[0]):null}}));},260);};
  const resize=()=>{if(!panel.hidden){syncBounds();focus();}};
  const panelResize=typeof ResizeObserver==='function'?new ResizeObserver(focus):null;panelResize?.observe(panel);
@@ -45,22 +61,16 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
  const close=({animate=false,keepCache=false}={})=>{
   const seq=++generation;win.clearTimeout(focusTimer);controller?.abort();controller=null;previewController?.abort();previewController=null;stopReview();setBusy(false);
   if(!keepCache){cached=null;resetReview();}
-  const fade=animate&&!panel.hidden&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&!app.classList.contains('dj-reduced-animation');
+  if(animate)fadeOutgoing();else clearOutgoing();
   gesture.reset();
   delete view.dataset.transitResults;
   // Commit logical state immediately; neither WAAPI callbacks nor a busy WebGL frame may postpone close.
   cancelSurfaceMotion(panel);
   panel.hidden=true;panel.inert=true;panel.style.setProperty('pointer-events','none','important');
-  if(fade){
-   win.clearTimeout(closeTimer);
-   panel.style.setProperty('display','flex','important');
-   panel.style.setProperty('transition','opacity 220ms ease-in-out','important');
-   closeTimer=win.setTimeout(()=>{if(panel.hidden)hidePanelNow();},260);
-  }else hidePanelNow();
+  panel.style.setProperty('transition','none','important');panel.style.setProperty('display','none','important');
   if(seq!==generation)return;
   win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));
-  // Retain outgoing content only for the bounded opacity fade; next render replaces it.
-  options=null;reviewLabels.clear();
+  list.replaceChildren();options=null;reviewLabels.clear();
  };
  const syncMode=()=>{
   view.dataset.transitMode=mode;
@@ -77,7 +87,7 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   const b=doc.createElement('button');b.type='button';b.dataset.filter=id;b.innerHTML=(id==='all'||id==='mixed'?'':icon(id))+label;b.addEventListener('click',()=>{if(busy)return;filter=id;render(true);});filters.append(b);
  }
  function note(text,retry=false){status.hidden=false;status.textContent=text;list.replaceChildren();if(retry){const b=doc.createElement('button');b.type='button';b.className='tr-retry';b.textContent='다시 조회';b.addEventListener('click',search);list.append(b);}}
- function show(ps){win.clearTimeout(closeTimer);closeTimer=0;gesture.reset();panel.style.removeProperty('display');panel.style.removeProperty('transition');syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
+ function show(ps){clearOutgoing();gesture.reset();panel.style.removeProperty('display');panel.style.removeProperty('transition');syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
  function render(animate=false){
   if(!options)return;
   list.replaceChildren();reviewLabels.clear();
