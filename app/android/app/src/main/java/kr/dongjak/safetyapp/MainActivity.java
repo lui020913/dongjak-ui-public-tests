@@ -60,7 +60,7 @@ public class MainActivity extends BridgeActivity {
                 WebView web=getBridge().getWebView();
                 if(nativeView==null){
                     ViewGroup parent=(ViewGroup)web.getParent();
-                    nativeView=new MapView(this,new MapLibreMapOptions().textureMode(true));
+                    nativeView=new MapView(this,new MapLibreMapOptions().textureMode(true).localIdeographFontFamilyEnabled(true).localIdeographFontFamily(new String[]{"sans-serif","sans-serif-medium"}));
                     nativeView.setVisibility(View.INVISIBLE);
                     nativeView.setClickable(false);
                     nativeView.onCreate(null);

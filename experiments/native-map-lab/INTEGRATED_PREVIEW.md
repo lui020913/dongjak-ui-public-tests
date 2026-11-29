@@ -15,3 +15,6 @@ Run 46206087393 compiled successfully but actual Android smoke failed: Native re
 
 ## Bootstrap readiness checkpoint
 Run 46272782407 passed compilation and source CI but the emulator made no Native snapshot request. The old readiness gate used GL isStyleLoaded(), which can stay false during source streaming; the onboarding check also inferred visibility from unrelated button geometry. Bootstrap now checks the actual onboarding owner flag and a serializable nonempty style; later source changes still synchronize. The smoke test logs readiness transitions and dismisses the actual onboarding owner. Native render correctness remains unverified until runtime test passes.
+
+## Glyph compatibility checkpoint
+Run 46276057053 reached Native initialization but failed the full-frame gate. Logs show repeated HTTP 404s for Korean/CJK glyph ranges requested from a four-font composed stack. Native now explicitly enables local ideograph generation with Android system sans-serif, and static symbol font stacks use their first (preferred-weight) font rather than a combined remote stack. Text content and label layers are retained. This changes font fallback behavior; verify Korean labels and the full frame in the emulator before accepting. Additional runtime errors may remain.

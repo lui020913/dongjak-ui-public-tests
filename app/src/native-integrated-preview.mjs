@@ -21,6 +21,15 @@ export function normalizeNativeSnapshot(input){
    return relative(tile);
   });
  }
+ // OpenFreeMap provides individual font stacks; the browser's composed
+ // fallback stack can request nonexistent PBF files on Android. Preserve
+ // label text and font weight; Android generates Korean/CJK locally.
+ for(const layer of style.layers||[]){
+  const font=layer.layout?.['text-font'];
+  if(layer.type==='symbol'&&Array.isArray(font)&&font.length&&font.every(f=>typeof f==='string')){
+   layer.layout['text-font']=[font[0]];
+  }
+ }
  if(typeof style.glyphs==='string')style.glyphs=relative(style.glyphs);
  if(typeof style.sprite==='string')style.sprite=relative(style.sprite);
  // Default Mercator needs no projection member in the Android style format.

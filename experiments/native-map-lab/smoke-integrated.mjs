@@ -65,7 +65,7 @@ try{
  screen('05-return');
  console.log('Native Android smoke passed: launch, rendered mirror, native pan, camera return, UI restoration');
 }finally{
- try{const logs=log();writeFileSync(dir+'/native-log.txt',logs);console.log('Native diagnostic log tail:\n'+logs.slice(-24000));}catch(e){console.warn('Could not collect log',e.message);}
+ try{const logs=log();writeFileSync(dir+'/native-log.txt',logs);console.log('Native bridge milestones:\n'+logs.split('\n').filter(line=>line.includes('DJNativePreview')||line.includes('Sending plugin error')).slice(-50).join('\n'));console.log('Native diagnostic log tail:\n'+logs.slice(-24000));}catch(e){console.warn('Could not collect log',e.message);}
  try{writeFileSync(dir+'/all-log.txt',adb('logcat','-d','-v','brief'));}catch{}
  try{screen('final');}catch{}
  socket?.close();

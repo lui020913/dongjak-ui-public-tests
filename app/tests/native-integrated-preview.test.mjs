@@ -17,3 +17,5 @@ test('GeoJSON-only updates keep native topology signature and transmit only chan
 });
 
 test('native bootstrap does not require all GL sources to finish loading',()=>{assert.ok(nativeSnapshotReady({version:8,sources:{basemap:{type:'vector'}},layers:[{id:'road',source:'basemap'}]}));assert.ok(!nativeSnapshotReady({version:8,sources:{},layers:[]}));assert.ok(!nativeSnapshotReady(undefined));});
+
+test('native symbol labels preserve text and primary font without composite glyph requests',()=>{const input={version:8,sources:{},layers:[{id:'label',type:'symbol',layout:{'text-font':['Noto Sans Bold','Noto Sans Regular','Open Sans Regular'],'text-field':'상도1동'}}]};const n=normalizeNativeSnapshot(input);assert.deepEqual(n.layers[0].layout['text-font'],['Noto Sans Bold']);assert.equal(n.layers[0].layout['text-field'],'상도1동');assert.equal(input.layers[0].layout['text-font'].length,3);});
