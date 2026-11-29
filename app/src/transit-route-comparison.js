@@ -20,13 +20,14 @@ const nameOf=p=>p?.name||p?.label||'선택한 장소';
 export function mountTransitComparison({doc,win,shadow,host,view,app}){
  const q=s=>shadow.querySelector(s);
  const style=doc.createElement('style');style.textContent=css;shadow.append(style);
- const panel=doc.createElement('section');panel.className='transit-results';panel.hidden=true;panel.setAttribute('aria-label','대중교통 경로 비교');
+ const panel=doc.createElement('section');panel.className='transit-results';panel.hidden=true;panel.style.setProperty('display','none','important');panel.setAttribute('aria-label','대중교통 경로 비교');
  panel.innerHTML='<header class="tr-header"><div class="tr-grip" aria-hidden="true"></div><div class="tr-head"><h2>추천 대중교통 경로</h2><button type="button" aria-label="경로 결과 닫기">'+icon('close')+'</button></div><p class="tr-endpoints"></p></header><div class="tr-scroll"><div class="tr-review-tools"><button type="button" class="tr-pri-preference" aria-pressed="true">보행 위험도 고려</button></div><div class="tr-filter" role="group" aria-label="교통수단 필터"></div><p class="tr-note" role="status" aria-live="polite"></p><div class="tr-list"></div></div>';
  view.append(panel);
  const safeTop=()=>Math.ceil(q('.header').getBoundingClientRect().bottom+8);
  const syncBounds=()=>{host.style.setProperty('--tr-sheet-top',safeTop()+'px');host.style.setProperty('--tr-font',win.getComputedStyle(app).fontFamily);};
  const gesture=bindTransitSheetHeader({doc,win,panel,header:panel.querySelector('.tr-header'),safeTop,onDismiss:()=>close({animate:true})});
- let focusTimer=0;
+ let focusTimer=0,closeTimer=0;
+ const hidePanelNow=()=>{win.clearTimeout(closeTimer);closeTimer=0;panel.style.setProperty('transition','none','important');panel.style.setProperty('display','none','important');};
  const focus=()=>{win.clearTimeout(focusTimer);focusTimer=win.setTimeout(()=>{if(panel.hidden||app.dataset.tab!=='route'||panel.classList.contains('dj871-sheet-expanded'))return;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-focus',{detail:{sheetTop:panel.getBoundingClientRect().top,toolbarBottom:q('.header').getBoundingClientRect().bottom,plan:options?(groupsOf()[filter]||groupsOf().all)[0]:null,summary:options?reviewed.get((groupsOf()[filter]||groupsOf().all)[0]):null}}));},260);};
  const resize=()=>{if(!panel.hidden){syncBounds();focus();}};
  const panelResize=typeof ResizeObserver==='function'?new ResizeObserver(focus):null;panelResize?.observe(panel);
@@ -44,14 +45,21 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
  const close=({animate=false,keepCache=false}={})=>{
   const seq=++generation;win.clearTimeout(focusTimer);controller?.abort();controller=null;previewController?.abort();previewController=null;stopReview();setBusy(false);
   if(!keepCache){cached=null;resetReview();}
+  const fade=animate&&!panel.hidden&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&!app.classList.contains('dj-reduced-animation');
   gesture.reset();
   delete view.dataset.transitResults;
   // Commit logical state immediately; neither WAAPI callbacks nor a busy WebGL frame may postpone close.
   cancelSurfaceMotion(panel);
-  panel.hidden=true;panel.inert=true;panel.style.removeProperty('pointer-events');
+  panel.hidden=true;panel.inert=true;panel.style.setProperty('pointer-events','none','important');
+  if(fade){
+   win.clearTimeout(closeTimer);
+   panel.style.setProperty('display','flex','important');
+   panel.style.setProperty('transition','opacity 220ms ease-in-out','important');
+   closeTimer=win.setTimeout(()=>{if(panel.hidden)hidePanelNow();},260);
+  }else hidePanelNow();
   if(seq!==generation)return;
   win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));
-  // Retain outgoing content for the discrete CSS fade; the next search/render owns replacement.
+  // Retain outgoing content only for the bounded opacity fade; next render replaces it.
   options=null;reviewLabels.clear();
  };
  const syncMode=()=>{
@@ -69,7 +77,7 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   const b=doc.createElement('button');b.type='button';b.dataset.filter=id;b.innerHTML=(id==='all'||id==='mixed'?'':icon(id))+label;b.addEventListener('click',()=>{if(busy)return;filter=id;render(true);});filters.append(b);
  }
  function note(text,retry=false){status.hidden=false;status.textContent=text;list.replaceChildren();if(retry){const b=doc.createElement('button');b.type='button';b.className='tr-retry';b.textContent='다시 조회';b.addEventListener('click',search);list.append(b);}}
- function show(ps){gesture.reset();syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';if(!win.CSS?.supports?.('transition-behavior','allow-discrete'))revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
+ function show(ps){win.clearTimeout(closeTimer);closeTimer=0;gesture.reset();panel.style.removeProperty('display');panel.style.removeProperty('transition');syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;panel.inert=false;view.dataset.transitResults='true';revealSurface(panel,{duration:220,win});if(ps.length===2)focus();}
  function render(animate=false){
   if(!options)return;
   list.replaceChildren();reviewLabels.clear();
