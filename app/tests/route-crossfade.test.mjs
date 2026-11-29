@@ -28,6 +28,6 @@ test('search and comparison reveal incoming content without waiting for exit com
 test('detail and guide do not stack the old fallback on supported browsers',()=>{
   const detail=read('transit-route-detail.js'),css=read('route-crossfade.css');
   assert.match(detail,/if\(!crossfade\(\)\)revealSurface\(root\)/);
-  assert.match(detail,/root.hidden=true;if\(!crossfade\(\)\)root.replaceChildren\(\)/);
+  assert.match(detail,/root.hidden=true;root.inert=true;if\(!crossfade\(\)\)root.replaceChildren\(\)/);
   for(const name of ['.dj-tr-start','.dj-tr-step-guide','.dj-tr-guide-body'])assert.ok(css.includes(name));
 });
