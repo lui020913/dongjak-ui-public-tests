@@ -24,6 +24,7 @@ export function transitPriText(value){
 }
 export function mountTransitDetail({doc,win,app,mapCard,actions}){
  const root=doc.createElement('section');root.id='dj-transit-detail';root.hidden=true;root.setAttribute('aria-label','대중교통 경로 상세');actions?.before(root);
+ const crossfade=()=>Boolean(win.CSS?.supports?.('transition-behavior','allow-discrete')&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&!app.classList.contains('dj-reduced-animation'));
  let current=null,arrivalRequest=null,step=null,gps=null,nearCount=0,lastPosition=null,arrived=false;
  // Explicit inline hiding wins over legacy mobile !important action docks.
  // Restore only the attributes this presenter owns on departure.
@@ -141,10 +142,10 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
  }
  function render(detail){
   detail=splitRailDetail(detail);
-  if(!detail){restoreNativeActions();stopGps();arrivalRequest?.abort();arrivalRequest=null;current=null;step=null;cancelSurfaceMotion(root);const finish=()=>{if(current)return;root.hidden=true;root.replaceChildren();root.style.removeProperty('pointer-events');};if(!root.hidden){root.style.setProperty('pointer-events','none');exitSurface(root,finish);}else finish();return;}
+  if(!detail){restoreNativeActions();stopGps();arrivalRequest?.abort();arrivalRequest=null;current=null;step=null;cancelSurfaceMotion(root);const finish=()=>{if(current)return;root.hidden=true;root.inert=true;if(!crossfade())root.replaceChildren();root.style.removeProperty('pointer-events');};if(!root.hidden&&!crossfade()){root.style.setProperty('pointer-events','none');exitSurface(root,finish);}else finish();return;}
   if(same(current,detail)){current=detail;updatePri();return;}
   cancelSurfaceMotion(root);root.style.removeProperty('pointer-events');hideNativeActions();
-  stopGps();arrived=false;arrivalRequest?.abort();arrivalRequest=null;current=detail;step=null;root.replaceChildren();root.hidden=false;
+  stopGps();arrived=false;arrivalRequest?.abort();arrivalRequest=null;current=detail;step=null;root.replaceChildren();root.hidden=false;root.inert=false;
   if(detail.legs){renderMulti(detail);return;}
   const kind=detail.kind,color=kind==='bus'?busRouteColor(detail.routeType,detail.route):subwayLineColor(railLabel(detail.lines[0]));root.style.setProperty('--tr-line-color',color);
   const name=kind==='bus'?detail.route:[...new Set(detail.lines)].map(railLabel).join(' · ');
@@ -191,7 +192,7 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
   guide.append(progress,button('안내 종료','dj-tr-end',endGuide));
   const guideBody=el('div','dj-tr-guide-body');guideBody.hidden=true;guideBody.append(gpsControls());
   footer.append(start,guide);
-  layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();revealSurface(root);
+  layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();if(!crossfade())revealSurface(root);
  }
 
  function renderMulti(detail){
@@ -245,7 +246,7 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
   const progress=el('small','dj-tr-progress');
   guide.append(progress,button('안내 종료','dj-tr-end',endGuide));
   const guideBody=el('div','dj-tr-guide-body');guideBody.hidden=true;guideBody.append(gpsControls());
-  footer.append(start,guide);layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();revealSurface(root);
+  footer.append(start,guide);layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();if(!crossfade())revealSurface(root);
  }
 
  const listener=e=>render(e.detail);win.addEventListener('dongjak:transit-detail',listener);
