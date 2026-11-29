@@ -45,7 +45,9 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   const seq=++generation;win.clearTimeout(focusTimer);controller?.abort();controller=null;previewController?.abort();previewController=null;stopReview();setBusy(false);
   if(!keepCache){cached=null;resetReview();}
   gesture.reset();
-  const finish=()=>{if(seq!==generation)return;panel.hidden=true;delete view.dataset.transitResults;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));list.replaceChildren();options=null;reviewLabels.clear();};
+  const crossfade=Boolean(win.CSS?.supports?.('transition-behavior','allow-discrete')&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&!app.classList.contains('dj-reduced-animation'));
+  delete view.dataset.transitResults;
+  const finish=()=>{if(seq!==generation)return;panel.hidden=true;panel.inert=true;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));if(!crossfade)list.replaceChildren();options=null;reviewLabels.clear();};
   cancelSurfaceMotion(panel);
   if(animate&&!panel.hidden&&!crossfade){panel.style.pointerEvents='none';exitSurface(panel,()=>{panel.style.removeProperty('pointer-events');finish();});}else{panel.style.removeProperty('pointer-events');finish();}
  };
