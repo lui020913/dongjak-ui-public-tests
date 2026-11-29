@@ -44,9 +44,9 @@ test('route UI: one map-preview comparison uses native route selection and prese
 test('v8.2.5: guiding hides bottom navigation but shows real GPS marker and compact panel',()=>{
   const css=text('src/v825-navigation-experience.css');const main=text('src/main.js');
   assert.match(css,/\.route-guiding #bottom-nav/);
-  assert.match(text('src/mobile-ui/current.css'),/\.dj-current-position-marker/);
+  assert.match(text('src/ground-gps-renderer.mjs'),/dj-ground-gps-dot/);
   assert.match(css,/\.route-guiding #nav-live-card/);
-  assert.match(main,/gpsMarker=new maplibregl\.Marker\(\{element:marker,anchor:'center',pitchAlignment:'map',rotationAlignment:'map'\}\)/);
+  assert.match(main,/gpsRenderer\?\?=createGroundGpsRenderer\(map,document\)/);
   assert.match(main,/paintGpsPosition\('walk',pos,accuracy,heading,timestamp\)/);
 });
 test('v8.2.5: no unnecessary wake lock button; vibration requires real browser support',()=>{
