@@ -9,6 +9,10 @@ import android.os.Looper;
 import android.util.Base64;
 import android.view.ViewGroup;
 import android.view.View;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import com.getcapacitor.JSObject;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.PluginCall;
@@ -29,7 +33,9 @@ public class MainActivity extends BridgeActivity {
     private MapLibreMap nativeMap;
     private boolean started,resumed,visible;
     private int generation=0;
-    private PluginCall pending;
+    private PluginCall pending,directCall;
+    private Button returnButton;
+    private boolean webPausedForDirect;
     private CameraPosition latestCamera;
     private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state) {
@@ -98,7 +104,7 @@ public class MainActivity extends BridgeActivity {
         if(lat==null||lng==null||zoom==null||pitch==null||bearing==null)throw new IllegalArgumentException("camera");
         return new CameraPosition.Builder().target(new LatLng(lat,lng)).zoom(zoom).tilt(pitch).bearing(bearing).build();
     }
-    void syncCamera(PluginCall call){runOnUiThread(()->{try{latestCamera=readCamera(call);if(nativeMap!=null)nativeMap.setCameraPosition(latestCamera);call.resolve();}catch(Exception error){call.reject("camera",error);}});}
+    void syncCamera(PluginCall call){runOnUiThread(()->{try{latestCamera=readCamera(call);if(nativeMap!=null&&directCall==null)nativeMap.setCameraPosition(latestCamera);call.resolve();}catch(Exception error){call.reject("camera",error);}});}
     void updateSources(PluginCall call){
         runOnUiThread(()->{
             try{
@@ -125,7 +131,50 @@ public class MainActivity extends BridgeActivity {
             }catch(Exception error){call.reject("Native source update failed",error);}
         });
     }
+    // Optional direct gesture comparison; restore the complete web UI on exit.
+    void enterDirect(PluginCall call){
+        runOnUiThread(()->{
+            try{
+                if(!visible||nativeMap==null||nativeView==null||directCall!=null){call.reject("Native comparison unavailable");return;}
+                latestCamera=readCamera(call);
+                nativeMap.setCameraPosition(latestCamera);
+                directCall=call;
+                WebView web=getBridge().getWebView();
+                web.setVisibility(View.INVISIBLE);
+                web.onPause();webPausedForDirect=true;
+                nativeView.setClickable(true);
+                nativeMap.getUiSettings().setAllGesturesEnabled(true);
+                returnButton=new Button(this);returnButton.setText("기존 화면으로 복귀");
+                FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+                int margin=(int)(16*getResources().getDisplayMetrics().density);
+                params.setMargins(margin,margin,margin,margin);
+                addContentView(returnButton,params);
+                returnButton.setOnClickListener(v->exitDirect(true));
+            }catch(Exception error){directCall=null;exitDirect(false);call.reject("Native direct mode failed",error);}
+        });
+    }
+    private void exitDirect(boolean resolve){
+        PluginCall call=directCall;directCall=null;
+        if(returnButton!=null){ViewGroup parent=(ViewGroup)returnButton.getParent();if(parent!=null)parent.removeView(returnButton);returnButton=null;}
+        if(nativeMap!=null){nativeMap.cancelTransitions();latestCamera=nativeMap.getCameraPosition();nativeMap.getUiSettings().setAllGesturesEnabled(false);}
+        if(nativeView!=null)nativeView.setClickable(false);
+        if(getBridge()!=null&&getBridge().getWebView()!=null){
+            WebView web=getBridge().getWebView();
+            if(webPausedForDirect){if(resumed)web.onResume();webPausedForDirect=false;}
+            web.setVisibility(View.VISIBLE);
+        }
+        if(call!=null){
+            if(resolve&&latestCamera!=null&&latestCamera.target!=null){
+                JSObject p=new JSObject();
+                p.put("lng",latestCamera.target.getLongitude());p.put("lat",latestCamera.target.getLatitude());
+                p.put("zoom",latestCamera.zoom);p.put("pitch",latestCamera.tilt);p.put("bearing",latestCamera.bearing);
+                call.resolve(p);
+            }else call.reject("Native direct mode ended");
+        }
+    }
+    @Override public void onBackPressed(){if(directCall!=null){exitDirect(true);return;}super.onBackPressed();}
     void hideNative(){
+        if(directCall!=null)exitDirect(false);
         generation++;visible=false;
         if(pending!=null){PluginCall canceled=pending;pending=null;canceled.reject("Native snapshot superseded");}
         if(nativeView!=null)nativeView.setVisibility(View.INVISIBLE);

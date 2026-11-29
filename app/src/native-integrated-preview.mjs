@@ -60,18 +60,19 @@ function customImages(map){
 }
 export function installNativeIntegratedPreview({map,app}){
  if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('NativeIntegratedPreview'))return;
- let requested=true,active=false,dirty=true,timer=null,busy=false,last='',previousData={},lastImages='',generation=0,queuedCamera=false,cameraBusy=false,cameraPending=false;
+ let requested=true,active=false,dirty=true,timer=null,busy=false,last='',previousData={},lastImages='',generation=0,queuedCamera=false,cameraBusy=false,cameraPending=false,direct=false;
  const tag=document.createElement('button');tag.type='button';tag.textContent='Native 실험 준비 중';
  tag.setAttribute('aria-label','Native 실험 렌더러 전환');
  Object.assign(tag.style,{position:'fixed',top:'calc(env(safe-area-inset-top) + 112px)',left:'50%',transform:'translateX(-50%)',zIndex:'2100',padding:'5px 9px',borderRadius:'12px',background:'#fff',color:'#173b30',border:'1px solid #c7d8d1',fontSize:'11px',fontWeight:'700'});
  document.body.append(tag);
+ const directButton=tag.cloneNode();directButton.textContent='Native 직접 조작';directButton.setAttribute('aria-label','Native 지도 직접 조작 비교');directButton.style.top='calc(env(safe-area-inset-top) + 143px)';directButton.hidden=true;document.body.append(directButton);
  const css=document.createElement('style');css.textContent='html.dj-native-preview,html.dj-native-preview body,html.dj-native-preview #app,html.dj-native-preview #map,html.dj-native-preview #map .maplibregl-canvas-container{background:transparent!important}html.dj-native-preview #map canvas.maplibregl-canvas{opacity:0!important}';document.head.append(css);
  const camera=()=>{const p=map.getCenter();return {lng:p.lng,lat:p.lat,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};};
- const revealWeb=()=>{active=false;document.documentElement.classList.remove('dj-native-preview');};
+ const revealWeb=()=>{active=false;directButton.hidden=true;document.documentElement.classList.remove('dj-native-preview');};
  const hide=()=>{generation++;revealWeb();last='';previousData={};lastImages='';void native.hide().catch(()=>{});};
- function schedule(){if(!requested||timer!==null)return;timer=setTimeout(()=>{timer=null;void flush();},900);}
+ function schedule(){if(!requested||direct||timer!==null)return;timer=setTimeout(()=>{timer=null;void flush();},900);}
  async function flush(){
-  if(!requested||busy||!dirty||map.isMoving?.()||!map.isStyleLoaded?.()){if(requested&&dirty)schedule();return;}
+  if(!requested||direct||busy||!dirty||map.isMoving?.()||!map.isStyleLoaded?.()){if(requested&&dirty)schedule();return;}
   const token=generation;dirty=false;busy=true;
   try{
    const snapshot=splitNativeSnapshot(map.getStyle());
@@ -91,17 +92,17 @@ export function installNativeIntegratedPreview({map,app}){
    if(token!==generation||!requested)return;
    last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;
    active=true;document.documentElement.classList.add('dj-native-preview');
-   tag.textContent='Native 실험 · GL 전환';move();
+   tag.textContent='Native 실험 · GL 전환';directButton.hidden=false;move();
   }catch(error){if(token===generation){requested=false;hide();tag.textContent='GL 복귀 · Native 재시도';console.warn('[Native experiment]',error);}}
   finally{busy=false;if(requested&&dirty)schedule();}
  }
  function move(){
-  if(!requested||(!active&&!busy))return;
+  if(!requested||direct||(!active&&!busy))return;
   cameraPending=true;
   if(queuedCamera||cameraBusy)return;
   queuedCamera=true;
   requestAnimationFrame(async()=>{
-   queuedCamera=false;if(!requested||(!active&&!busy))return;
+   queuedCamera=false;if(!requested||direct||(!active&&!busy))return;
    cameraPending=false;cameraBusy=true;
    try{await native.camera(camera());}catch{}finally{
     cameraBusy=false;if(cameraPending)move();
@@ -111,6 +112,15 @@ export function installNativeIntegratedPreview({map,app}){
  const mark=()=>{dirty=true;schedule();};
  map.on('styledata',mark);map.on('sourcedata',mark);map.on('idle',schedule);map.on('move',move);
  map.on('moveend',()=>{move();schedule();});
+ directButton.addEventListener('click',async()=>{
+  if(!requested||!active||direct||busy||cameraBusy||map.isMoving?.())return;
+  direct=true;directButton.disabled=true;
+  try{
+   const p=await native.direct(camera());
+   if(p&&Number.isFinite(p.lng)&&Number.isFinite(p.lat))map.jumpTo({center:[p.lng,p.lat],zoom:p.zoom,pitch:p.pitch,bearing:p.bearing});
+  }catch(error){console.warn('[Native direct comparison]',error);}
+  finally{direct=false;directButton.disabled=false;dirty=true;move();schedule();}
+ });
  tag.addEventListener('click',()=>{requested=!requested;if(!requested){hide();tag.textContent='GL · Native 실험';}else{dirty=true;tag.textContent='Native 실험 준비 중';schedule();}});
  // Keep GL functional and preserve all current application UI behavior.
  // This is a compatibility mirror, not a single-renderer FPS benchmark.

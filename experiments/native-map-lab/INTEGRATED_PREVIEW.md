@@ -3,3 +3,6 @@ Separate experiment, application ID kr.dongjak.nativepreview. No production depl
 
 ## Incremental update checkpoint
 Inline GeoJSON payload changes now retain the existing Native style and base tiles, with changed sources transmitted individually. Structural or runtime image changes still use full snapshot fallback. Camera bridge coalesces calls but retains the last requested camera during an in-flight update. Native gestures, single renderer, corrected terrain parity, physical-device QA remain incomplete.
+
+## Native direct gesture comparison
+Opt-in direct mode opens the current synchronized map snapshot with native gesture ownership and temporarily hides/pauses the WebView. Return restores the existing UI and transfers the final Native camera back to WebGL. Data streaming is not refreshed while direct mode is active. This is a comparison, not full feature parity or a guarantee that every background WebGL task is suspended. Existing mirrored mode remains default. Physical-device validation and true single-renderer integration remain open.
