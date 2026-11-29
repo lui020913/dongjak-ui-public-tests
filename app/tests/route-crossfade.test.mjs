@@ -23,9 +23,10 @@ test('search and comparison reveal incoming content without waiting for exit com
   assert.match(comparison,/delete view.dataset.transitResults;[\s\S]*?cancelSurfaceMotion\(panel\);\s*panel.hidden=true;panel.inert=true/);
   assert.doesNotMatch(comparison,/exitSurface\(panel/);
   assert.match(transitCSS,/\.transit-results\[hidden\]\{display:none!important/);
-  assert.match(comparison,/closeTimer=win.setTimeout\(\(\)=>\{if\(panel.hidden\)hidePanelNow\(\);\},260\)/);
+  assert.match(comparison,/ghost.inert=true;ghost.setAttribute\('aria-hidden','true'\)/);
+  assert.match(comparison,/panel.hidden=true;panel.inert=true[\s\S]*?panel.style.setProperty\('display','none','important'\)/);
   assert.match(comparison,/panel.style.setProperty\('display','none','important'\)/);
-  assert.match(comparison,/function show\(ps\)\{win.clearTimeout\(closeTimer\)/);
+  assert.match(comparison,/function show\(ps\)\{clearOutgoing\(\)/);
   assert.match(transitCSS,/opacity:0;visibility:hidden;pointer-events:none;transition:opacity 220ms/);
   assert.match(transitCSS,/prefers-reduced-motion:reduce/);
 });
