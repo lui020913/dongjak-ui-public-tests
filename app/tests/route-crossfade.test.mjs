@@ -20,9 +20,10 @@ test('search and comparison reveal incoming content without waiting for exit com
   const search=read('route-screen-v3.js'),css=read('route-screen-v3.css'),comparison=read('transit-route-comparison.js'),transitCSS=read('transit-route-comparison.css');
   assert.match(search,/delete view.dataset.searchOpen[\s\S]*?if\(wasVisible&&!host.hidden&&!crossfade\)/);
   assert.match(css,/\.search-screen\[hidden\]\{opacity:0/);
-  assert.match(comparison,/delete view.dataset.transitResults;\s*const finish=/);
-  assert.match(comparison,/exitSurface\(panel,[\s\S]*?duration:220,win/);
+  assert.match(comparison,/delete view.dataset.transitResults;[\s\S]*?cancelSurfaceMotion\(panel\);\s*panel.hidden=true;panel.inert=true/);
+  assert.doesNotMatch(comparison,/exitSurface\(panel/);
   assert.match(transitCSS,/\.transit-results\[hidden\]\{display:none!important/);
+  assert.match(transitCSS,/display 220ms allow-discrete/);
   assert.match(transitCSS,/opacity:0;visibility:hidden;pointer-events:none;transition:opacity 220ms/);
   assert.match(transitCSS,/prefers-reduced-motion:reduce/);
 });
