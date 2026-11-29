@@ -60,13 +60,16 @@ try{
   const status=await evaluate("(()=>{const b=document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]');const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true')document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return {ready:document.documentElement.classList.contains('dj-native-preview'),label:b?.textContent,error:b?.dataset.nativeError,phase:b?.dataset.nativePhase,onboarding:a?.dataset.dj860OnboardingOpen};})()");
   const serialized=JSON.stringify(status);if(serialized!==previousStatus){console.log('Native state: '+serialized);previousStatus=serialized;}
   if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
-  return status?.ready&&log().includes('native-ready')&&log().includes('native-texture-verified');
+  return status?.ready&&log().includes('native-ready')&&log().includes('native-texture-verified')&&log().includes('native-composite-verified');
  },240000,'Native render readiness');
  // Honor the existing startup controller: accept its actual degraded-map
  // continue action if offered, rather than forcibly hiding the overlay.
  await until(async()=>evaluate("(()=>{const o=document.getElementById('map-startup-overlay'),b=document.getElementById('map-startup-continue');if(!o||o.hidden)return true;if(b&&!b.hidden&&b.getClientRects().length)b.click();return false;})()"),60000,'startup overlay dismissed through app controller');
  await ensureAppFocus();
  assert.equal(await dismissOverlays(),true,'Actual map UI must be uncovered before recording a Native frame');
+ const paint=await evaluate("['html','body','#app','#map','#map .maplibregl-canvas-container'].map(s=>({selector:s,bg:getComputedStyle(document.querySelector(s)).backgroundColor}))");
+ console.log('Map compositor backgrounds: '+JSON.stringify(paint));
+ assert.ok(paint.every(p=>p.bg==='rgba(0, 0, 0, 0)'||p.bg==='transparent'),'All map background surfaces must be transparent');
  screen('02-native-mirror');
  // Observe the actual DOM switch that used to reveal WebGL on every
  // structural refresh. A ready Native mirror must stay visible.

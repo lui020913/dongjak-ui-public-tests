@@ -106,9 +106,26 @@ export function installNativeIntegratedPreview({map,app}){
  // Only the ancestors of the map are cleared, never unrelated UI cards.
  for(let e=mapElement;e&&e!==document.documentElement;e=e.parentElement)e.classList.add('dj-native-map-ancestor');
  css.textContent+='html.dj-native-preview .dj-native-map-ancestor{background-color:transparent!important;background-image:none!important}';
+ // Theme CSS uses repeated ID selectors with !important. A normal
+ // transparent class cannot win that cascade. Save and restore only the
+ // inline declarations owned by this experimental compositor.
+ const ownedBackgrounds=new Map();
+ function clearMapBackgrounds(){
+  const nodes=[document.documentElement,document.body,app,mapElement,map.getCanvasContainer?.(),map.getCanvas?.()].filter(Boolean);
+  for(const e of new Set(nodes)){
+   if(!ownedBackgrounds.has(e))ownedBackgrounds.set(e,['background-color','background-image'].map(p=>[p,e.style.getPropertyValue(p),e.style.getPropertyPriority(p)]));
+   e.style.setProperty('background-color','transparent','important');
+   e.style.setProperty('background-image','none','important');
+  }
+ }
+ function restoreMapBackgrounds(){
+  for(const [e,props] of ownedBackgrounds)for(const [p,v,priority] of props){if(v)e.style.setProperty(p,v,priority);else e.style.removeProperty(p);}
+  ownedBackgrounds.clear();
+ }
+ css.textContent+='html.dj-native-preview body #app#app#app#app#app#app#app#app#app#app#app #map::before,html.dj-native-preview body #app#app#app#app#app#app#app#app#app#app#app #map::after{background:transparent!important;background-image:none!important;box-shadow:none!important}';
  let bootDeadline=Date.now()+120000;
  const camera=()=>{const p=map.getCenter();return {lng:p.lng,lat:p.lat,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};};
- const revealWeb=()=>{active=false;directButton.hidden=!hasReady;document.documentElement.classList.remove('dj-native-preview');};
+ const revealWeb=()=>{active=false;directButton.hidden=!hasReady;document.documentElement.classList.remove('dj-native-preview');restoreMapBackgrounds();};
  const hide=()=>{generation++;hasReady=false;directRequested=false;directButton.disabled=false;directButton.textContent='Native 직접 조작';revealWeb();last='';previousData={};lastImages='';lastStructural=0;structuralFirst=0;structuralCandidate='';structuralChanged=0;void native.hide().catch(()=>{});};
  function schedule(){if(!requested||direct||directRequested||timer!==null)return;timer=setTimeout(()=>{timer=null;void flush();},900);}
  async function flush(){
@@ -150,7 +167,15 @@ export function installNativeIntegratedPreview({map,app}){
    await native.show({style:JSON.stringify(snapshot.style),images,...camera()});
    if(token!==generation||!requested)return;
    last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;lastStructural=Date.now();structuralFirst=0;structuralCandidate='';structuralChanged=0;
-   active=true;hasReady=true;tag.dataset.nativePhase='ready';delete tag.dataset.nativeError;document.documentElement.classList.add('dj-native-preview');
+   const first=!active;
+   clearMapBackgrounds();document.documentElement.classList.add('dj-native-preview');
+   if(first){
+    tag.dataset.nativePhase='verify-composite';
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await native.checkComposite();
+    if(token!==generation||!requested)return;
+   }
+   active=true;hasReady=true;tag.dataset.nativePhase='ready';delete tag.dataset.nativeError;
    tag.textContent='Native 실험 · GL 전환';directButton.hidden=false;move();
   }catch(error){if(token===generation){requested=false;hide();tag.textContent='GL 복귀 · Native 재시도';tag.title=String(error?.message||error);tag.dataset.nativeError=tag.title;tag.dataset.nativePhase='fallback';console.warn('[Native experiment]',error);}}
   finally{busy=false;if(directRequested)void enterDirect();else if(requested&&dirty)schedule();}

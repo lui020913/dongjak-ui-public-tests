@@ -12,6 +12,9 @@ import android.content.pm.ApplicationInfo;
 import android.view.ViewGroup;
 import android.view.View;
 import android.view.TextureView;
+import android.view.PixelCopy;
+import android.graphics.Rect;
+import android.os.Build;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -70,6 +73,44 @@ public class MainActivity extends BridgeActivity {
             }
             return colors.size()>=6;
         }finally{bitmap.recycle();}
+    }
+    // Unlike TextureView.getBitmap, PixelCopy(Window) captures the WebView
+    // composited over Native. Refuse to report success for an opaque UI.
+    void checkComposite(PluginCall call){
+        runOnUiThread(()->{
+            if(!visible||nativeView==null){call.reject("Native map not visible");return;}
+            if(Build.VERSION.SDK_INT<26){call.reject("Composite verification requires Android 8");return;}
+            verifyComposite(call,generation,0);
+        });
+    }
+    private void verifyComposite(PluginCall call,int token,int attempt){
+        if(token!=generation||!visible||nativeView==null){call.reject("Composite verification superseded");return;}
+        WebView web=getBridge().getWebView();
+        int[] origin=new int[2];web.getLocationInWindow(origin);
+        int w=web.getWidth(),h=web.getHeight();
+        if(w<=0||h<=0){call.reject("WebView not laid out");return;}
+        Rect area=new Rect(origin[0]+(int)(w*.16),origin[1]+(int)(h*.36),origin[0]+(int)(w*.68),origin[1]+(int)(h*.72));
+        Bitmap screenshot=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(getWindow(),area,screenshot,result->{
+                boolean varied=false;
+                try{
+                    if(result==PixelCopy.SUCCESS){
+                        java.util.HashMap<Integer,Integer> bins=new java.util.HashMap<>();
+                        for(int y=0;y<64;y++)for(int x=0;x<64;x++){
+                            int p=screenshot.getPixel(x,y)&0x00F8F8F8;
+                            bins.put(p,bins.getOrDefault(p,0)+1);
+                        }
+                        int dominant=0;for(int count:bins.values())dominant=Math.max(dominant,count);
+                        varied=bins.size()>=5&&dominant<4014;
+                    }
+                }finally{screenshot.recycle();}
+                if(token!=generation||!visible){call.reject("Composite verification superseded");return;}
+                if(varied){Log.i("DJNativePreview","native-composite-verified");call.resolve();}
+                else if(attempt<12)handler.postDelayed(()->verifyComposite(call,token,attempt+1),300);
+                else{Log.e("DJNativePreview","native-composite-blank");call.reject("Native map is obscured by the WebView");}
+            },handler);
+        }catch(Exception e){screenshot.recycle();call.reject("Composite capture failed",e);}
     }
     private void disposeMapView(MapView view){
         if(view==null)return;
