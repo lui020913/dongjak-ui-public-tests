@@ -109,8 +109,9 @@ test('GPS and nearby safety have a single deliberate panel owner',()=>{
  const gps=read('src/gps-safety-popup.js'),nearby=read('src/pedestrian-tools.js'),main=read('src/main.js');
  assert.doesNotMatch(gps,/button\.addEventListener\('click',\(\)=>void openSnapshot/);
  assert.match(nearby,/renderNearbySafetySnapshot\(\[longitude,latitude\]/);
- assert.match(main,/pitchAlignment:'map',rotationAlignment:'map'/);
- assert.match(main,/dj-current-position-pulse/);
+ const renderer=read('src/ground-gps-renderer.mjs');
+ assert.match(renderer,/'circle-pitch-alignment':'map'/);
+ assert.match(renderer,/dj-ground-gps-halo/);
 });
 test('community uses safe gutters and map handoff retains only a bounded non-interactive visual exit',()=>{
  const portal=read('src/community-composer-portal.js'),tabs=read('src/bottom-tab-navigation.js');
