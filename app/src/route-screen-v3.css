@@ -33,7 +33,7 @@ input:focus{border-color:#596368}
   }
 }
 @media(prefers-reduced-motion:reduce){:host,.canvas > :not(.search-screen),.search-screen{transition:none!important}}
-:host-context(.dj-reduced-animation),:host-context(.dj-reduced-animation) .canvas > :not(.search-screen),:host-context(.dj-reduced-animation) .search-screen{transition:none!important}
+:host([data-dj-reduced-motion]),:host([data-dj-reduced-motion]) .canvas > :not(.search-screen),:host([data-dj-reduced-motion]) .search-screen{transition:none!important}
 .header {
   position:fixed;
   top:0;left:0;right:0;
