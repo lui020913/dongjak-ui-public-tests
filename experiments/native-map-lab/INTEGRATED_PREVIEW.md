@@ -9,3 +9,6 @@ Opt-in direct mode opens the current synchronized map snapshot with native gestu
 
 ## Android runtime smoke gate
 CI now runs an isolated emulator after building the APK. It checks app launch, Native fully rendered signal, direct mode, a real adb pan gesture, nonzero camera displacement and return to the original UI. Screenshots and filtered logs are retained even on failure. Debug WebView inspection is enabled only for debuggable builds. Software GPU emulation is not physical-device FPS evidence; style/layer-by-layer parity and live UI-native gestures remain open.
+
+## Failed runtime gate and recovery
+Run 46206087393 compiled successfully but actual Android smoke failed: Native reverted to GL. Screenshot showed first-run onboarding still open. The diagnostic artifact had an empty filtered log, so the precise Native error is not established. This checkpoint dismisses onboarding in the smoke, delays snapshot until onboarding closes, records exact bridge error and Java load milestones, extends the initial rendering deadline to 90 seconds, and includes diagnostic logs in CI output. Do not label this fixed until native-ready and direct gesture return pass. No visual precision reductions.

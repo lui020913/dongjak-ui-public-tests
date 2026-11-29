@@ -67,12 +67,13 @@ export function installNativeIntegratedPreview({map,app}){
  document.body.append(tag);
  const directButton=tag.cloneNode();directButton.textContent='Native 직접 조작';directButton.setAttribute('aria-label','Native 지도 직접 조작 비교');directButton.style.top='calc(env(safe-area-inset-top) + 143px)';directButton.hidden=true;document.body.append(directButton);
  const css=document.createElement('style');css.textContent='html.dj-native-preview,html.dj-native-preview body,html.dj-native-preview #app,html.dj-native-preview #map,html.dj-native-preview #map .maplibregl-canvas-container{background:transparent!important}html.dj-native-preview #map canvas.maplibregl-canvas{opacity:0!important}';document.head.append(css);
+ const onboardingVisible=()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='건너뛰기'&&b.getClientRects().length>0);
  const camera=()=>{const p=map.getCenter();return {lng:p.lng,lat:p.lat,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};};
  const revealWeb=()=>{active=false;directButton.hidden=true;document.documentElement.classList.remove('dj-native-preview');};
  const hide=()=>{generation++;revealWeb();last='';previousData={};lastImages='';void native.hide().catch(()=>{});};
  function schedule(){if(!requested||direct||timer!==null)return;timer=setTimeout(()=>{timer=null;void flush();},900);}
  async function flush(){
-  if(!requested||direct||busy||!dirty||map.isMoving?.()||!map.isStyleLoaded?.()){if(requested&&dirty)schedule();return;}
+  if(!requested||direct||busy||!dirty||onboardingVisible()||map.isMoving?.()||!map.isStyleLoaded?.()){if(requested&&dirty)schedule();return;}
   const token=generation;dirty=false;busy=true;
   try{
    const snapshot=splitNativeSnapshot(map.getStyle());
@@ -93,7 +94,7 @@ export function installNativeIntegratedPreview({map,app}){
    last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;
    active=true;document.documentElement.classList.add('dj-native-preview');
    tag.textContent='Native 실험 · GL 전환';directButton.hidden=false;move();
-  }catch(error){if(token===generation){requested=false;hide();tag.textContent='GL 복귀 · Native 재시도';console.warn('[Native experiment]',error);}}
+  }catch(error){if(token===generation){requested=false;hide();tag.textContent='GL 복귀 · Native 재시도';tag.title=String(error?.message||error);tag.dataset.nativeError=tag.title;console.warn('[Native experiment]',error);}}
   finally{busy=false;if(requested&&dirty)schedule();}
  }
  function move(){

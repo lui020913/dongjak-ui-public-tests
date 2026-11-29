@@ -54,6 +54,7 @@ public class MainActivity extends BridgeActivity {
                 pending=call;
                 latestCamera=readCamera(call);
                 String json=call.getString("style");
+                Log.i("DJNativePreview","snapshot-start chars="+(json==null?0:json.length()));
                 if(json==null||json.length()>35000000)throw new IllegalArgumentException("style snapshot too large");
                 JSONArray images=call.getArray("images");
                 WebView web=getBridge().getWebView();
@@ -72,10 +73,10 @@ public class MainActivity extends BridgeActivity {
                     if(resumed)nativeView.onResume();
                 }
                 nativeView.setVisibility(View.VISIBLE);
-                handler.postDelayed(()->{if(generation==token&&pending==call){pending=null;hideNative();call.reject("Native style load timed out");}},20000);
+                handler.postDelayed(()->{if(generation==token&&pending==call){Log.e("DJNativePreview","snapshot-timeout");pending=null;hideNative();call.reject("Native style/frame load timed out");}},90000);
                 nativeView.getMapAsync(map->{
                     if(token!=generation)return;
-                    nativeMap=map;
+                    nativeMap=map;Log.i("DJNativePreview","native-map-created");
                     map.getUiSettings().setAllGesturesEnabled(false);
                     map.getUiSettings().setCompassEnabled(false);
                     map.getUiSettings().setAttributionEnabled(false);
@@ -83,6 +84,7 @@ public class MainActivity extends BridgeActivity {
                     if(latestCamera!=null)map.setCameraPosition(latestCamera);
                     map.setStyle(new Style.Builder().fromJson(json),style->{
                         if(token!=generation||pending!=call)return;
+                        Log.i("DJNativePreview","native-style-loaded");
                         try{
                             if(images!=null)for(int i=0;i<images.length();i++){
                                 JSONObject image=images.getJSONObject(i);
@@ -100,10 +102,10 @@ public class MainActivity extends BridgeActivity {
                             };
                             nativeView.addOnDidFinishRenderingFrameListener(listener[0]);
                             nativeView.invalidate();
-                        }catch(Exception error){pending=null;hideNative();call.reject("Native image synchronization failed",error);}
+                        }catch(Exception error){Log.e("DJNativePreview","Native image synchronization failed",error);pending=null;hideNative();call.reject("Native image synchronization failed: "+error.getMessage(),error);}
                     });
                 });
-            }catch(Exception error){pending=null;hideNative();call.reject("Native preview failed",error);}
+            }catch(Exception error){Log.e("DJNativePreview","Native preview failed",error);pending=null;hideNative();call.reject("Native preview failed: "+error.getMessage(),error);}
         });
     }
     private CameraPosition readCamera(PluginCall call){

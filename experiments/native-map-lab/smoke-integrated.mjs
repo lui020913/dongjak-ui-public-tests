@@ -5,7 +5,7 @@ const pkg='kr.dongjak.nativepreview',dir='native-smoke-evidence';
 mkdirSync(dir,{recursive:true});
 const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const log=()=>adb('logcat','-d','-s','DJNativePreview:I','AndroidRuntime:E');
+const log=()=>adb('logcat','-d','-v','brief','-s','DJNativePreview:V','MapLibre:V','Mbgl:V','Mbgl-Style:V','AndroidRuntime:E','chromium:W','Capacitor:V','*:S');
 async function until(fn,timeout,label){
  const end=Date.now()+timeout;let last;
  while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await wait(1000);}
@@ -34,8 +34,10 @@ try{
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
  socket.addEventListener('message',event=>{const msg=JSON.parse(event.data),p=pending.get(msg.id);if(!p)return;clearTimeout(p.timer);pending.delete(msg.id);if(msg.error)p.reject(Error(msg.error.message));else p.resolve(msg.result);});
  await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]'))"),60000,'existing app and native bridge');
+ await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='건너뛰기'&&b.getClientRects().length)?.click()");
+ await until(()=>evaluate("!Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='건너뛰기'&&b.getClientRects().length)"),30000,'onboarding dismissed');
  screen('01-app');
- await until(async()=>{const status=await evaluate("({ready:document.documentElement.classList.contains('dj-native-preview'),label:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.textContent})");if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label);return status?.ready&&log().includes('native-ready');},180000,'Native render readiness');
+ await until(async()=>{const status=await evaluate("({ready:document.documentElement.classList.contains('dj-native-preview'),label:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.textContent,error:document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]')?.dataset.nativeError})");if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);return status?.ready&&log().includes('native-ready');},180000,'Native render readiness');
  screen('02-native-mirror');
  assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
  await until(async()=>{await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");return log().includes('direct-ready');},30000,'direct mode');
@@ -56,7 +58,8 @@ try{
  screen('05-return');
  console.log('Native Android smoke passed: launch, rendered mirror, native pan, camera return, UI restoration');
 }finally{
- try{writeFileSync(dir+'/native-log.txt',log());}catch{}
+ try{const logs=log();writeFileSync(dir+'/native-log.txt',logs);console.log('Native diagnostic log tail:\n'+logs.slice(-24000));}catch(e){console.warn('Could not collect log',e.message);}
+ try{writeFileSync(dir+'/all-log.txt',adb('logcat','-d','-v','brief'));}catch{}
  try{screen('final');}catch{}
  socket?.close();
  try{adb('forward','--remove','tcp:9223');}catch{}
