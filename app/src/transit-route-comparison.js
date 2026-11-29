@@ -47,7 +47,7 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   gesture.reset();
   const finish=()=>{if(seq!==generation)return;panel.hidden=true;delete view.dataset.transitResults;win.dispatchEvent(new CustomEvent('dongjak:transit-comparison-dismiss',{detail:{keepPreview:keepCache&&app.dataset.tab==='map'}}));list.replaceChildren();options=null;reviewLabels.clear();};
   cancelSurfaceMotion(panel);
-  if(animate&&!panel.hidden){panel.style.pointerEvents='none';exitSurface(panel,()=>{panel.style.removeProperty('pointer-events');finish();});}else{panel.style.removeProperty('pointer-events');finish();}
+  if(animate&&!panel.hidden&&!crossfade){panel.style.pointerEvents='none';exitSurface(panel,()=>{panel.style.removeProperty('pointer-events');finish();});}else{panel.style.removeProperty('pointer-events');finish();}
  };
  const syncMode=()=>{
   view.dataset.transitMode=mode;
@@ -64,7 +64,7 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
   const b=doc.createElement('button');b.type='button';b.dataset.filter=id;b.innerHTML=(id==='all'||id==='mixed'?'':icon(id))+label;b.addEventListener('click',()=>{if(busy)return;filter=id;render(true);});filters.append(b);
  }
  function note(text,retry=false){status.hidden=false;status.textContent=text;list.replaceChildren();if(retry){const b=doc.createElement('button');b.type='button';b.className='tr-retry';b.textContent='다시 조회';b.addEventListener('click',search);list.append(b);}}
- function show(ps){gesture.reset();syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;view.dataset.transitResults='true';revealSurface(panel);if(ps.length===2)focus();}
+ function show(ps){gesture.reset();syncBounds();panel.querySelector('.tr-scroll').scrollTop=0;cancelSurfaceMotion(panel);panel.style.removeProperty('pointer-events');endpoints.textContent=ps.map(nameOf).join(' → ');panel.hidden=false;view.dataset.transitResults='true';if(!win.CSS?.supports?.('transition-behavior','allow-discrete'))revealSurface(panel);if(ps.length===2)focus();}
  function render(animate=false){
   if(!options)return;
   list.replaceChildren();reviewLabels.clear();
