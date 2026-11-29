@@ -33,7 +33,7 @@
   @starting-style{.transit-results:not([hidden]){opacity:0}}
 }
 @media(prefers-reduced-motion:reduce){.canvas[data-transit-results=true] :is(.action,.tools,.route-panel),.canvas > .transit-results{transition:none!important}}
-:host-context(.dj-reduced-animation) .canvas[data-transit-results=true] :is(.action,.tools,.route-panel),:host-context(.dj-reduced-animation) .canvas > .transit-results{transition:none!important}
+:host([data-dj-reduced-motion]) .canvas[data-transit-results=true] :is(.action,.tools,.route-panel),:host([data-dj-reduced-motion]) .canvas > .transit-results{transition:none!important}
 .canvas[data-transit-results=true] .header .mode{display:none}
 @media(max-height:680px){.transit-results{max-height:46dvh;padding:9px 11px;gap:6px}.tr-head button{width:36px;height:36px}.tr-card{padding:8px 10px}.tr-filter button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){.transit-mode-toggle button,.tr-filter button,.tr-card{transition:none}}
