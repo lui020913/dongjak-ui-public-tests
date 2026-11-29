@@ -65,6 +65,13 @@ try{
  await until(async()=>evaluate("(()=>{const o=document.getElementById('map-startup-overlay'),b=document.getElementById('map-startup-continue');if(!o||o.hidden)return true;if(b&&!b.hidden&&b.getClientRects().length)b.click();return false;})()"),60000,'startup overlay dismissed through app controller');
  await ensureAppFocus();
  screen('02-native-mirror');
+ // Observe the actual DOM switch that used to reveal WebGL on every
+ // structural refresh. A ready Native mirror must stay visible.
+ await evaluate("(()=>{window.__nativeFlickerCount=0;const root=document.documentElement;new MutationObserver(records=>{for(const record of records){if((record.oldValue||'').split(/\\s+/).includes('dj-native-preview')&&!root.classList.contains('dj-native-preview'))window.__nativeFlickerCount++;}}).observe(root,{attributes:true,attributeFilter:['class'],attributeOldValue:true});})()");
+ await wait(7000);
+ assert.equal(await evaluate("document.documentElement.classList.contains('dj-native-preview')"),true,'Native mirror remained visible during startup refresh');
+ assert.equal(await evaluate("window.__nativeFlickerCount"),0,'No Native-to-WebGL flicker during refresh');
+ screen('02b-native-stable');
  assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
  await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");
  await until(()=>log().includes('direct-ready'),110000,'direct mode (single queued request)');

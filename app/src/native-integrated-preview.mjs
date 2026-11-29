@@ -37,6 +37,13 @@ export function normalizeNativeSnapshot(input){
  delete style.center;delete style.zoom;delete style.bearing;delete style.pitch;
  return style;
 }
+// Canonical object ordering avoids full reloads for equivalent styles.
+ // Array order is significant: layers, expressions and coordinates retain it.
+export function stableNativeSignature(value){
+ if(Array.isArray(value))return '['+value.map(stableNativeSignature).join(',')+']';
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableNativeSignature(value[k])).join(',')+'}';
+ return JSON.stringify(value);
+}
 // GeoJSON payload changes alone must not reset the Native style or base tiles.
 export function splitNativeSnapshot(input){
  const style=normalizeNativeSnapshot(input),data={};
@@ -46,7 +53,7 @@ export function splitNativeSnapshot(input){
    source.data={type:'FeatureCollection',features:[]};
   }
  }
- return {style,signature:JSON.stringify(style),data};
+ return {style,signature:stableNativeSignature(style),data};
 }
 export function changedNativeGeoJson(previous,next){
  return Object.fromEntries(Object.entries(next).filter(([id,value])=>previous[id]!==value));
@@ -70,11 +77,11 @@ function customImages(map){
    result.push({id,png:canvas.toDataURL('image/png').split(',')[1],sdf:Boolean(image.sdf)});
   }catch{}
  }
- return result;
+ return result.sort((a,b)=>a.id.localeCompare(b.id));
 }
 export function installNativeIntegratedPreview({map,app}){
  if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('NativeIntegratedPreview'))return;
- let requested=true,active=false,dirty=true,timer=null,busy=false,last='',previousData={},lastImages='',generation=0,queuedCamera=false,cameraBusy=false,cameraPending=false,direct=false,directRequested=false,hasReady=false;
+ let requested=true,active=false,dirty=true,timer=null,busy=false,last='',previousData={},lastImages='',generation=0,queuedCamera=false,cameraBusy=false,cameraPending=false,direct=false,directRequested=false,hasReady=false,lastStructural=0,structuralFirst=0,structuralCandidate='',structuralChanged=0;
  const tag=document.createElement('button');tag.type='button';tag.textContent='Native 실험 준비 중';
  tag.setAttribute('aria-label','Native 실험 렌더러 전환');
  Object.assign(tag.style,{position:'fixed',top:'calc(env(safe-area-inset-top) + 112px)',left:'50%',transform:'translateX(-50%)',zIndex:'2100',padding:'5px 9px',borderRadius:'12px',background:'#fff',color:'#173b30',border:'1px solid #c7d8d1',fontSize:'11px',fontWeight:'700'});
@@ -84,7 +91,7 @@ export function installNativeIntegratedPreview({map,app}){
  const onboardingVisible=()=>app.dataset.dj860OnboardingOpen==='true';
  const camera=()=>{const p=map.getCenter();return {lng:p.lng,lat:p.lat,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};};
  const revealWeb=()=>{active=false;directButton.hidden=!hasReady;document.documentElement.classList.remove('dj-native-preview');};
- const hide=()=>{generation++;hasReady=false;directRequested=false;directButton.disabled=false;directButton.textContent='Native 직접 조작';revealWeb();last='';previousData={};lastImages='';void native.hide().catch(()=>{});};
+ const hide=()=>{generation++;hasReady=false;directRequested=false;directButton.disabled=false;directButton.textContent='Native 직접 조작';revealWeb();last='';previousData={};lastImages='';lastStructural=0;structuralFirst=0;structuralCandidate='';structuralChanged=0;void native.hide().catch(()=>{});};
  function schedule(){if(!requested||direct||directRequested||timer!==null)return;timer=setTimeout(()=>{timer=null;void flush();},900);}
  async function flush(){
   if(!requested||direct||directRequested||busy||!dirty)return;
@@ -93,10 +100,11 @@ export function installNativeIntegratedPreview({map,app}){
   if(waiting){tag.dataset.nativePhase=waiting;schedule();return;}
   const token=generation;dirty=false;busy=true;
   try{
-   tag.dataset.nativePhase='serialize-style';
+   if(!active)tag.dataset.nativePhase='serialize-style';
    const snapshot=splitNativeSnapshot(style);
    const images=customImages(map),imageSignature=JSON.stringify(images);
    if(snapshot.signature===last&&active&&imageSignature===lastImages){
+    structuralFirst=0;structuralCandidate='';structuralChanged=0;
     const changed=changedNativeGeoJson(previousData,snapshot.data);
     if(Object.keys(changed).length){
      await native.updateSources({sources:changed});
@@ -104,13 +112,22 @@ export function installNativeIntegratedPreview({map,app}){
     }
     return;
    }
-   // Initial or structural load contains complete data, never placeholders.
+   // Coalesce transient startup and style mutations, but bound waiting.
+   // The current Native frame stays visible while the replacement renders.
+   if(active){
+    const now=Date.now(),candidate=snapshot.signature+'|'+imageSignature;
+    if(!structuralFirst)structuralFirst=now;
+    if(structuralCandidate!==candidate){structuralCandidate=candidate;structuralChanged=now;}
+    if(now-lastStructural<2000||(now-structuralChanged<1400&&now-structuralFirst<5500)){
+     dirty=true;return;
+    }
+   }
    for(const [id,value] of Object.entries(snapshot.data))snapshot.style.sources[id].data=JSON.parse(value);
-   revealWeb();tag.textContent='Native 레이어 동기화 중';
-   tag.dataset.nativePhase='native-loading';
+   if(!active){tag.textContent='Native 레이어 동기화 중';tag.dataset.nativePhase='native-loading';}
+   else{tag.dataset.nativePhase='native-refresh';}
    await native.show({style:JSON.stringify(snapshot.style),images,...camera()});
    if(token!==generation||!requested)return;
-   last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;
+   last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;lastStructural=Date.now();structuralFirst=0;structuralCandidate='';structuralChanged=0;
    active=true;hasReady=true;tag.dataset.nativePhase='ready';delete tag.dataset.nativeError;document.documentElement.classList.add('dj-native-preview');
    tag.textContent='Native 실험 · GL 전환';directButton.hidden=false;move();
   }catch(error){if(token===generation){requested=false;hide();tag.textContent='GL 복귀 · Native 재시도';tag.title=String(error?.message||error);tag.dataset.nativeError=tag.title;tag.dataset.nativePhase='fallback';console.warn('[Native experiment]',error);}}

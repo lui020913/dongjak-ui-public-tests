@@ -31,8 +31,8 @@ import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.android.style.sources.Source;
 
 public class MainActivity extends BridgeActivity {
-    private MapView nativeView;
-    private MapLibreMap nativeMap;
+    private MapView nativeView,stagingView;
+    private MapLibreMap nativeMap,stagingMap;
     private boolean started,resumed,visible;
     private int generation=0;
     private PluginCall pending,directCall;
@@ -46,44 +46,60 @@ public class MainActivity extends BridgeActivity {
         MapLibre.getInstance(this);
         if((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
     }
+    private void disposeMapView(MapView view){
+        if(view==null)return;
+        if(resumed)view.onPause();
+        if(started)view.onStop();
+        ViewGroup parent=(ViewGroup)view.getParent();
+        if(parent!=null)parent.removeView(view);
+        view.onDestroy();
+    }
+    private void discardStaging(){
+        MapView view=stagingView;stagingView=null;stagingMap=null;
+        disposeMapView(view);
+    }
+    private void failSnapshot(int token,PluginCall call,String message,Exception error){
+        if(token!=generation||pending!=call)return;
+        pending=null;discardStaging();
+        Log.e("DJNativePreview",message,error);
+        // Keep the last fully rendered map visible until JS explicitly
+        // elects fallback. Never reveal an empty/partly loaded surface.
+        if(error==null)call.reject(message);else call.reject(message,error);
+    }
     void showSnapshot(PluginCall call){
         runOnUiThread(()->{
+            final int token=++generation;
+            if(pending!=null){PluginCall old=pending;pending=null;old.reject("Native snapshot superseded");}
+            discardStaging();pending=call;
             try{
-                hideNative();
-                final int token=++generation;
-                pending=call;
+                if(directCall!=null)throw new IllegalStateException("Direct mode active");
                 latestCamera=readCamera(call);
                 String json=call.getString("style");
-                Log.i("DJNativePreview","snapshot-start chars="+(json==null?0:json.length()));
+                Log.i("DJNativePreview","snapshot-start chars="+(json==null?0:json.length())+" replacing="+visible);
                 if(json==null||json.length()>35000000)throw new IllegalArgumentException("style snapshot too large");
                 JSONArray images=call.getArray("images");
                 WebView web=getBridge().getWebView();
-                if(nativeView==null){
-                    ViewGroup parent=(ViewGroup)web.getParent();
-                    nativeView=new MapView(this,new MapLibreMapOptions().textureMode(true).localIdeographFontFamilyEnabled(true).localIdeographFontFamily(new String[]{"sans-serif","sans-serif-medium"}));
-                    nativeView.setVisibility(View.INVISIBLE);
-                    nativeView.setClickable(false);
-                    nativeView.onCreate(null);
-                    nativeView.addOnDidFailLoadingMapListener(message->{
-                        Log.e("DJNativePreview","Native map load failed: "+message);
-                        if(pending!=null){PluginCall failed=pending;pending=null;hideNative();failed.reject("Native map load failed: "+message);}
-                    });
-                    parent.addView(nativeView,0,new ViewGroup.LayoutParams(-1,-1));
-                    if(started)nativeView.onStart();
-                    if(resumed)nativeView.onResume();
-                }
-                nativeView.setVisibility(View.VISIBLE);
-                handler.postDelayed(()->{if(generation==token&&pending==call){Log.e("DJNativePreview","snapshot-timeout");pending=null;hideNative();call.reject("Native style/frame load timed out");}},90000);
-                nativeView.getMapAsync(map->{
-                    if(token!=generation)return;
-                    nativeMap=map;Log.i("DJNativePreview","native-map-created");
+                ViewGroup parent=(ViewGroup)web.getParent();
+                // Texture-backed staging surface is below the old active map,
+                // not hidden by visibility flags that could suspend rendering.
+                final MapView view=new MapView(this,new MapLibreMapOptions().textureMode(true).localIdeographFontFamilyEnabled(true).localIdeographFontFamily(new String[]{"sans-serif","sans-serif-medium"}));
+                stagingView=view;
+                view.setClickable(false);view.onCreate(null);
+                view.addOnDidFailLoadingMapListener(message->failSnapshot(token,call,"Native map load failed: "+message,null));
+                parent.addView(view,0,new ViewGroup.LayoutParams(-1,-1));
+                if(started)view.onStart();
+                if(resumed)view.onResume();
+                handler.postDelayed(()->failSnapshot(token,call,"Native style/frame load timed out",null),90000);
+                view.getMapAsync(map->{
+                    if(token!=generation||pending!=call||stagingView!=view)return;
+                    stagingMap=map;Log.i("DJNativePreview","native-map-created");
                     map.getUiSettings().setAllGesturesEnabled(false);
                     map.getUiSettings().setCompassEnabled(false);
                     map.getUiSettings().setAttributionEnabled(false);
                     map.getUiSettings().setLogoEnabled(false);
                     if(latestCamera!=null)map.setCameraPosition(latestCamera);
                     map.setStyle(new Style.Builder().fromJson(json),style->{
-                        if(token!=generation||pending!=call)return;
+                        if(token!=generation||pending!=call||stagingView!=view)return;
                         Log.i("DJNativePreview","native-style-loaded");
                         try{
                             if(images!=null)for(int i=0;i<images.length();i++){
@@ -95,17 +111,24 @@ public class MainActivity extends BridgeActivity {
                             if(latestCamera!=null)map.setCameraPosition(latestCamera);
                             final MapView.OnDidFinishRenderingFrameListener[] listener=new MapView.OnDidFinishRenderingFrameListener[1];
                             listener[0]=(fully,encoding,rendering)->{
-                                if(token!=generation||pending!=call){if(nativeView!=null)nativeView.removeOnDidFinishRenderingFrameListener(listener[0]);return;}
+                                if(token!=generation||pending!=call||stagingView!=view)return;
                                 if(!fully)return;
-                                nativeView.removeOnDidFinishRenderingFrameListener(listener[0]);
-                                pending=null;visible=true;web.setBackgroundColor(Color.TRANSPARENT);Log.i("DJNativePreview","native-ready");call.resolve();
+                                view.removeOnDidFinishRenderingFrameListener(listener[0]);
+                                // Swap only after the new texture has a complete frame.
+                                // Both surfaces share camera and parent bounds.
+                                MapView old=nativeView;
+                                nativeView=view;nativeMap=map;stagingView=null;stagingMap=null;
+                                pending=null;visible=true;
+                                web.setBackgroundColor(Color.TRANSPARENT);
+                                if(old!=null){disposeMapView(old);Log.i("DJNativePreview","native-swap");}
+                                Log.i("DJNativePreview","native-ready");call.resolve();
                             };
-                            nativeView.addOnDidFinishRenderingFrameListener(listener[0]);
-                            nativeView.invalidate();
-                        }catch(Exception error){Log.e("DJNativePreview","Native image synchronization failed",error);pending=null;hideNative();call.reject("Native image synchronization failed: "+error.getMessage(),error);}
+                            view.addOnDidFinishRenderingFrameListener(listener[0]);
+                            view.invalidate();
+                        }catch(Exception error){failSnapshot(token,call,"Native image synchronization failed: "+error.getMessage(),error);}
                     });
                 });
-            }catch(Exception error){Log.e("DJNativePreview","Native preview failed",error);pending=null;hideNative();call.reject("Native preview failed: "+error.getMessage(),error);}
+            }catch(Exception error){failSnapshot(token,call,"Native preview failed: "+error.getMessage(),error);}
         });
     }
     private CameraPosition readCamera(PluginCall call){
@@ -113,7 +136,7 @@ public class MainActivity extends BridgeActivity {
         if(lat==null||lng==null||zoom==null||pitch==null||bearing==null)throw new IllegalArgumentException("camera");
         return new CameraPosition.Builder().target(new LatLng(lat,lng)).zoom(zoom).tilt(pitch).bearing(bearing).build();
     }
-    void syncCamera(PluginCall call){runOnUiThread(()->{try{latestCamera=readCamera(call);if(nativeMap!=null&&directCall==null)nativeMap.setCameraPosition(latestCamera);call.resolve();}catch(Exception error){call.reject("camera",error);}});}
+    void syncCamera(PluginCall call){runOnUiThread(()->{try{latestCamera=readCamera(call);if(directCall==null){if(nativeMap!=null)nativeMap.setCameraPosition(latestCamera);if(stagingMap!=null)stagingMap.setCameraPosition(latestCamera);}call.resolve();}catch(Exception error){call.reject("camera",error);}});}
     void updateSources(PluginCall call){
         runOnUiThread(()->{
             try{
@@ -189,13 +212,14 @@ public class MainActivity extends BridgeActivity {
         if(directCall!=null)exitDirect(false);
         generation++;visible=false;
         if(pending!=null){PluginCall canceled=pending;pending=null;canceled.reject("Native snapshot superseded");}
-        if(nativeView!=null)nativeView.setVisibility(View.INVISIBLE);
+        discardStaging();
+        MapView old=nativeView;nativeView=null;nativeMap=null;disposeMapView(old);
         if(getBridge()!=null&&getBridge().getWebView()!=null)getBridge().getWebView().setBackgroundColor(Color.WHITE);
     }
-    @Override public void onStart(){super.onStart();started=true;if(nativeView!=null)nativeView.onStart();}
-    @Override public void onResume(){super.onResume();resumed=true;if(nativeView!=null)nativeView.onResume();}
-    @Override public void onPause(){resumed=false;if(nativeView!=null)nativeView.onPause();super.onPause();}
-    @Override public void onStop(){started=false;if(nativeView!=null)nativeView.onStop();super.onStop();}
-    @Override public void onLowMemory(){super.onLowMemory();if(nativeView!=null)nativeView.onLowMemory();}
+    @Override public void onStart(){super.onStart();started=true;if(nativeView!=null)nativeView.onStart();if(stagingView!=null)stagingView.onStart();}
+    @Override public void onResume(){super.onResume();resumed=true;if(nativeView!=null)nativeView.onResume();if(stagingView!=null)stagingView.onResume();}
+    @Override public void onPause(){resumed=false;if(nativeView!=null)nativeView.onPause();if(stagingView!=null)stagingView.onPause();super.onPause();}
+    @Override public void onStop(){started=false;if(nativeView!=null)nativeView.onStop();if(stagingView!=null)stagingView.onStop();super.onStop();}
+    @Override public void onLowMemory(){super.onLowMemory();if(nativeView!=null)nativeView.onLowMemory();if(stagingView!=null)stagingView.onLowMemory();}
     @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);hideNative();if(nativeView!=null)nativeView.onDestroy();nativeView=null;nativeMap=null;super.onDestroy();}
 }
