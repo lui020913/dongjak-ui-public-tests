@@ -6,9 +6,9 @@
 .transit-mode-toggle button,.tr-filter button{flex:1;min-width:0;border:0;border-radius:999px;background:transparent;color:var(--tr-muted);font-weight:740;font-size:13px;min-height:40px;padding:5px 7px;display:flex;align-items:center;justify-content:center;gap:5px;transition:background-color 180ms ease,color 180ms ease}
 .transit-mode-toggle button[aria-pressed=true],.tr-filter button[aria-pressed=true]{background:var(--tr-primary);color:#fff}
 .transit-mode-toggle svg,.tr-filter svg,.tr-card svg,.tr-head svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.transit-results{position:fixed;left:12px;right:12px;bottom:var(--v3-cta-bottom,111px);max-height:min(49dvh,440px);display:flex;flex-direction:column;gap:9px;border:1px solid var(--tr-border);border-radius:23px;background:var(--tr-paper);color:var(--tr-ink);padding:12px 14px;pointer-events:auto;box-shadow:0 3px 12px #23463b12;z-index:2;overflow:hidden}
+:is(.transit-results,.transit-results-outgoing){position:fixed;left:12px;right:12px;bottom:var(--v3-cta-bottom,111px);max-height:min(49dvh,440px);display:flex;flex-direction:column;gap:9px;border:1px solid var(--tr-border);border-radius:23px;background:var(--tr-paper);color:var(--tr-ink);padding:12px 14px;pointer-events:auto;box-shadow:0 3px 12px #23463b12;z-index:2;overflow:hidden}
 .tr-grip{width:32px;height:4px;border-radius:999px;background:var(--tr-border);margin:0 auto;flex:none}
-.transit-results h2{font-size:16px;margin:0;flex:1;font-weight:800;letter-spacing:-.025em}.tr-head{display:flex;align-items:center;gap:8px}
+:is(.transit-results,.transit-results-outgoing) h2{font-size:16px;margin:0;flex:1;font-weight:800;letter-spacing:-.025em}.tr-head{display:flex;align-items:center;gap:8px}
 .tr-head button{border:0;background:var(--tr-soft);color:var(--tr-ink);border-radius:50%;width:40px;height:40px;display:grid;place-items:center;flex:none}
 .tr-endpoints{font-size:12px;color:var(--tr-muted);line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0}
 .tr-filter{flex:none}.tr-filter button{font-size:12px}
@@ -28,11 +28,11 @@
 .canvas[data-transit-mode=transit] .pri-trigger,.canvas[data-transit-mode=transit] .waypoint-add-row{display:none!important}
 .canvas[data-transit-results=true] :is(.action,.tools,.route-panel){opacity:0;visibility:hidden;pointer-events:none;transition:opacity 220ms ease-in-out,visibility 0s linear 220ms}
 .canvas > .transit-results[hidden]{display:none!important;opacity:0;pointer-events:none}
-.canvas > .transit-results{transition:none}
-@media(prefers-reduced-motion:reduce){.canvas[data-transit-results=true] :is(.action,.tools,.route-panel),.canvas > .transit-results{transition:none!important}}
-:host([data-dj-reduced-motion]) .canvas[data-transit-results=true] :is(.action,.tools,.route-panel),:host([data-dj-reduced-motion]) .canvas > .transit-results{transition:none!important}
+.canvas > :is(.transit-results,.transit-results-outgoing){transition:none}
+@media(prefers-reduced-motion:reduce){.canvas[data-transit-results=true] :is(.action,.tools,.route-panel),.canvas > :is(.transit-results,.transit-results-outgoing){transition:none!important}}
+:host([data-dj-reduced-motion]) .canvas[data-transit-results=true] :is(.action,.tools,.route-panel),:host([data-dj-reduced-motion]) .canvas > :is(.transit-results,.transit-results-outgoing){transition:none!important}
 .canvas[data-transit-results=true] .header .mode{display:none}
-@media(max-height:680px){.transit-results{max-height:46dvh;padding:9px 11px;gap:6px}.tr-head button{width:36px;height:36px}.tr-card{padding:8px 10px}.tr-filter button{min-height:36px}}
+@media(max-height:680px){:is(.transit-results,.transit-results-outgoing){max-height:46dvh;padding:9px 11px;gap:6px}.tr-head button{width:36px;height:36px}.tr-card{padding:8px 10px}.tr-filter button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){.transit-mode-toggle button,.tr-filter button,.tr-card{transition:none}}
 
 .tr-filter button{white-space:nowrap;font-size:clamp(10px,3.1vw,12px);padding-inline:3px}
@@ -59,12 +59,12 @@
 .tr-list{flex:1 1 auto;min-height:56px}
 .tr-card{min-width:0}
 .canvas[data-transit-mode=transit] .fields .switch{grid-row:1/5}
-@media(max-height:680px){.transit-results{max-height:min(64dvh,440px);gap:6px}.tr-note{font-size:10px}}
+@media(max-height:680px){:is(.transit-results,.transit-results-outgoing){max-height:min(64dvh,440px);gap:6px}.tr-note{font-size:10px}}
 
 /* Shared sheet chrome and staged geometry inside the isolated V3 screen.
  * The upper navigation header remains visible; the dock gap is measured
  * by V3 itself. Only the body scrolls at every viewport height. */
-.transit-results{
+:is(.transit-results,.transit-results-outgoing){
  --tr-available:max(0px,calc(100dvh - var(--tr-sheet-top,calc(env(safe-area-inset-top,0px) + 62px)) - var(--v3-cta-bottom,111px)));
  height:min(56dvh,440px,var(--tr-available));max-height:var(--tr-available);min-height:0;
  padding:0;gap:0;border-radius:24px;box-shadow:0 8px 25px rgba(23,55,44,.12);
@@ -83,7 +83,7 @@
 .tr-scroll .tr-card{border-radius:14px;padding:12px 13px;gap:7px}
 .tr-scroll .tr-card strong{font-size:15px;letter-spacing:-.025em}
 .tr-scroll .tr-card small,.tr-scroll .tr-note{font-size:12px;line-height:1.45}
-@media(max-height:680px){.transit-results{height:min(60dvh,440px,var(--tr-available));padding:0}.transit-results.dj871-sheet-expanded{height:var(--tr-available)}.tr-header{padding:7px 12px 8px}.tr-scroll{padding:9px 12px 12px;gap:7px}}
+@media(max-height:680px){:is(.transit-results,.transit-results-outgoing){height:min(60dvh,440px,var(--tr-available));padding:0}.transit-results.dj871-sheet-expanded{height:var(--tr-available)}.tr-header{padding:7px 12px 8px}.tr-scroll{padding:9px 12px 12px;gap:7px}}
 
 .tr-note[hidden]{display:none!important}
 
@@ -98,3 +98,6 @@
 .tr-badge-arrow{color:var(--tr-muted);font-size:16px}
 .tr-scroll .tr-route-names{font-size:12px;font-weight:600}
 .tr-scroll .tr-review-result{padding-top:4px;border-top:0}
+
+@keyframes tr-outgoing-fade{from{opacity:1}to{opacity:0;visibility:hidden}}
+.transit-results-outgoing{pointer-events:none!important;user-select:none}
