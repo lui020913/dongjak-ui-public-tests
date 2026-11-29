@@ -24,6 +24,7 @@ export function transitPriText(value){
 }
 export function mountTransitDetail({doc,win,app,mapCard,actions}){
  const root=doc.createElement('section');root.id='dj-transit-detail';root.hidden=true;root.setAttribute('aria-label','대중교통 경로 상세');actions?.before(root);
+ const crossfade=()=>Boolean(win.CSS?.supports?.('transition-behavior','allow-discrete')&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&!app.classList.contains('dj-reduced-animation'));
  let current=null,arrivalRequest=null,step=null,gps=null,nearCount=0,lastPosition=null,arrived=false;
  // Explicit inline hiding wins over legacy mobile !important action docks.
  // Restore only the attributes this presenter owns on departure.
