@@ -290,7 +290,8 @@ let gpsStarting = false;
 let gpsFollow = true;
 let gpsLastPosition = null;
 let gpsLastAccuracy = 0;
-let gpsCompass=null,gpsDeviceHeading=NaN,gpsCourseHeading=NaN,gpsArrowRotation=NaN;
+let gpsLastFixAt = 0;
+let gpsCompass=null,gpsCourseHeading=NaN,gpsArrowRotation=NaN;
 const outsideDistrictAlert=createOutsideDistrictNotifier(()=>toast('현재 위치는 동작구가 아닙니다. 동작구 내 보행안전 정보 중심으로 제공됩니다.'));
 const GPS_AUTO_KEY = 'dongjak_gps_tracking_optin_v1714';
 // 구버전의 자동 위치 재개 기록 제거: 사용자가 위치 버튼을 눌렀을 때만 시작합니다.
@@ -325,7 +326,7 @@ let routeEndMarker = null;
 let routeRequestPending = false;
 let routeRequestGeneration=0;
 let transitPreview=null,transitGeneration=0;
-let transitGuideActive=false,transitGuideFollow=true,transitGuideMarker=null,transitGuideLast=null;
+let transitGuideActive=false,transitGuideFollow=true,transitGuideLast=null,transitGuideCompass=null;
 let routeEndpointMarkerKeys={start:null,end:null};
 let routeWaypoints = [];
 let routeProductTools = null;
@@ -338,7 +339,6 @@ let routeSearchSequence = 0;
 // 실시간 GPS 도보 안내
 let navMode = null; // 'gps' | null
 let navWatchId = null;
-let navMarker = null;
 let navIndex = null;
 let navProgress = 0;
 let navFollow = true;
@@ -1088,39 +1088,54 @@ function renderGpsStatus(active){
   const stop=document.getElementById('stop-gps-tracking');
   if(stop)stop.hidden=!active;
 }
-// The arrow is a child of the position marker: MapLibre still owns the
-// outer transform, while the arrow independently follows absolute heading.
+// The same ground-aligned marker is owned by exactly one GPS mode.
+function gpsPositionOwner(){
+  return navMode==='gps'?'walk':transitGuideActive?'transit':'map';
+}
 function updateGpsDirection(){
   const arrow=gpsMarker?.getElement()?.querySelector('.dj-current-position-heading');
   if(!arrow)return;
-  const heading=Number.isFinite(gpsDeviceHeading)?gpsDeviceHeading:gpsCourseHeading;
-  if(!Number.isFinite(heading)||navMode==='gps'||(!gpsStarting&&gpsWatchId===null)){
+  const owner=gpsPositionOwner();
+  const compassHeading=owner==='walk'?navCompass?.heading():owner==='transit'?(transitGuideCompass||gpsCompass)?.heading():gpsCompass?.heading();
+  const course=owner==='walk'&&Number.isFinite(navMovementHeading)?navMovementHeading:gpsCourseHeading;
+  const heading=Number.isFinite(compassHeading)?compassHeading:Number.isFinite(course)?course:NaN;
+  if(!Number.isFinite(heading)||(owner==='map'&&!gpsStarting&&gpsWatchId===null)){
     arrow.hidden=true;gpsArrowRotation=NaN;return;
   }
-  const relative=heading-map.getBearing();
-  gpsArrowRotation=Number.isFinite(gpsArrowRotation)?gpsArrowRotation+signedHeadingDelta(relative,gpsArrowRotation):relative;
+  // MapLibre applies camera bearing and pitch to the outer marker. The inner
+  // arrow is absolute north-referenced heading, not screen-relative heading.
+  gpsArrowRotation=Number.isFinite(gpsArrowRotation)?gpsArrowRotation+signedHeadingDelta(heading,gpsArrowRotation):heading;
   arrow.style.transform='rotate('+gpsArrowRotation+'deg)';
   arrow.hidden=false;
 }
-function onGpsPosition(position){
-  const coords=position?.coords;
-  if(!coords||!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
-  const lng=coords.longitude,lat=coords.latitude;
-  gpsLastPosition=[lng,lat];
-  gpsLastAccuracy=Number(coords.accuracy)||0;
-  gpsCourseHeading=Number.isFinite(coords.heading)&&coords.heading>=0?coords.heading:NaN;
-  gpsDeviceHeading=gpsCompass?.heading()??NaN;
-  outsideDistrictAlert.check(lng,lat,boundaryGeometry,gpsLastAccuracy);
+function paintGpsPosition(owner,pos,accuracy,heading,timestamp=Date.now()){
+  if(owner!==gpsPositionOwner()||!pos.every(Number.isFinite))return false;
+  const time=Number.isFinite(timestamp)&&timestamp>0?timestamp:Date.now();
+  if(time<gpsLastFixAt)return false;
+  gpsLastFixAt=time;gpsLastPosition=pos;gpsLastAccuracy=Number(accuracy)||0;
+  gpsCourseHeading=Number.isFinite(heading)&&heading>=0?heading:NaN;
   if(!gpsMarker){
     const marker=document.createElement('div');marker.className='dj-current-position-marker';
     marker.setAttribute('aria-label','현재 GPS 위치');
     const pulse=document.createElement('span');pulse.className='dj-current-position-pulse';
     const arrow=document.createElement('span');arrow.className='dj-current-position-heading';arrow.hidden=true;arrow.setAttribute('aria-hidden','true');
     marker.append(pulse,arrow);
-    gpsMarker=new maplibregl.Marker({element:marker,anchor:'center',pitchAlignment:'viewport',rotationAlignment:'viewport'}).setLngLat([lng,lat]).addTo(map);
-  }
-  else gpsMarker.setLngLat([lng,lat]);
+    gpsMarker=new maplibregl.Marker({element:marker,anchor:'center',pitchAlignment:'map',rotationAlignment:'map'}).setLngLat(pos).addTo(map);
+  }else gpsMarker.setLngLat(pos);
   updateGpsDirection();
+  return true;
+}
+function releaseGuideGpsMarker(){
+  if(gpsPositionOwner()!=='map')return;
+  if(!gpsStarting&&gpsWatchId===null){gpsMarker?.remove();gpsMarker=null;gpsArrowRotation=NaN;}
+  else updateGpsDirection();
+}
+function onGpsPosition(position){
+  const coords=position?.coords;
+  if(!coords||!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
+  const lng=coords.longitude,lat=coords.latitude;
+  if(!paintGpsPosition('map',[lng,lat],coords.accuracy,coords.heading,position.timestamp))return;
+  outsideDistrictAlert.check(lng,lat,boundaryGeometry,gpsLastAccuracy);
   if(gpsFollow && mapReady && app.dataset.tab==='map'){
     const center=map.getCenter();
     const deltaMeters=Math.hypot((lng-center.lng)*111195*Math.cos(lat*Math.PI/180),(lat-center.lat)*111195);
@@ -1132,7 +1147,7 @@ function onGpsPosition(position){
 function stopGpsTracking({forget=false}={}){
   if(gpsWatchId!==null)stopDeviceWatch(gpsWatchId);
   gpsWatchId=null;gpsStarting=false;
-  gpsCompass?.stop();gpsCompass=null;gpsDeviceHeading=NaN;gpsCourseHeading=NaN;gpsArrowRotation=NaN;updateGpsDirection();
+  gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map'){gpsCourseHeading=NaN;gpsArrowRotation=NaN;}updateGpsDirection();
   if(forget){try{localStorage.removeItem(GPS_AUTO_KEY);}catch{}}
   renderGpsStatus(false);
 }
@@ -1143,13 +1158,13 @@ async function startGpsTracking({manual=false}={}){
   }
   gpsFollow=true;
   if(gpsWatchId!==null){
-    if(gpsLastPosition)map.flyTo({center:gpsLastPosition,zoom:Math.max(map.getZoom(),16),duration:650});
+    if(gpsPositionOwner()==='map'&&gpsLastPosition)map.flyTo({center:gpsLastPosition,zoom:Math.max(map.getZoom(),16),duration:650});
     return;
   }
   if(gpsStarting)return;
   gpsStarting=true;
   // Request iOS orientation permission in the actual GPS button gesture.
-  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,heading=>{gpsDeviceHeading=heading;updateGpsDirection();});
+  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,updateGpsDirection);
   if(manual)toast('위치 권한을 확인하고 계속 추적합니다.');
   try{
     const id=await startDeviceWatch(onGpsPosition,error=>{
@@ -1160,7 +1175,7 @@ async function startGpsTracking({manual=false}={}){
     gpsWatchId=id;
   }catch(error){
     gpsStarting=false;
-    gpsCompass?.stop();gpsCompass=null;gpsDeviceHeading=NaN;gpsCourseHeading=NaN;updateGpsDirection();
+    gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map')gpsCourseHeading=NaN;updateGpsDirection();
     if(errorLocationCode(error)===1)stopGpsTracking({forget:true});
     if(manual)toast('GPS 추적을 시작하지 못했습니다. 위치 권한을 확인해 주세요.');
     return;
@@ -1172,7 +1187,6 @@ document.getElementById('stop-gps-tracking')?.addEventListener('click',()=>{
   stopGpsTracking({forget:true});gpsFollow=false;toast('위치 추적을 중지했습니다.');
 });
 map.on('dragstart',()=>{gpsFollow=false;});
-map.on('rotate',updateGpsDirection);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(gpsWatchId!==null)stopGpsTracking();}
 });
@@ -4250,17 +4264,16 @@ async function previewMultiTransit(plan,signal,preferPri=true){
 
 // GPS guidance owns the camera only while the user is actively following.
 function clearTransitGuideCamera(){
+ const wasActive=transitGuideActive;
  transitGuideActive=false;transitGuideFollow=true;transitGuideLast=null;
- transitGuideMarker?.remove();transitGuideMarker=null;
+ transitGuideCompass?.stop();transitGuideCompass=null;
+ if(wasActive)releaseGuideGpsMarker();
 }
 function paintTransitGuideFix(position){
  const fix=transitFollowFix(position);
  if(!fix||!transitGuideActive||!transitPreview||app.dataset.tab!=='map'||(transitGuideLast&&fix.timestamp<=transitGuideLast.timestamp))return;
+ if(!paintGpsPosition('transit',fix.coords,fix.accuracy,position.coords.heading,fix.timestamp))return;
  transitGuideLast=fix;
- if(!transitGuideMarker){
-  const el=document.createElement('div');el.className='nav-position-dot';el.setAttribute('aria-label','내 현재 GPS 위치');
-  transitGuideMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(fix.coords).addTo(map);
- }else transitGuideMarker.setLngLat(fix.coords);
  if(transitGuideFollow)followTransitGuideCamera(fix.coords);
 }
 function followTransitGuideCamera(coords){
@@ -4273,6 +4286,8 @@ window.addEventListener('dongjak:transit-guide-state',e=>{
  if(!e.detail?.active){clearTransitGuideCamera();return;}
  if(!transitPreview)return;
  transitGuideActive=true;transitGuideFollow=true;routeCameraFitToken++;clearTimeout(routePreviewFitTimer);
+ if(!gpsCompass&&!transitGuideCompass)transitGuideCompass=startNavigationCompass(window,updateGpsDirection);
+ updateGpsDirection();
 });
 window.addEventListener('dongjak:transit-guide-follow',()=>{
  if(!transitGuideActive)return;transitGuideFollow=true;if(transitGuideLast)followTransitGuideCamera(transitGuideLast.coords);
@@ -4415,14 +4430,6 @@ function formatDistance(m) {
   const n=Math.max(0,Number(m)||0);
   return n<1000?`${Math.round(n/5)*5}m`:`${(n/1000).toFixed(2)}km`;
 }
-function updateNavMarker(pos,acc) {
-  if(!navMarker) {
-    const el=document.createElement('div');
-    el.className='nav-position-dot';el.setAttribute('aria-label','내 현재 GPS 위치');
-    navMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(pos).addTo(map);
-  } else navMarker.setLngLat(pos);
-  if(Number.isFinite(acc))document.getElementById('nav-accuracy').textContent=`위치 오차 약 ${Math.round(acc)}m`;
-}
 function updateNavGuidance(offRoute=false) {
   if(!routeResult || !navIndex)return;
   const remain=Math.max(0,navIndex.total-navProgress);
@@ -4511,9 +4518,10 @@ function followNavigationPosition(pos,heading=NaN,{compassUpdate=false}={}){
   }
 }
 
-function updateNavState(pos,accuracy=0,heading=NaN) {
+function updateNavState(pos,accuracy=0,heading=NaN,timestamp=Date.now()) {
   if(!navMode||!navIndex)return;
   if(!pos.every(Number.isFinite))return;
+  if(!paintGpsPosition('walk',pos,accuracy,heading,timestamp))return;
   if(isDongjak(pos[0],pos[1])!==true){
     navOffRouteSamples=0;navRerouteController?.abort();
     document.getElementById('nav-warning').textContent='동작구 경계 밖이거나 경계 확인이 불가해 안내를 일시 중지합니다.';
@@ -4523,12 +4531,12 @@ function updateNavState(pos,accuracy=0,heading=NaN) {
   const nearest=nearestOnRoute(navIndex,pos);
   const actualAccuracy=Number.isFinite(accuracy)?accuracy:100;
   document.getElementById('nav-accuracy').textContent=`GPS 오차 약 ${Math.round(actualAccuracy)}m`;
-  updateNavMarker(pos,actualAccuracy);
   let movementHeading=Number.isFinite(heading) && heading>=0?heading:NaN;
   if(!Number.isFinite(movementHeading)&&navLastGps && actualAccuracy<=40 && navLastGps.accuracy<=40
     && distanceMeters(navLastGps.pos,pos)>12)movementHeading=bearingDegrees(navLastGps.pos,pos);
   navLastGps={pos,accuracy:actualAccuracy};
   if(Number.isFinite(movementHeading))navMovementHeading=movementHeading;
+  updateGpsDirection();
   if(Number.isFinite(movementHeading))followNavigationPosition(pos,movementHeading);
   else followNavigationPosition(pos);
   // 실제 목적지 인근은 경로 선형 스냅 여부와 무관하게 도착 여부를 확인합니다.
@@ -4579,12 +4587,12 @@ function stopNavigation(arrived=false) {
   if(navWatchId!==null) {
     stopDeviceWatch(navWatchId);navWatchId=null;
   }
-  navMarker?.remove();navMarker=null;
+  const wasGuiding=navMode==='gps';
   if(routeResult) {
     if(arrived && navIndex)paintRouteProgress(navIndex.total);
     else showRouteLine(routeResult.coords);
   }
-  navMode=null;navIndex=null;navProgress=0;navLastUpdateAt=0;navFollow=true;updateGpsDirection();
+  navMode=null;navIndex=null;navProgress=0;navLastUpdateAt=0;navFollow=true;if(wasGuiding)releaseGuideGpsMarker();else updateGpsDirection();
   if(arrived)app.dataset.djWalkArrived='1';
   updateNavButtonLabels();
   syncRoutePresentation();
@@ -4607,8 +4615,9 @@ async function startNavigation() {
   if(!Capacitor.isNativePlatform() && !window.isSecureContext){toast('웹 GPS는 HTTPS 또는 같은 PC의 localhost에서만 사용할 수 있습니다.');return;}
   stopNavigation();
   navMode='gps';navHeadingUp=true;updateGpsDirection();
-  map.easeTo({pitch:0,zoom:16.3,duration:250});
+  map.easeTo({zoom:16.3,duration:250});
   navCompass=startNavigationCompass(window,heading=>{
+    updateGpsDirection();
     if(navMode==='gps'&&navFollow&&navHeadingUp&&navLastGps&&!document.hidden)
       followNavigationPosition(navLastGps.pos,heading,{compassUpdate:true});
   });
@@ -4623,11 +4632,12 @@ async function startNavigation() {
   navigate('map');
   updateNavGuidance();
   syncRoutePresentation();
+  const session=navSessionToken;
   try {
     const watchId=await startDeviceWatch(
-      ({coords})=>{if(navMode==='gps')updateNavState([coords.longitude,coords.latitude],coords.accuracy,coords.heading);},
+      ({coords,timestamp})=>{if(navMode==='gps'&&session===navSessionToken)updateNavState([coords.longitude,coords.latitude],coords.accuracy,coords.heading,timestamp);},
       error=>{
-        if(navMode!=='gps')return;
+        if(navMode!=='gps'||session!==navSessionToken)return;
         const code=errorLocationCode(error);
         const msg=code===1?'위치 권한이 거부됐습니다. 휴대전화 위치 권한을 허용해 주세요.'
           :code===3?'GPS 응답이 지연되고 있습니다. 위치 서비스를 확인하세요.'
@@ -4637,9 +4647,9 @@ async function startNavigation() {
       },
       {enableHighAccuracy:true,maximumAge:2500,timeout:20000}
     );
-    if(navMode==='gps')navWatchId=watchId;
+    if(navMode==='gps'&&session===navSessionToken)navWatchId=watchId;
     else stopDeviceWatch(watchId);
-  }catch(error){console.error(error);toast('GPS 추적을 시작하지 못했습니다.');stopNavigation();}
+  }catch(error){if(session===navSessionToken){console.error(error);toast('GPS 추적을 시작하지 못했습니다.');stopNavigation();}}
 }
 document.getElementById('route-guide-start').addEventListener('click',()=>startNavigation());
 document.getElementById('route-start-gps').addEventListener('click',()=>startNavigation());
