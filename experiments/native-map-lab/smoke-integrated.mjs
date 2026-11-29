@@ -3,13 +3,25 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const pkg='kr.dongjak.nativepreview',dir='native-smoke-evidence';
 mkdirSync(dir,{recursive:true});
-const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000});
+const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000,maxBuffer:32*1024*1024});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const log=()=>adb('logcat','-d','-v','brief','-s','DJNativePreview:V','MapLibre:V','Mbgl:V','Mbgl-Style:V','AndroidRuntime:E','chromium:W','Capacitor:V','*:S');
 async function until(fn,timeout,label){
  const end=Date.now()+timeout;let last;
  while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await wait(1000);}
  throw Error(label+' timed out: '+String(last));
+}
+// Real touch input must target the app, not a background Launcher ANR.
+async function ensureAppFocus(){
+ return until(async()=>{
+  const focus=adb('shell','dumpsys','window').split('\n').filter(line=>/mCurrentFocus|mFocusedApp/.test(line)).join('\n');
+  if(/Application Not Responding.*(?:nexuslauncher|Pixel Launcher)/i.test(focus)){
+   console.log('Background Pixel Launcher ANR; stopping launcher only');
+   adb('shell','am','force-stop','com.google.android.apps.nexuslauncher');return false;
+  }
+  if(/mCurrentFocus=.*(?:Application Not Responding|Application Error)/i.test(focus))throw Error('Unexpected foreground system dialog: '+focus);
+  return /mCurrentFocus=.*kr\.dongjak\.nativepreview\//.test(focus);
+ },25000,'foreground app without blocking dialog');
 }
 function screen(name){writeFileSync(dir+'/'+name+'.png',execFileSync('adb',['exec-out','screencap','-p'],{timeout:15000}));}
 let socket,seq=0;const pending=new Map();
@@ -25,8 +37,11 @@ async function evaluate(expression){
  return r.result?.value;
 }
 try{
- adb('install','-r',process.argv[2]);adb('logcat','-c');
+ adb('install','-r',process.argv[2]);adb('shell','settings','put','global','anr_show_background','0');adb('logcat','-c');
  adb('shell','am','start','-W','-n',pkg+'/kr.dongjak.safetyapp.MainActivity');
+ // Emulator-only: stop the unused background home process, not the tested app.
+ adb('shell','am','force-stop','com.google.android.apps.nexuslauncher');
+ await ensureAppFocus();
  const pid=await until(()=>adb('shell','pidof',pkg).trim(),30000,'app process');
  adb('forward','tcp:9223','localabstract:webview_devtools_remote_'+pid.split(/\s+/)[0]);
  const page=await until(async()=>{const res=await fetch('http://127.0.0.1:9223/json/list');if(!res.ok)return null;return (await res.json()).find(p=>p.type==='page'&&p.webSocketDebuggerUrl);},60000,'debug WebView');
@@ -45,23 +60,30 @@ try{
   if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
   return status?.ready&&log().includes('native-ready');
  },240000,'Native render readiness');
+ // Honor the existing startup controller: accept its actual degraded-map
+ // continue action if offered, rather than forcibly hiding the overlay.
+ await until(async()=>evaluate("(()=>{const o=document.getElementById('map-startup-overlay'),b=document.getElementById('map-startup-continue');if(!o||o.hidden)return true;if(b&&!b.hidden&&b.getClientRects().length)b.click();return false;})()"),60000,'startup overlay dismissed through app controller');
+ await ensureAppFocus();
  screen('02-native-mirror');
  assert.equal(await evaluate("Boolean(document.querySelector('#map')&&document.querySelector('#app'))"),true);
  await evaluate("document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')?.click()");
  await until(()=>log().includes('direct-ready'),110000,'direct mode (single queued request)');
+ await ensureAppFocus();
  screen('03-native-direct');
  const size=adb('shell','wm','size').match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
  const [w,h]=size;
  adb('shell','input','swipe',String(Math.round(w*.7)),String(Math.round(h*.55)),String(Math.round(w*.3)),String(Math.round(h*.55)),'700');
- await wait(1500);screen('04-native-pan');
+ await wait(1500);await ensureAppFocus();screen('04-native-pan');
  adb('shell','uiautomator','dump','/sdcard/native-smoke.xml');
  const xml=adb('shell','cat','/sdcard/native-smoke.xml');
  const node=xml.match(/<node\b[^>]*text="기존 화면으로 복귀"[^>]*>/)?.[0];
  const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
  assert.ok(bounds,'Native return button not accessible');
  const [,x1,y1,x2,y2]=bounds.map(Number);
+ await ensureAppFocus();
  adb('shell','input','tap',String(Math.round((x1+x2)/2)),String(Math.round((y1+y2)/2)));
  await until(()=>log().includes('direct-return moved=true'),20000,'native camera movement and return');
+ await ensureAppFocus();
  await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')&&!document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]').disabled)"),30000,'web UI restored');
  screen('05-return');
  console.log('Native Android smoke passed: launch, rendered mirror, native pan, camera return, UI restoration');
