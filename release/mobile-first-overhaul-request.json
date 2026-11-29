@@ -1,12 +1,12 @@
 {
   "source": "public-app",
-  "application_version": "9.2.298",
+  "application_version": "9.2.299",
   "public_work_branch": "main",
-  "purpose": "건물 레이어 전환 개선(PR #648): GIS 건물 공개 전에 기존 건물 마스크 적용 및 렌더링 안정화 확인, 기존 LOD·색상·단계적 타일 로딩 유지. 소스 CI, 모바일 호환성, 실제 중앙대·흑석동 건물 모션 검증 및 대중교통 회귀 검사 통과. 보호된 프리뷰 및 운영 배포 절차와 출처·API 검증 유지.",
-  "attempt": 543,
+  "purpose": "PR #649: 도보 안내 중 PRI 색상 유지, 지나온 구간 회색 및 미확인 구간 빗금 표시, 길찾기 창 220ms 크로스페이드, 대중교통 추천창 종료 및 빠른 재진입 안정화. 소스 CI·실제 경로 탐색·위치 선택 및 시설 경로·모바일 호환성 통과. Preview와 모바일 QA 이후 보호된 운영 배포.",
+  "attempt": 544,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
   "gemini_repair_count": 0,
-  "release_mode": "direct_visual"
+  "release_mode": "protected"
 }
