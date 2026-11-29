@@ -63,6 +63,12 @@ export function changedNativeGeoJson(previous,next){
 export function nativeSnapshotReady(style){
  return style?.version===8&&Array.isArray(style.layers)&&style.layers.length>0&&style.sources&&Object.keys(style.sources).length>0;
 }
+// Never replace the complete Dongjak map with an early generic basemap.
+export function nativeDongjakReady(style){
+ if(!nativeSnapshotReady(style))return false;
+ const ids=new Set(style.layers.map(layer=>layer.id));
+ return Boolean(style.sources['district-outline']&&style.sources['walking-route']&&style.sources['registered-points']&&ids.has('district-border')&&ids.has('walking-route-line'));
+}
 function customImages(map){
  const result=[];
  for(const id of map.listImages?.()||[]){
@@ -88,7 +94,19 @@ export function installNativeIntegratedPreview({map,app}){
  document.body.append(tag);
  const directButton=tag.cloneNode();directButton.textContent='Native 직접 조작';directButton.setAttribute('aria-label','Native 지도 직접 조작 비교');directButton.style.top='calc(env(safe-area-inset-top) + 143px)';directButton.hidden=true;document.body.append(directButton);
  const css=document.createElement('style');css.textContent='html.dj-native-preview,html.dj-native-preview body,html.dj-native-preview #app,html.dj-native-preview #map,html.dj-native-preview #map .maplibregl-canvas-container{background:transparent!important}html.dj-native-preview #map canvas.maplibregl-canvas{opacity:0!important}';document.head.append(css);
- const onboardingVisible=()=>app.dataset.dj860OnboardingOpen==='true';
+ const visibleOverlay=id=>{
+  const e=document.getElementById(id);
+  if(!e||e.hidden||!e.getClientRects().length)return false;
+  const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)>0.01;
+ };
+ const onboardingVisible=()=>visibleOverlay('dj860-onboarding');
+ const startupVisible=()=>visibleOverlay('map-startup-overlay');
+ const mapElement=map.getContainer();
+ // Map wrappers can paint opaque backgrounds even if #map is transparent.
+ // Only the ancestors of the map are cleared, never unrelated UI cards.
+ for(let e=mapElement;e&&e!==document.documentElement;e=e.parentElement)e.classList.add('dj-native-map-ancestor');
+ css.textContent+='html.dj-native-preview .dj-native-map-ancestor{background-color:transparent!important;background-image:none!important}';
+ let bootDeadline=Date.now()+120000;
  const camera=()=>{const p=map.getCenter();return {lng:p.lng,lat:p.lat,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};};
  const revealWeb=()=>{active=false;directButton.hidden=!hasReady;document.documentElement.classList.remove('dj-native-preview');};
  const hide=()=>{generation++;hasReady=false;directRequested=false;directButton.disabled=false;directButton.textContent='Native 직접 조작';revealWeb();last='';previousData={};lastImages='';lastStructural=0;structuralFirst=0;structuralCandidate='';structuralChanged=0;void native.hide().catch(()=>{});};
@@ -96,8 +114,12 @@ export function installNativeIntegratedPreview({map,app}){
  async function flush(){
   if(!requested||direct||directRequested||busy||!dirty)return;
   const style=map.getStyle?.();
-  const waiting=onboardingVisible()?'onboarding':map.isMoving?.()?'camera-moving':!nativeSnapshotReady(style)?'style-missing':null;
-  if(waiting){tag.dataset.nativePhase=waiting;schedule();return;}
+  const waiting=onboardingVisible()?'onboarding':startupVisible()?'startup-overlay':app.dataset.tab&&app.dataset.tab!=='map'?'map-tab':map.isMoving?.()?'camera-moving':!nativeDongjakReady(style)?'dongjak-layers-missing':null;
+  if(waiting){
+   tag.dataset.nativePhase=waiting;
+   if(!hasReady&&waiting==='dongjak-layers-missing'&&Date.now()>bootDeadline){requested=false;hide();tag.textContent='GL · Native 재시도';tag.dataset.nativeError='동작구 필수 레이어 준비 지연';return;}
+   schedule();return;
+  }
   const token=generation;dirty=false;busy=true;
   try{
    if(!active)tag.dataset.nativePhase='serialize-style';
@@ -167,7 +189,7 @@ export function installNativeIntegratedPreview({map,app}){
   if(timer!==null){clearTimeout(timer);timer=null;}
   void enterDirect();
  });
- tag.addEventListener('click',()=>{requested=!requested;if(!requested){hide();tag.textContent='GL · Native 실험';}else{dirty=true;tag.textContent='Native 실험 준비 중';schedule();}});
+ tag.addEventListener('click',()=>{requested=!requested;if(!requested){hide();tag.textContent='GL · Native 실험';}else{dirty=true;bootDeadline=Date.now()+120000;tag.textContent='Native 실험 준비 중';schedule();}});
  // Keep GL functional and preserve all current application UI behavior.
  // This is a compatibility mirror, not a single-renderer FPS benchmark.
  schedule();

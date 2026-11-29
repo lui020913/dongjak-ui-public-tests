@@ -11,6 +11,7 @@ import android.util.Log;
 import android.content.pm.ApplicationInfo;
 import android.view.ViewGroup;
 import android.view.View;
+import android.view.TextureView;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -45,6 +46,30 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(state);
         MapLibre.getInstance(this);
         if((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
+    }
+    private TextureView findTexture(View view){
+        if(view instanceof TextureView)return (TextureView)view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){TextureView found=findTexture(group.getChildAt(i));if(found!=null)return found;}
+        }
+        return null;
+    }
+    // Dongjak is a built-up urban map: a uniform texture is not a usable frame.
+    // Test the actual texture, not only the SDK's render-complete callback.
+    private boolean usableTexture(MapView view){
+        TextureView texture=findTexture(view);
+        if(texture==null||!texture.isAvailable())return false;
+        Bitmap bitmap=texture.getBitmap(48,48);
+        if(bitmap==null)return false;
+        try{
+            java.util.HashSet<Integer> colors=new java.util.HashSet<>();
+            for(int y=4;y<44;y++)for(int x=4;x<44;x++){
+                int p=bitmap.getPixel(x,y);
+                if(Color.alpha(p)>200)colors.add((p&0x00FFFFFF)&0x00F0F0F0);
+            }
+            return colors.size()>=6;
+        }finally{bitmap.recycle();}
     }
     private void disposeMapView(MapView view){
         if(view==null)return;
@@ -114,6 +139,11 @@ public class MainActivity extends BridgeActivity {
                                 if(token!=generation||pending!=call||stagingView!=view)return;
                                 if(!fully)return;
                                 view.removeOnDidFinishRenderingFrameListener(listener[0]);
+                                // Inspect the actual composited texture on the UI thread.
+                                final Runnable[] verify=new Runnable[1];
+                                verify[0]=()->{
+                                    if(token!=generation||pending!=call||stagingView!=view)return;
+                                    if(!usableTexture(view)){handler.postDelayed(verify[0],300);return;}
                                 // Swap only after the new texture has a complete frame.
                                 // Both surfaces share camera and parent bounds.
                                 MapView old=nativeView;
@@ -121,7 +151,10 @@ public class MainActivity extends BridgeActivity {
                                 pending=null;visible=true;
                                 web.setBackgroundColor(Color.TRANSPARENT);
                                 if(old!=null){disposeMapView(old);Log.i("DJNativePreview","native-swap");}
+                                Log.i("DJNativePreview","native-texture-verified");
                                 Log.i("DJNativePreview","native-ready");call.resolve();
+                                };
+                                handler.post(verify[0]);
                             };
                             view.addOnDidFinishRenderingFrameListener(listener[0]);
                             view.invalidate();

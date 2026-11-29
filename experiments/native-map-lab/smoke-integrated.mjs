@@ -49,21 +49,24 @@ try{
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
  socket.addEventListener('message',event=>{const msg=JSON.parse(event.data),p=pending.get(msg.id);if(!p)return;clearTimeout(p.timer);pending.delete(msg.id);if(msg.error)p.reject(Error(msg.error.message));else p.resolve(msg.result);});
  await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]'))"),60000,'existing app and native bridge');
- await until(async()=>{
-  return evaluate("(()=>{const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true'){document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return false;}return a?.dataset.dj860OnboardingInstalled==='1';})()");
- },45000,'onboarding initialized and dismissed');
+ // The earlier test falsely accepted an onboarding flag while its
+ // visible dialog still covered the map. Use actual visible elements.
+ const dismissOverlays=()=>evaluate("(()=>{const visible=e=>e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&Number(getComputedStyle(e).opacity)>0.01;const o=document.getElementById('dj860-onboarding'),s=document.getElementById('map-startup-overlay');if(visible(o)){o.querySelector('[data-dj860-action=skip]')?.click();return false;}if(visible(s)){const b=document.getElementById('map-startup-continue');if(visible(b))b.click();return false;}const a=document.getElementById('app');return a?.dataset.djBoundaryReady==='true'&&a?.dataset.djAuthState!=='checking'&&a?.dataset.dj860OnboardingInstalled==='1';})()");
+ await until(dismissOverlays,120000,'actual onboarding and startup overlays closed; Dongjak boundary loaded');
  screen('01-app');
  let previousStatus='';
  await until(async()=>{
+  if(!await dismissOverlays())return false;
   const status=await evaluate("(()=>{const b=document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]');const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true')document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return {ready:document.documentElement.classList.contains('dj-native-preview'),label:b?.textContent,error:b?.dataset.nativeError,phase:b?.dataset.nativePhase,onboarding:a?.dataset.dj860OnboardingOpen};})()");
   const serialized=JSON.stringify(status);if(serialized!==previousStatus){console.log('Native state: '+serialized);previousStatus=serialized;}
   if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
-  return status?.ready&&log().includes('native-ready');
+  return status?.ready&&log().includes('native-ready')&&log().includes('native-texture-verified');
  },240000,'Native render readiness');
  // Honor the existing startup controller: accept its actual degraded-map
  // continue action if offered, rather than forcibly hiding the overlay.
  await until(async()=>evaluate("(()=>{const o=document.getElementById('map-startup-overlay'),b=document.getElementById('map-startup-continue');if(!o||o.hidden)return true;if(b&&!b.hidden&&b.getClientRects().length)b.click();return false;})()"),60000,'startup overlay dismissed through app controller');
  await ensureAppFocus();
+ assert.equal(await dismissOverlays(),true,'Actual map UI must be uncovered before recording a Native frame');
  screen('02-native-mirror');
  // Observe the actual DOM switch that used to reveal WebGL on every
  // structural refresh. A ready Native mirror must stay visible.
@@ -92,6 +95,7 @@ try{
  await until(()=>log().includes('direct-return moved=true'),20000,'native camera movement and return');
  await ensureAppFocus();
  await until(()=>evaluate("Boolean(document.querySelector('#app')&&document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]')&&!document.querySelector('[aria-label=\"Native 지도 직접 조작 비교\"]').disabled)"),30000,'web UI restored');
+ assert.equal(await dismissOverlays(),true,'Actual map UI must be uncovered after direct return');
  screen('05-return');
  console.log('Native Android smoke passed: launch, rendered mirror, native pan, camera return, UI restoration');
 }finally{
