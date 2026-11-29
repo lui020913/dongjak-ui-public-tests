@@ -271,6 +271,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
   const oldStyleObserver=new MutationObserver(()=>{if(active)concealOld();});
   oldStyleObserver.observe(old,{attributes:true,attributeFilter:['style']});
   const sync=()=>{
+    host.toggleAttribute('data-dj-reduced-motion',app.classList.contains('dj-reduced-animation'));
     const next=app.dataset.tab==='route'&&win.innerWidth<700&&!app.classList.contains('route-guiding');
     if(next!==active){
       active=next;
