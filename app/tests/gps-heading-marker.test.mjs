@@ -14,11 +14,18 @@ test('stationary phone rotation supplies absolute heading independently of GPS f
  assert.equal(signedHeadingDelta(5,355),10);
  compass.stop();assert.equal(listeners.size,0);
 });
-test('normal GPS marker updates independently of map camera and removes heading on stop',()=>{
+test('one ground-aligned GPS marker is shared by all three modes',()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
- assert.match(main,/gpsCompass=startNavigationCompass\(window,heading=>\{gpsDeviceHeading=heading;updateGpsDirection\(\);\}\)/);
- assert.match(main,/const relative=heading-map\.getBearing\(\)/);
- assert.match(main,/map\.on\('rotate',updateGpsDirection\)/);
- assert.match(main,/gpsCompass\?\.stop\(\);gpsCompass=null;gpsDeviceHeading=NaN;gpsCourseHeading=NaN/);
+ assert.match(main,/gpsCompass=startNavigationCompass\(window,updateGpsDirection\)/);
+ assert.match(main,/pitchAlignment:'map',rotationAlignment:'map'/);
+ assert.match(main,/signedHeadingDelta\(heading,gpsArrowRotation\)/);
+ assert.doesNotMatch(main,/heading-map\.getBearing\(\)/);
  assert.match(main,/marker\.append\(pulse,arrow\)/);
+ assert.match(main,/if\(owner!==gpsPositionOwner\(\)\|\|!pos.every\(Number.isFinite\)\)return false/);
+ assert.match(main,/if\(time<gpsLastFixAt\)return false/);
+ for(const owner of ['map','walk','transit'])assert.ok(main.includes("paintGpsPosition('"+owner+"'"));
+ assert.doesNotMatch(main,/\b(?:navMarker|transitGuideMarker)\b/);
+ assert.equal((main.match(/gpsMarker=new maplibregl\.Marker/g)||[]).length,1);
+ assert.match(main,/if\(wasGuiding\)releaseGuideGpsMarker\(\)/);
+ assert.match(main,/if\(wasActive\)releaseGuideGpsMarker\(\)/);
 });
