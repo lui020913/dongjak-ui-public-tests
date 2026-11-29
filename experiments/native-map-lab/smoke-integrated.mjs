@@ -5,7 +5,7 @@ const pkg='kr.dongjak.nativepreview',dir='native-smoke-evidence';
 mkdirSync(dir,{recursive:true});
 const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000,maxBuffer:32*1024*1024});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const log=()=>adb('logcat','-d','-v','brief','-s','DJNativePreview:V','MapLibre:V','Mbgl:V','Mbgl-Style:V','AndroidRuntime:E','chromium:W','Capacitor:V','*:S');
+const log=()=>adb('logcat','-d','-v','brief','-s','DJNativePreview:V','MapLibre:V','Mbgl:V','Mbgl-Style:V','AndroidRuntime:E','chromium:W','Capacitor:W','*:S');
 async function until(fn,timeout,label){
  const end=Date.now()+timeout;let last;
  while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await wait(1000);}
@@ -23,7 +23,7 @@ async function ensureAppFocus(){
   return /mCurrentFocus=.*kr\.dongjak\.nativepreview\//.test(focus);
  },25000,'foreground app without blocking dialog');
 }
-function screen(name){writeFileSync(dir+'/'+name+'.png',execFileSync('adb',['exec-out','screencap','-p'],{timeout:15000}));}
+function screen(name){writeFileSync(dir+'/'+name+'.png',execFileSync('adb',['exec-out','screencap','-p'],{timeout:30000,maxBuffer:32*1024*1024}));}
 let socket,seq=0;const pending=new Map();
 async function evaluate(expression){
  const id=++seq;
@@ -67,7 +67,7 @@ try{
  screen('02-native-mirror');
  // Observe the actual DOM switch that used to reveal WebGL on every
  // structural refresh. A ready Native mirror must stay visible.
- await evaluate("(()=>{window.__nativeFlickerCount=0;const root=document.documentElement;new MutationObserver(records=>{for(const record of records){if((record.oldValue||'').split(/\\s+/).includes('dj-native-preview')&&!root.classList.contains('dj-native-preview'))window.__nativeFlickerCount++;}}).observe(root,{attributes:true,attributeFilter:['class'],attributeOldValue:true});})()");
+ await evaluate("(()=>{window.__nativeFlickerCount=0;const root=document.documentElement;new MutationObserver(records=>{for(const record of records){if((record.oldValue||'').split(/\\s+/).includes('dj-native-preview')){const next=records[records.indexOf(record)+1];const after=next?next.oldValue:root.className;if(!String(after||'').split(/\\s+/).includes('dj-native-preview'))window.__nativeFlickerCount++;}}}).observe(root,{attributes:true,attributeFilter:['class'],attributeOldValue:true});})()");
  await wait(7000);
  assert.equal(await evaluate("document.documentElement.classList.contains('dj-native-preview')"),true,'Native mirror remained visible during startup refresh');
  assert.equal(await evaluate("window.__nativeFlickerCount"),0,'No Native-to-WebGL flicker during refresh');
