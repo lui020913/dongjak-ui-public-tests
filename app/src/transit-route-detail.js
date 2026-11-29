@@ -141,7 +141,7 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
  }
  function render(detail){
   detail=splitRailDetail(detail);
-  if(!detail){restoreNativeActions();stopGps();arrivalRequest?.abort();arrivalRequest=null;current=null;step=null;cancelSurfaceMotion(root);const finish=()=>{if(current)return;root.hidden=true;root.replaceChildren();root.style.removeProperty('pointer-events');};if(!root.hidden){root.style.setProperty('pointer-events','none');exitSurface(root,finish);}else finish();return;}
+  if(!detail){restoreNativeActions();stopGps();arrivalRequest?.abort();arrivalRequest=null;current=null;step=null;cancelSurfaceMotion(root);const finish=()=>{if(current)return;root.hidden=true;if(!crossfade())root.replaceChildren();root.style.removeProperty('pointer-events');};if(!root.hidden&&!crossfade()){root.style.setProperty('pointer-events','none');exitSurface(root,finish);}else finish();return;}
   if(same(current,detail)){current=detail;updatePri();return;}
   cancelSurfaceMotion(root);root.style.removeProperty('pointer-events');hideNativeActions();
   stopGps();arrived=false;arrivalRequest?.abort();arrivalRequest=null;current=detail;step=null;root.replaceChildren();root.hidden=false;
@@ -191,7 +191,7 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
   guide.append(progress,button('안내 종료','dj-tr-end',endGuide));
   const guideBody=el('div','dj-tr-guide-body');guideBody.hidden=true;guideBody.append(gpsControls());
   footer.append(start,guide);
-  layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();revealSurface(root);
+  layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();if(!crossfade())revealSurface(root);
  }
 
  function renderMulti(detail){
@@ -245,7 +245,7 @@ export function mountTransitDetail({doc,win,app,mapCard,actions}){
   const progress=el('small','dj-tr-progress');
   guide.append(progress,button('안내 종료','dj-tr-end',endGuide));
   const guideBody=el('div','dj-tr-guide-body');guideBody.hidden=true;guideBody.append(gpsControls());
-  footer.append(start,guide);layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();revealSurface(root);
+  footer.append(start,guide);layoutDetail(header,track,walkInfo(detail),timeline,footer,guideBody);updatePri();if(!crossfade())revealSurface(root);
  }
 
  const listener=e=>render(e.detail);win.addEventListener('dongjak:transit-detail',listener);
