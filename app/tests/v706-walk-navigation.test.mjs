@@ -30,7 +30,7 @@ test('voice cues have stable threshold keys and do not announce far away turns',
 test('navigation DOM controls, source hooks and error fix are integrated',()=>{
   const html=read('index.html');const main=read('src/main.js');
   for(const id of ['nav-voice','nav-orientation','nav-follow','nav-warning'])assert.ok(html.includes(`id="${id}"`));
-  for(const symbol of ['autoRerouteFromGps','navRerouteController?.abort()','updateNavState([coords.longitude,coords.latitude],coords.accuracy,coords.heading)',"map.on('dragstart'"])
+  for(const symbol of ['autoRerouteFromGps','navRerouteController?.abort()','updateNavState([coords.longitude,coords.latitude],coords.accuracy,coords.heading,timestamp)',"map.on('dragstart'"])
     assert.ok(main.includes(symbol));
   assert.match(main,/fitWalkingRoute\(routeResult\.coords\);\s*syncRoutePresentation\(\);\s*toast\('도보 경로가 지도에 표시됐습니다/);
   assert.match(main,/import '\.\/mobile-ui-baseline\.css';/);
