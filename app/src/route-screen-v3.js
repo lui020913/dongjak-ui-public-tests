@@ -115,15 +115,18 @@ export function mountRouteScreenV3(doc=document, win=window) {
       searchLayoutWidth=win.innerWidth;
       searchLayoutHeight=Math.max(win.innerHeight||0,doc.documentElement.clientHeight||0);
       syncViewport();
-      if(!wasVisible)revealSurface(searchScreen,{win});
+      if(!wasVisible&&!win.CSS?.supports?.('transition-behavior','allow-discrete'))revealSurface(searchScreen,{win});
     }else{
       delete view.dataset.searchOpen;
       searchScreen.inert=true;searchScreen.style.setProperty('pointer-events','none');
       const hide=()=>{if(view.dataset.searchOpen!=='true'){searchScreen.hidden=true;searchScreen.style.removeProperty('pointer-events');}};
-      if(wasVisible&&!host.hidden)exitSurface(searchScreen,hide,{win});else hide();
-      delete searchScreen.dataset.keyboard;
-      host.style.removeProperty('--v3-search-top');
-      host.style.removeProperty('--v3-search-height');
+      const crossfade=win.CSS?.supports?.('transition-behavior','allow-discrete');
+      if(wasVisible&&!host.hidden&&!crossfade)exitSurface(searchScreen,hide,{win});else hide();
+      // Keep outgoing keyboard geometry stable for the CSS dissolve; the
+      // next open recomputes both values from the live visual viewport.
+      if(!crossfade||host.hidden){delete searchScreen.dataset.keyboard;
+        host.style.removeProperty('--v3-search-top');
+        host.style.removeProperty('--v3-search-height');}
       searchLayoutHeight=0;searchLayoutWidth=0;
     }
   };
