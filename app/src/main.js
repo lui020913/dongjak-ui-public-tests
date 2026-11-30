@@ -118,7 +118,7 @@ import {prepareTransitRoadPlan,isTransitAccessWalkValid} from './transit-road-ma
 const transitRoadMatchOptions=signal=>({signal,apiBase:Capacitor.isNativePlatform()?'https://dongjak-walk-safety-preview.pages.dev':''});
 import {installRoutePriPreferences} from './route-pri-preferences.js';
 import './v841-route-and-tips.css';
-import {slimMapTextHalos} from './map-label-halo.js';
+import {slimMapTextHalos,installIdleHaloMaintenance} from './map-label-halo.js';
 import {installSupabaseSafetyAi} from './v880-supabase-safety-ai.js';
 import './bocha-road-layer.css';
 import './pilot-layer-selection.css';
@@ -1021,11 +1021,16 @@ function scheduleInitialBuildingWarmup(){
 function djTrimOffscreenBuildings(sheets){
   if((!djPhone&&!djRenderBudget.isEconomy())||map.isMoving?.())return;
   const visible=sheets.map(s=>s.sheet);
-  for(const id of offscreenEvictionIds([...loadedBuildingTiles.keys()],visible,djRenderBudget.isEconomy()?2:4)){
+  const evictions=offscreenEvictionIds([...loadedBuildingTiles.keys()],visible,djRenderBudget.isEconomy()?2:4);
+  if(!evictions.length)return;
+  // Snapshot the style once for the complete eviction batch rather than cloning
+  // its entire layer/filter graph for each offscreen sheet.
+  const styleLayers=map.getStyle().layers;
+  for(const id of evictions){
     const info=loadedBuildingTiles.get(id),sourceId='dongjak-buildings-data-'+id;
     if(!info||buildingLoading.has(id))continue;
     const owned=[info.footprintFillId,info.footprintLineId,info.layerId];
-    if(map.getStyle().layers.some(l=>l.source===sourceId&&!owned.includes(l.id)))continue;
+    if(styleLayers.some(l=>l.source===sourceId&&!owned.includes(l.id)))continue;
     try{for(const layerId of owned)if(map.getLayer(layerId))map.removeLayer(layerId);
       if(map.getSource(sourceId))map.removeSource(sourceId);
       loadedBuildingTiles.delete(id);lastBuildingWarmViewport='';buildingCoverage?.removeSheet(id);syncBuildingSheetOwnership();
@@ -1826,8 +1831,8 @@ map.on('load',()=>{
   const ownershipWork=coalesceBuildingOwnership(syncBuildingSheetOwnership);
   map.on('sourcedata',event=>{if(event.isSourceLoaded&&event.sourceId?.startsWith('dongjak-buildings-data-'))ownershipWork.request();});
   map.on('idle',()=>{
-    // Apply any new mask on this turn, or publish a previously applied mask.
-    syncBuildingSheetOwnership(true);
+    // Reconcile only incomplete ownership, not every unrelated idle repaint.
+    if(buildingHandoff.pending||[...loadedBuildingTiles.values()].some(info=>!info.masked&&info.complete&&info.count>0))syncBuildingSheetOwnership(true);
   });
   map.on('render',()=>{
     // Do not wait for a gesture to end if the map has already rebuilt all
@@ -1865,7 +1870,7 @@ map.on('load',()=>{
   slimMapTextHalos(map);
   // The installed symbol layers arrive asynchronously after initial style load.
   // This only updates labels whose halo still exceeds the cap.
-  map.on('idle',()=>slimMapTextHalos(map));
+  installIdleHaloMaintenance(map);
   // 일반 상업시설/생활시설 POI는 분류 태그를 기준으로 표시를 제한합니다.
   filterCommercialPOI(map);
   // 원본 지도에서 외국어만 있는 시설·정류장 이름은 숨기고 한국어 표기가 있으면 우선합니다.

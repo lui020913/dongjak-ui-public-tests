@@ -20,3 +20,12 @@ export function slimMapTextHalos(map,{maxWidth=LABEL_HALO_MAX_PX}={}){
   }
   return updated;
 }
+// Tile arrival and vehicle animation can produce many idle events without a
+// style change. Preserve all late-added label styles, but scan only dirty styles.
+export function installIdleHaloMaintenance(map,{apply=slimMapTextHalos}={}){
+ let dirty=true;
+ const mark=()=>{dirty=true;};
+ const idle=()=>{if(!dirty)return;dirty=false;apply(map);};
+ map.on('styledata',mark);map.on('style.load',mark);map.on('idle',idle);
+ return ()=>{map.off?.('styledata',mark);map.off?.('style.load',mark);map.off?.('idle',idle);};
+}
