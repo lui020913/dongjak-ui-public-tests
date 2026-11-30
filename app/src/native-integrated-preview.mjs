@@ -173,10 +173,12 @@ export function installNativeIntegratedPreview({map,app}){
    if(token!==generation||!requested)return;
    last=snapshot.signature;previousData=snapshot.data;lastImages=imageSignature;lastStructural=Date.now();structuralFirst=0;structuralCandidate='';structuralChanged=0;
    const first=!active;
-   clearMapBackgrounds();document.documentElement.classList.add('dj-native-preview');
+   document.documentElement.classList.add('dj-native-preview');clearMapBackgrounds();
    if(first){
     tag.dataset.nativePhase='verify-composite';
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const surfaces=[document.documentElement,document.body,app,mapElement,map.getCanvasContainer?.()].filter(Boolean);
+    if(surfaces.some(e=>getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)'&&getComputedStyle(e).backgroundColor!=='transparent'))throw Error('Native compositor background remains opaque');
     await native.checkComposite();
     if(token!==generation||!requested)return;
    }

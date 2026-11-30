@@ -48,7 +48,12 @@ export function installPwaStatusTone(doc=document,win=window) {
       sample.style.setProperty('background-color',color,'important');
       if(themeMeta.getAttribute('content')!==color)themeMeta.setAttribute('content',color);
     } else {
-      band?.remove();band=null;bridge?.remove();bridge=null;sample?.remove();sample=null;delete root.dataset.djPwaDimmed;root.style.removeProperty('--dj-pwa-status-color');root.style.removeProperty('background-color');doc.body.style.removeProperty('background-color');doc.body.style.removeProperty('color-scheme');
+      band?.remove();band=null;bridge?.remove();bridge=null;sample?.remove();sample=null;delete root.dataset.djPwaDimmed;root.style.removeProperty('--dj-pwa-status-color');
+      // Android Native compositor temporarily owns these two backgrounds.
+      // This iOS-only cleanup must not remove its transparent declarations
+      // on unrelated app mutations.
+      if(!root.classList.contains('dj-native-preview')){root.style.removeProperty('background-color');doc.body.style.removeProperty('background-color');}
+      doc.body.style.removeProperty('color-scheme');
       themeMeta.setAttribute('content',baselineColor());
     }
   }

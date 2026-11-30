@@ -90,6 +90,13 @@ public class MainActivity extends BridgeActivity {
         int w=web.getWidth(),h=web.getHeight();
         if(w<=0||h<=0){call.reject("WebView not laid out");return;}
         Rect area=new Rect(origin[0]+(int)(w*.16),origin[1]+(int)(h*.36),origin[0]+(int)(w*.68),origin[1]+(int)(h*.72));
+        TextureView texture=findTexture(nativeView);
+        if(texture==null||!texture.isAvailable()){call.reject("Native texture unavailable");return;}
+        int[] texOrigin=new int[2];texture.getLocationInWindow(texOrigin);
+        int tw=texture.getWidth(),th=texture.getHeight();
+        if(tw<=0||th<=0){call.reject("Native texture not laid out");return;}
+        Bitmap reference=texture.getBitmap(192,192);
+        if(reference==null){call.reject("Native texture capture failed");return;}
         Bitmap screenshot=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
         try{
             PixelCopy.request(getWindow(),area,screenshot,result->{
@@ -102,15 +109,40 @@ public class MainActivity extends BridgeActivity {
                             bins.put(p,bins.getOrDefault(p,0)+1);
                         }
                         int dominant=0;for(int count:bins.values())dominant=Math.max(dominant,count);
-                        varied=bins.size()>=5&&dominant<4014;
+                        // Require spatial agreement with the underlying map,
+                        // not merely varied pixels from UI buttons/labels.
+                        java.util.HashMap<Integer,Integer> refBins=new java.util.HashMap<>();
+                        int[] expected=new int[4096];boolean[] valid=new boolean[4096];
+                        for(int y=0;y<64;y++)for(int x=0;x<64;x++){
+                            int rx=(int)((area.left+(x+.5)*area.width()/64-texOrigin[0])*192/tw);
+                            int ry=(int)((area.top+(y+.5)*area.height()/64-texOrigin[1])*192/th);
+                            if(rx<0||rx>=192||ry<0||ry>=192)continue;
+                            int i=y*64+x,p=reference.getPixel(rx,ry);expected[i]=p;valid[i]=true;
+                            int key=p&0x00F0F0F0;refBins.put(key,refBins.getOrDefault(key,0)+1);
+                        }
+                        int mode=0,max=0;for(java.util.Map.Entry<Integer,Integer> e:refBins.entrySet())if(e.getValue()>max){max=e.getValue();mode=e.getKey();}
+                        int informative=0,matched=0;
+                        for(int y=1;y<63;y++)for(int x=1;x<63;x++){
+                            int i=y*64+x;if(!valid[i])continue;
+                            int p=expected[i],key=p&0x00F0F0F0;
+                            if(colorDistance(key,mode)<30)continue;
+                            informative++;
+                            int q=screenshot.getPixel(x,y);
+                            if(colorDistance(p,q)<=45)matched++;
+                        }
+                        Log.i("DJNativePreview","composite-samples informative="+informative+" matched="+matched);
+                        varied=bins.size()>=5&&dominant<4014&&informative>=24&&matched>=Math.ceil(informative*.45);
                     }
-                }finally{screenshot.recycle();}
+                }finally{screenshot.recycle();reference.recycle();}
                 if(token!=generation||!visible){call.reject("Composite verification superseded");return;}
                 if(varied){Log.i("DJNativePreview","native-composite-verified");call.resolve();}
                 else if(attempt<12)handler.postDelayed(()->verifyComposite(call,token,attempt+1),300);
                 else{Log.e("DJNativePreview","native-composite-blank");call.reject("Native map is obscured by the WebView");}
             },handler);
-        }catch(Exception e){screenshot.recycle();call.reject("Composite capture failed",e);}
+        }catch(Exception e){screenshot.recycle();reference.recycle();call.reject("Composite capture failed",e);}
+    }
+    private int colorDistance(int a,int b){
+        return Math.abs(Color.red(a)-Color.red(b))+Math.abs(Color.green(a)-Color.green(b))+Math.abs(Color.blue(a)-Color.blue(b));
     }
     private void disposeMapView(MapView view){
         if(view==null)return;
