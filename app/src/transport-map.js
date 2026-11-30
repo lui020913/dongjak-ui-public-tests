@@ -2064,7 +2064,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
   map.on('moveend',()=>streamViewportWork.request());
   map.on('zoomend',()=>{streamViewportWork.request();if(lastBusGroupingMode!==(map.getZoom()<BUS_GROUP_SPLIT_ZOOM))refreshStops();});
   map.on('resize',()=>streamViewportWork.request());
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){streamViewportWork.request();viewportEnrichment.request(fallbackScans<8);}});
+  document.addEventListener?.('visibilitychange',()=>{if(!document.hidden){streamViewportWork.request();viewportEnrichment.request(fallbackScans<8);}});
   map.on('dongjak:boundary-updated',()=>{lastStopDataSignature='';lastMetroInputSignature='';streamViewportWork.request();});
   globalThis.window?.addEventListener?.('dongjak:transit-stream-scope',()=>{cityRail.sync();lastStopDataSignature='';lastMetroInputSignature='';streamViewportWork.request();});
   globalThis.window?.addEventListener?.('dongjak:transit-route-stops',event=>{routeStopCoordinates=Array.isArray(event.detail)?event.detail:[];lastStopDataSignature='';refreshStops();});
