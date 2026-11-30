@@ -241,7 +241,9 @@ export function attachLiveTransitOverlay(map,opts={}){
     }
     return {type:'FeatureCollection',features:filtered};
   }
-  function render(force=false){
+  let renderingSync=false;
+  function render(force=false){if(renderingSync)return;renderingSync=true;try{renderFrame(force);}finally{renderingSync=false;}}
+  function renderFrame(force=false){
     const now=Date.now();
     // The interval itself provides throttling; avoid skipping a frame due to timer jitter.
     if(!force&&typeof document!=='undefined'&&document.visibilityState==='hidden')return;
@@ -336,7 +338,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     lastMeasure=now;
     if(!visible.metro||!metroZoomReady()){if(node.dataset.djLiveTrainRendered!=='0')node.dataset.djLiveTrainRendered='0';return;}
     try{
-      const rendered=map.queryRenderedFeatures({layers:[LIVE_METRO_LAYER]});
+      const rendered=independentActive?[]:map.queryRenderedFeatures({layers:[LIVE_METRO_LAYER]});
       const count=String(independentActive?independent.count('metro'):new Set(rendered.map(f=>f.properties.id)).size);if(node.dataset.djLiveTrainRendered!==count)node.dataset.djLiveTrainRendered=count;
       node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getDisplayedRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
     }catch{}
@@ -351,13 +353,13 @@ export function attachLiveTransitOverlay(map,opts={}){
   function scheduleRender(){
     if(!started||destroyed||pageHidden())return;
     const active=payload&&Date.now()-lastUpdate<=staleMs&&!belowVisibleZoom()&&(visible.metro||visible.bus);
-    const delay=opts.demandRender?nextVehicleRenderDelay({payload,features:display.features,visible,now:Date.now(),lastUpdate,frameMs,staleMs,transitionMs,stationLines:opts.stationLines,below:belowVisibleZoom()}):active?frameMs:500;
+    const delay=opts.demandRender?(renderPending?frameMs:nextVehicleRenderDelay({payload,features:display.features,visible,now:Date.now(),lastUpdate,frameMs,staleMs,transitionMs,stationLines:opts.stationLines,below:belowVisibleZoom()})):active?frameMs:500;
     if(delay===null)return;
     rendering=setTimeout(()=>{rendering=0;if(!started||destroyed)return;render(false);scheduleRender();},delay);
   }
-  function wakeRender(){clearTimeout(rendering);rendering=0;if(!started||destroyed||pageHidden())return;render(false);scheduleRender();}
+  function wakeRender(){if(renderingSync)return;clearTimeout(rendering);rendering=0;if(!started||destroyed||pageHidden())return;render(false);scheduleRender();}
   let lastCameraRender=0;
-  const onCamera=()=>{if(!started||pageHidden())return;if(independentActive&&Math.abs(map.getPitch?.()||0)<=.001&&!map.getTerrain?.())independent.draw(display);const now=Date.now();if(now-lastCameraRender>=frameMs){lastCameraRender=now;wakeRender();}};
+  const onCamera=()=>{if(renderingSync||!started||pageHidden())return;if(independentActive&&Math.abs(map.getPitch?.()||0)<=.001&&!map.getTerrain?.())independent.draw(display);const now=Date.now();if(now-lastCameraRender>=frameMs){lastCameraRender=now;wakeRender();}};
   const onCameraEnd=()=>wakeRender();
   const onZoom=()=>{if(belowVisibleZoom()!==wasBelowVisibleZoom)wakeRender();};
   const onZoomEnd=()=>{
@@ -369,7 +371,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(started||destroyed)return;started=true;
     onStyle();lastMetroZoomReady=metroZoomReady();map.on?.('style.load',onStyleReload);map.on?.('idle',onIdle);if(!opts.demandRender)map.on?.('render',measureRenderedTrains);map.on?.('click',handleMapClick);map.on?.('zoom',onZoom);map.on?.('zoomend',onZoomEnd);
     if(opts.demandRender||independent){map.on?.('move',onCamera);map.on?.('moveend',onCameraEnd);}
-    if(atlasState==='pending'&&!atlasRequested){atlasRequested=true;void Promise.resolve().then(()=> (opts.loadTrainAtlas??loadTrainAtlas)()).catch(()=>null).then(atlas=>{trainAtlas=atlas;atlasState=atlas?'ready':'unavailable';if(started&&!destroyed)onStyle();});}
+    if(atlasState==='pending'&&!atlasRequested){atlasRequested=true;void Promise.resolve().then(()=> (opts.loadTrainAtlas??loadTrainAtlas)()).catch(()=>null).then(atlas=>{trainAtlas=atlas;atlasState=atlas?'ready':'unavailable';if(started&&!destroyed){onStyle();if(opts.demandRender||independent)wakeRender();}});}
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
     scheduleRender();
     poll=setInterval(refresh,pollMs);void refresh();
