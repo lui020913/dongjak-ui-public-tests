@@ -379,7 +379,7 @@ export function installScaleDocking({map,app,overview}={}){
     const navTop=Math.round(navRect.top-appRect.top);
     applyImportant(app,'--dj-left-dock-x',`${navLeft}px`);
     applyImportant(app,'--dj-rail-top',`${navTop}px`);
-    removeExistingStyle(scale.style,'display');
+    if(scale.style.getPropertyValue('display')!=='')scale.style.removeProperty('display');
     applyImportant(scale,'visibility','visible');
     const scaleChip=scale.querySelector('.maplibregl-ctrl-scale');
     if(scaleChip){removeExistingStyle(scaleChip.style,'visibility');removeExistingStyle(scaleChip.style,'display');}
