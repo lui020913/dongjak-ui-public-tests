@@ -19,3 +19,78 @@ export function neutralBusArt(){
 export function ensureNeutralBusImage(map){
  try{if(map.hasImage?.(NEUTRAL_BUS_IMAGE))return true;if(!map.addImage)return false;map.addImage(NEUTRAL_BUS_IMAGE,neutralBusArt(),{pixelRatio:3});return true;}catch{return false;}
 }
+
+import {classifyBusRoute,BUS_CATEGORY_COLOR} from './bus-route-colors.mjs';
+
+export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],11,.65,16,1,19,1.2];
+export const BUS_ICON_EXPRESSION=['step',['zoom'],['coalesce',['get','busIconSmall'],NEUTRAL_BUS_IMAGE],16,['coalesce',['get','busIcon'],NEUTRAL_BUS_IMAGE]];
+export function busArtCategory(route,type=''){
+ const c=classifyBusRoute(route,type);
+ return c==='night'?'trunk':c;
+}
+export function busArtColor(category){
+ return BUS_CATEGORY_COLOR[category==='village'?'branch':category]||BUS_CATEGORY_COLOR.unknown;
+}
+export function busRouteRoofLabel(route){
+ const value=String(route??'').trim();
+ return value.length<=10&&value.length>0&&!/^\d{7,}$/.test(value)?value:'';
+}
+// Reference-inspired orthographic bus: front points NORTH (zero map bearing).
+// No shadow, badge, or route-specific asset downloads; register each sprite once.
+export function topViewBusArt(category,label='',known=true,doc=globalThis.document){
+ const canvas=doc?.createElement?.('canvas');if(!canvas)return null;
+ const width=84,height=168;canvas.width=width;canvas.height=height;
+ const g=canvas.getContext?.('2d');if(!g||typeof g.roundRect!=='function')return null;
+ const short=category==='village',top=short?20:5,bottom=short?148:163;
+ const rr=(x,y,w,h,r,fill,stroke=null)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();}};
+ const body=busArtColor(category),glass='#26343b';
+ rr(13,top,58,bottom-top,13,body,'rgba(23,38,45,.38)');
+ rr(20,top+8,44,bottom-top-16,9,body,'rgba(0,0,0,.12)');
+ for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
+ // The unknown-heading version has matching end caps instead of implying travel direction.
+ const end=(y)=>rr(19,y,46,12,4,glass);
+ end(top+10);if(!known)end(bottom-22);else{
+  rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
+  rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
+ }
+ const ac=short?77:82,acH=short?39:48;
+ rr(30,ac,24,acH,4,'#f4f5f5','#c5cbcd');
+ for(let i=0;i<3;i++)rr(34,ac+4+i*4,16,2.5,1,'#a7adb0');
+ for(const y of [ac+22,ac+acH-8]){
+  g.beginPath();g.arc(42,y,4.8,0,Math.PI*2);g.fillStyle='#9da5a8';g.fill();
+  g.strokeStyle='#e9eded';g.lineWidth=1;g.beginPath();g.moveTo(39,y-3);g.lineTo(45,y+3);g.moveTo(45,y-3);g.lineTo(39,y+3);g.stroke();
+ }
+ if(label){g.font='bold 20px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
+  const size=Math.min(20,20*48/Math.max(1,g.measureText(label).width));g.font='bold '+size+'px system-ui, sans-serif';
+  g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,42,ac-15,48);
+ }
+ const image=g.getImageData(0,0,width,height);return {width,height,data:new Uint8Array(image.data)};
+}
+export function busMapIconProperties(map,route,type='',known=false){
+ const category=busArtCategory(route,type),label=busRouteRoofLabel(route);
+ const prefix='dj-live-topbus-'+category+'-'+(known?'headed':'neutral');
+ const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,art,{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
+ const busIconSmall=register(prefix,'');
+ const busIcon=label?register(prefix+'-'+encodeURIComponent(label),label):busIconSmall;
+ return {busIcon,busIconSmall};
+}
+// Geographic bearing from two genuine observations, not camera or interpolation.
+export function busObservationHeading(previous,current){
+ const prior=previous?.headingKnown===true?{heading:previous.heading,headingKnown:true}:{heading:0,headingKnown:false};
+ if(!previous||!current||!(current.at>previous.at))return prior;
+ const dx=(current.coord[0]-previous.coord[0])*Math.cos(current.coord[1]*Math.PI/180),dy=current.coord[1]-previous.coord[1];
+ const distance=Math.hypot(dx,dy)*111000;
+ if(!Number.isFinite(distance)||distance<8||distance>=3000)return prior;
+ return {heading:(Math.atan2(dx,dy)*180/Math.PI+360)%360,headingKnown:true};
+}
+export function updateBusObservations(rows,previous=new Map()){
+ const next=new Map();
+ for(const b of Array.isArray(rows)?rows:[]){
+  const coord=[Number(b.longitude),Number(b.latitude)],at=Date.parse(b.observedAt||b.receivedAt||'');
+  if(!b.id||!coord.every(Number.isFinite)||!Number.isFinite(at))continue;
+  const id=String(b.id),prior=previous.get(id);
+  if(prior&&at<=prior.at){next.set(id,prior);continue;}
+  next.set(id,{coord,at,...busObservationHeading(prior,{coord,at})});
+ }
+ return next;
+}
