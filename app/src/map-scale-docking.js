@@ -109,6 +109,9 @@ function applyImportant(el,prop,value){
   }
 }
 
+// Avoid no-op style writes on repeated HUD measurements. A real inline
+// declaration is still removed immediately, with its original priority.
+export function removeExistingStyle(style,prop){if(style.getPropertyValue(prop)!=='')style.removeProperty(prop);}
 const desktopCardProps=['position','top','bottom','left','right','width','max-width','max-height','transform','border-radius'];
 
 // A distance scale is a map-only measurement. The v8.5.2 HUD reserves the
@@ -265,8 +268,8 @@ export function installScaleDocking({map,app,overview}={}){
     const desktop=Boolean(window.innerWidth>=700 && navRect &&
       navRect.height>220 && navRect.height>navRect.width*1.35);
     if(!desktop){
-      app.style.removeProperty('--dj-left-dock-x');
-      app.style.removeProperty('--dj-rail-top');
+      removeExistingStyle(app.style,'--dj-left-dock-x');
+      removeExistingStyle(app.style,'--dj-rail-top');
       if(previousDesktop)restoreCard();
       previousDesktop=false;
       // An open map window or modal takes precedence. The map TIP is no longer
@@ -354,10 +357,10 @@ export function installScaleDocking({map,app,overview}={}){
         // On extremely narrow viewports a long physical scale leaves no TIP
         // text lane. Hide the TIP only, rather than overlap or forge the scale.
         if(tipWidth<108)applyImportant(tip,'visibility','hidden');
-        else tip.style.removeProperty('visibility');
+        else removeExistingStyle(tip.style,'visibility');
       }else if(tip){
         for(const prop of ['position','top','bottom','left','right','width','max-width',
-          'height','min-height','max-height','transform','box-sizing','visibility'])tip.style.removeProperty(prop);
+          'height','min-height','max-height','transform','box-sizing','visibility'])removeExistingStyle(tip.style,prop);
       }
       return;
     }
@@ -368,7 +371,7 @@ export function installScaleDocking({map,app,overview}={}){
     if(pcTip){
       for(const prop of ['position','top','bottom','left','right','width','max-width',
         'height','min-height','max-height','transform','box-sizing','visibility'])
-        pcTip.style.removeProperty(prop);
+        removeExistingStyle(pcTip.style,prop);
     }
     // One measured nav anchor for every desktop side drawer. This adapts to
     // display scaling and portrait monitors without guessed pixel positions.
@@ -376,10 +379,10 @@ export function installScaleDocking({map,app,overview}={}){
     const navTop=Math.round(navRect.top-appRect.top);
     applyImportant(app,'--dj-left-dock-x',`${navLeft}px`);
     applyImportant(app,'--dj-rail-top',`${navTop}px`);
-    scale.style.removeProperty('display');
+    removeExistingStyle(scale.style,'display');
     applyImportant(scale,'visibility','visible');
     const scaleChip=scale.querySelector('.maplibregl-ctrl-scale');
-    if(scaleChip){scaleChip.style.removeProperty('visibility');scaleChip.style.removeProperty('display');}
+    if(scaleChip){removeExistingStyle(scaleChip.style,'visibility');removeExistingStyle(scaleChip.style,'display');}
     const headerRect=app.querySelector('.topbar')?.getBoundingClientRect();
     const toolsRect=app.querySelector('#map-tools-toggle')?.getBoundingClientRect();
     const cardRect=overview.getBoundingClientRect();

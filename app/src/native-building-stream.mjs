@@ -1,4 +1,5 @@
 import {partitionBuildingTile} from '../server/district-road-tile.mjs';
+import {createBuildingBundleLoader} from './native-building-bundle.mjs';
 const PREFIX='dj-building://';
 export const NATIVE_BUILDING_SOURCE='dj-native-building-stream';
 export const NATIVE_BUILDING_STAGE_MS=32;
@@ -63,13 +64,16 @@ export function buildingTileUrl(template,stage=0){
 export function nativeBuildingLayer(layer){
  return layer?.source==='openmaptiles'&&layer['source-layer']==='building'&&['fill','line','fill-extrusion'].includes(layer.type);
 }
-export function registerNativeBuildingProtocol(maplibre,{fetcher=fetch,partition=createNativeBuildingPartitioner()}={}){
+export function registerNativeBuildingProtocol(maplibre,{fetcher=fetch,partition=createNativeBuildingPartitioner(),loadBundle=fetcher===globalThis.fetch?createBuildingBundleLoader():async()=>null}={}){
  const cache=createNativeBuildingCache();
  const queue=createBuildingTileQueue(async(url,signal)=>{
   const full=url.slice(PREFIX.length),match=full.match(/[?&]dj-building-stage=(\d+)$/),stage=Number(match?.[1]||0),raw=match?full.slice(0,match.index):full;
   if(stage>=NATIVE_BUILDING_STAGES)throw Error('Invalid building stage');
   if(!/^https:\/\/tiles\.openfreemap\.org\/(?:planet|backup_planet)\/[A-Za-z0-9_-]+\/\d+\/\d+\/\d+\.pbf(?:\?.*)?$/.test(raw))throw Error('Invalid building tile');
   const hit=cache.get(raw);if(hit)return {data:hit[stage].slice(0)};
+  const prepared=await loadBundle(raw,signal);
+  if(signal?.aborted)throw abortError();
+  if(prepared){cache.set(raw,prepared);return {data:prepared[stage].slice(0)};}
   const response=await fetcher(raw,{signal,cache:'force-cache'});if(!response.ok)throw Error('Building tile HTTP '+response.status);
   let bytes=new Uint8Array(await response.arrayBuffer());
   if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
