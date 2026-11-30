@@ -11,9 +11,9 @@ concurrency:
   group: thermal-isolated-preview
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: d577f2bca3c72351d85cc54945bf2125eae16843
+  CANDIDATE_SHA: 8717087c3f1335cf417a60b17f92db6bf30445bc
   BASE_SHA: dbc704ba9ebfe643bcd3d9faf5cb994c9ffd2a8e
-  VERIFIED_CI_RUN: '46472284012'
+  VERIFIED_CI_RUN: '46472926912'
 jobs:
   verify:
     if: github.actor == 'lui020913' && github.repository == 'lui020913/dongjak-ui-public-tests' && github.ref == 'refs/heads/main'
