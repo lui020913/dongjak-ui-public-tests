@@ -1,12 +1,12 @@
 {
   "source": "public-app",
-  "application_version": "9.2.300",
+  "application_version": "9.2.301",
   "public_work_branch": "main",
-  "purpose": "PR #650: 현재 위치 원형 마커·파동·방향 화살표의 지도 3D 기울기 및 회전 연동, 일반 GPS·도보·대중교통 안내 위치 마커 단일화 및 안내 종료 시 기존 GPS 복귀. 별도 기능 변경 없음. 전체 필수 CI 통과. 운영 우선 배포 및 추가 QA 병렬 진행.",
-  "attempt": 546,
+  "purpose": "PR #651: 1·2차 통합 발열 최적화. 사용자 프리뷰 체감 개선 확인 및 운영 배포 요청. 검증 완료 앱 트리 4efe14a38dba32020cffee7651c36bf8d41ed81b와 동일. 실시간 차량 차등 갱신·화면 밖 처리 감소, 지형 보정 연산·건물 사전 준비·불필요 타일 및 백그라운드 연산 축소. 해상도·LOD·디자인 유지. 보호된 운영 QA 유지.",
+  "attempt": 547,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
   "gemini_repair_count": 0,
-  "release_mode": "direct_visual"
+  "release_mode": "protected"
 }
