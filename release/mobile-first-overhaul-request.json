@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.303",
+  "application_version": "9.2.304",
   "public_work_branch": "main",
-  "purpose": "PR #657: 4차 저위험 최적화 및 사용자 운영 배포 요청. 검증 완료 앱 트리 81f4a6027302435272a093cb9fd55d160057bfb4와 동일. 동일 5단계 기본지도 건물 타일 서버 가공·캐싱과 900ms 제한 및 기존 웹 워커 폴백, 지형 좌표 연산 및 캐시 재사용, 불필요한 HUD 스타일 변경 제거. 기존 해상도·LOD·건물 형상·단계별 로딩 유지. 보호된 운영 QA 유지.",
-  "attempt": 549,
+  "purpose": "PR #660: 실시간 버스 탑뷰·노선색·지붕 노선번호·지도 회전 및 3D 기울기 연동. 전체 소스 CI 46477844483 및 보호 모바일 호환성 46477844510 성공. main 병합 29ec6a27e27d1424b8f9bbcfcfa12e289a388e01 기반. 기존 v9.2.303 저위험 최적화 보존. 보호 Preview·phone QA·Production 검증 유지.",
+  "attempt": 550,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
