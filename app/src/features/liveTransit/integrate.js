@@ -109,7 +109,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
   return {open,render,close,getSelectedVehicleId:()=>active?.id,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
 }
 const installedLiveTransit=new WeakMap();
-export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{}}){
+export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{},renderLab={}}){
   if(installedLiveTransit.has(map))return installedLiveTransit.get(map);
   // Preserve the official/fallback subway source, but render only one
   // colored corridor. The secondary overview's geometry remains queryable.
@@ -164,6 +164,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
     renderIntervalMs:window.matchMedia?.('(max-width:699px)')?.matches?64:32,
     cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,
+    demandRender:renderLab.idle,independentRender:renderLab.vehicles,renderDiagnostics:renderLab.enabled,
     withinDistrict:([lng,lat])=>isDongjak(lng,lat)===true,
     onVehicleClick:info=>popupTracker.open(info),
     onVehiclesRendered:collection=>popupTracker.render(collection),
