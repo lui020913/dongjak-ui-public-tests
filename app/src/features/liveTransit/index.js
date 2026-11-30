@@ -2,7 +2,7 @@ import {isMetroDailyQuota,isMixedMetroQuota,metroQuotaRetryMs,METRO_QUOTA_NOTICE
 /** MapLibre real-time vehicle overlay. Isolated GeoJSON sources and layers; no GPS permission. */
 import {payloadToCollection,LINE_COLORS} from './normalize.js';
 import {loadTrainAtlas} from './train-atlas.js';
-import {NEUTRAL_BUS_IMAGE,ensureNeutralBusImage} from '../../live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations} from '../../live-bus-art.js';
 import {selectedBusVehicleRoute} from '../../bus-route-overlay.js';
 import {haversineMeters,getDisplayedRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
@@ -136,7 +136,7 @@ export function preserveMetroEvents(newItems,oldItems=[]){
 }
 export function attachLiveTransitOverlay(map,opts={}){
   if(!map||typeof map.addSource!=='function'||typeof map.getSource!=='function')throw new TypeError('MapLibre instance needed');
-  let payload=null,display=empty(),previous=new Map(),lastUpdate=0;
+  let payload=null,display=empty(),previous=new Map(),busObservations=new Map(),lastUpdate=0;
   let rendering=0,poll=0,started=false,destroyed=false,request=null,renderPending=false,renderGeneration=0;
   let wasBelowVisibleZoom=false,incrementalDisabled=false;
   let visible={metro:true,bus:true},metroQuotaUntil=0;
@@ -192,9 +192,9 @@ export function attachLiveTransitOverlay(map,opts={}){
     const busArt=ensureNeutralBusImage(map);
     if(busArt&&map.getLayer(LIVE_BUS_LAYER)?.type==='circle')map.removeLayer(LIVE_BUS_LAYER);
     if(!map.getLayer(LIVE_BUS_LAYER))map.addLayer(busArt?{id:LIVE_BUS_LAYER,type:'symbol',source:LIVE_SOURCE,minzoom:minimumZoom,
-      filter:['==',['get','mode'],'bus'],layout:{'icon-image':NEUTRAL_BUS_IMAGE,'icon-size':['interpolate',['linear'],['zoom'],11,.8,16,1.15,19,1.4],
-        'icon-anchor':'center','icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport','icon-allow-overlap':true,'icon-ignore-placement':true}}:
-      {id:LIVE_BUS_LAYER,type:'circle',source:LIVE_SOURCE,minzoom:minimumZoom,filter:['==',['get','mode'],'bus'],paint:{...common,'circle-color':'#2672bc','circle-radius':6}});
+      filter:['==',['get','mode'],'bus'],layout:{'icon-image':BUS_ICON_EXPRESSION,'icon-size':BUS_ICON_SIZE,
+        'icon-anchor':'center','icon-rotate':['coalesce',['get','heading'],0],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true}}:
+      {id:LIVE_BUS_LAYER,type:'circle',source:LIVE_SOURCE,minzoom:minimumZoom,filter:['==',['get','mode'],'bus'],paint:{...common,'circle-color':['get','color'],'circle-radius':6}});
     reportArtwork(atlasApplied?'atlas':trainImages?'fallback':'circle');
     map.getSource(LIVE_SOURCE)?.setData?.(display);
   }
@@ -218,6 +218,12 @@ export function attachLiveTransitOverlay(map,opts={}){
         f.properties.trainRotation=trainRotation(map,f.properties,facing||'right',prior?.trainRotation);
         f.properties.trainLaneOffset=trainLaneOffset(f.properties.line,facing,f.properties.headingKnown);
         f.properties.trainIcon=trainImageId(Object.hasOwn(LINE_COLORS,f.properties.line)?f.properties.line:'unknown',facing||'right',Boolean(facing&&f.properties.headingKnown));
+      }
+      if(f.properties.mode==='bus'){
+        const observation=busObservations.get(f.properties.id);
+        f.properties.heading=observation?.heading??0;
+        f.properties.headingKnown=observation?.headingKnown===true;
+        Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }
       // Straight-line smoothing stays bus-only; metro coordinates are on the displayed track already.
       if(f.properties.mode==='bus'&&earlier&&transitionMs>0&&now-lastUpdate<transitionMs&&haversineMeters(earlier,coords)<250){
@@ -291,6 +297,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(quotaActive())next.metro=[];else if(modes.includes('metro'))metroQuotaUntil=0;
       next.metro=preserveMetroEvents(next.metro||[],payload?.metro||[]);
       previous=new Map(display.features.map(f=>[f.properties.id,f.geometry.coordinates]));
+      busObservations=updateBusObservations(next.bus,busObservations);
       payload=next;lastUpdate=Date.now();render(true);clearTimeout(rendering);rendering=0;scheduleRender();
       const items=calculate(Date.now(),true).features;
       emit({status:'ok',metro:items.filter(f=>f.properties.mode==='metro').length,
