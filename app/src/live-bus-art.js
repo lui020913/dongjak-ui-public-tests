@@ -22,7 +22,7 @@ export function ensureNeutralBusImage(map){
 
 import {classifyBusRoute,BUS_CATEGORY_COLOR} from './bus-route-colors.mjs';
 
-export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],11,.65,16,1,19,1.2];
+export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],11,.65,16,1.25,19,1.5];
 export const BUS_ICON_EXPRESSION=['step',['zoom'],['coalesce',['get','busIconSmall'],NEUTRAL_BUS_IMAGE],16,['coalesce',['get','busIcon'],NEUTRAL_BUS_IMAGE]];
 export function busArtCategory(route,type=''){
  const c=classifyBusRoute(route,type);
@@ -60,9 +60,9 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
   g.beginPath();g.arc(42,y,4.8,0,Math.PI*2);g.fillStyle='#9da5a8';g.fill();
   g.strokeStyle='#e9eded';g.lineWidth=1;g.beginPath();g.moveTo(39,y-3);g.lineTo(45,y+3);g.moveTo(45,y-3);g.lineTo(39,y+3);g.stroke();
  }
- if(label){g.font='bold 20px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
-  const size=Math.min(20,20*48/Math.max(1,g.measureText(label).width));g.font='bold '+size+'px system-ui, sans-serif';
-  g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,42,ac-15,48);
+ if(label){g.font='bold 26px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
+  const size=Math.min(26,26*53/Math.max(1,g.measureText(label).width));g.font='bold '+size+'px system-ui, sans-serif';
+  g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,42,ac-17,53);
  }
  const image=g.getImageData(0,0,width,height);return {width,height,data:new Uint8Array(image.data)};
 }
