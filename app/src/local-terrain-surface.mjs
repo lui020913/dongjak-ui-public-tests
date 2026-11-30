@@ -2,8 +2,14 @@
 const X=88300,Y=111320;
 const DEM_CACHE='dj-corrected-terrain-v1';
 const correctedMemory=new Map();
-async function correctedCache(){try{return await globalThis.caches?.open(DEM_CACHE);}catch{return null;}}
-function rememberTile(key,bytes){correctedMemory.set(key,bytes.slice(0));while(correctedMemory.size>12)correctedMemory.delete(correctedMemory.keys().next().value);}
+let cacheOpening=null;
+async function correctedCache(){
+ if(!globalThis.caches)return null;
+ if(!cacheOpening)cacheOpening=Promise.resolve().then(()=>globalThis.caches.open(DEM_CACHE)).catch(()=>{cacheOpening=null;return null;});
+ return cacheOpening;
+}
+function rememberTile(key,bytes){correctedMemory.delete(key);correctedMemory.set(key,bytes.slice(0));while(correctedMemory.size>12)correctedMemory.delete(correctedMemory.keys().next().value);}
+function rememberedTile(key){const bytes=correctedMemory.get(key);if(!bytes)return null;correctedMemory.delete(key);correctedMemory.set(key,bytes);return bytes.slice(0);}
 export const LOCAL_TERRAIN_URL='dj-local-terrain://{z}/{x}/{y}.png';
 export const STATION_AREAS=[
  {center:[126.926382,37.513342],along:350,across:135,angle:-17,level:10,blend:110},
@@ -50,12 +56,15 @@ export function affectedTile(z,x,y){
   const r=Math.max(a.along,a.across)+a.blend;return w<=a.center[0]+r/X&&e>=a.center[0]-r/X&&s<=a.center[1]+r/Y&&n>=a.center[1]-r/Y;
  });
 }
+const CORRECTION_MASKS=[{west:126.9107,east:126.9445,south:37.5161,north:37.5372},...STATION_AREAS.map(a=>{const r=Math.max(a.along,a.across)+a.blend;return {west:a.center[0]-r/X,east:a.center[0]+r/X,south:a.center[1]-r/Y,north:a.center[1]+r/Y};})];
 export function correctPixels(data,w,h,z,x,y){
- let changed=0;const xs=Array.from({length:w},(_,i)=>pixelCoordinates(z,x,y,i+.5,0,w,h)[0]);
+ let changed=0;const n=2**z;
+ // Same longitude expression as pixelCoordinates, without evaluating the
+ // unused inverse Mercator latitude for each column.
+ const xs=Array.from({length:w},(_,i)=>(x+(i+.5)/w)/n*360-180);
  // Conservative bounds of exactly the existing correction masks. Pixels outside
  // all masks retain their original bytes; do not decode elevation or test polygons.
- const masks=[{west:126.9107,east:126.9445,south:37.5161,north:37.5372},...STATION_AREAS.map(a=>{const r=Math.max(a.along,a.across)+a.blend;return {west:a.center[0]-r/X,east:a.center[0]+r/X,south:a.center[1]-r/Y,north:a.center[1]+r/Y};})];
- for(let j=0;j<h;j++){const lat=pixelCoordinates(z,x,y,0,j+.5,w,h)[1],rowMasks=masks.filter(m=>lat>=m.south&&lat<=m.north);if(!rowMasks.length)continue;
+ for(let j=0;j<h;j++){const lat=pixelCoordinates(z,x,y,0,j+.5,w,h)[1],rowMasks=CORRECTION_MASKS.filter(m=>lat>=m.south&&lat<=m.north);if(!rowMasks.length)continue;
  for(let i=0;i<w;i++){
   if(!rowMasks.some(m=>xs[i]>=m.west&&xs[i]<=m.east))continue;
   const k=(j*w+i)*4;if(!data[k+3])continue;
@@ -88,7 +97,7 @@ export function registerLocalTerrainProtocol(maplibre){
   const [z,x,y]=m.slice(1).map(Number),signal=controller?.signal;
   const url='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png',affected=affectedTile(z,x,y);
   const key=url+'?dongjak-terrain-correction=v1';
-  if(affected&&correctedMemory.has(key))return {data:correctedMemory.get(key).slice(0)};
+  const remembered=affected?rememberedTile(key):null;if(remembered)return {data:remembered};
   const cache=affected?await correctedCache():null;
   if(cache)try{const hit=await cache.match(key);if(hit){const data=await hit.arrayBuffer();rememberTile(key,data);return {data};}}catch{}
   const response=await fetch(url,{signal,cache:'force-cache'});
