@@ -106,7 +106,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     const p=f.properties,text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.station,p.status,p.travelDirection,p.nextStation,p.observedAt]);
     if(text!==item.lastText){item.update(p);item.lastText=text;}
   }
-  return {open,render,close,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
+  return {open,render,close,getSelectedVehicleId:()=>active?.id,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
 }
 const installedLiveTransit=new WeakMap();
 export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{}}){
@@ -163,6 +163,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     // Rebuilding a live GeoJSON source every 8ms can keep iPhone GPU/CPU awake.
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
     renderIntervalMs:window.matchMedia?.('(max-width:699px)')?.matches?64:32,
+    cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,
     withinDistrict:([lng,lat])=>isDongjak(lng,lat)===true,
     onVehicleClick:info=>popupTracker.open(info),
     onVehiclesRendered:collection=>popupTracker.render(collection),
