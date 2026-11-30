@@ -13,7 +13,7 @@ import {installFeaturedPlaceLabels} from './featured-place-labels.js';
 import {installReadable3DLabels} from './readable-3d-labels.js';
 import {installMobileMapControls} from './mobile-map-controls.js';
 import {phoneProfile,normalMapPixelRatio,economyMapPixelRatio,installPhoneRenderBudget,offscreenEvictionIds} from './adaptive-phone-map-budget.mjs';
-import {renderLabFlags,wantTerrain,installRenderLabDiagnostics} from './render-idle-lab.mjs';
+import {renderLabFlags,wantTerrain,disableLabTerrain,installRenderLabDiagnostics} from './render-idle-lab.mjs';
 import {baseMapRecoveryDecision,BASE_STYLE_INITIAL_WAIT_MS} from './map-basemap-recovery.mjs';
 import './adaptive-phone-map-budget.css';
 import './button-material.css';
@@ -775,7 +775,7 @@ let djBuildingBatchBusy=false;
 let lastFootprintPaintKey='';
 function syncLabFlatTerrain(){
   if(!djRenderLab.terrain||!terrainEnabled||wantTerrain({flatExperiment:true,pitch:map.getPitch()}))return;
-  try{map.setTerrain(null);terrainEnabled=false;}catch{}
+  if(disableLabTerrain(map,djRenderLab))terrainEnabled=false;
 }
 function syncAutomaticTerrain(_pitch) {
   if(!TERRAIN_SURFACE_ENABLED || !mapReady || !terrainAvailable || terrainEnabled)return;

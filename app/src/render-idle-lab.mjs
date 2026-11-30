@@ -27,3 +27,9 @@ export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>
  panel.append(details,refresh,clear,close);doc.body.append(button,panel);
  return {snapshot,reset};
 }
+
+// Only an explicit diagnostic flag may detach terrain; production retains it.
+export function disableLabTerrain(map,flags){
+ if(!flags?.terrain||wantTerrain({flatExperiment:true,pitch:map.getPitch?.()}))return false;
+ try{map.setTerrain(null);return true;}catch{return false;}
+}

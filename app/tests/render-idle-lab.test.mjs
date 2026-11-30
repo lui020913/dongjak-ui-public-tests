@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {renderLabFlags,wantTerrain} from '../src/render-idle-lab.mjs';
+import {renderLabFlags,wantTerrain,disableLabTerrain} from '../src/render-idle-lab.mjs';
 import {nextVehicleRenderDelay} from '../src/features/liveTransit/demand-render.mjs';
 import {interpolateStops,createIndependentVehicles} from '../src/features/liveTransit/independent-vehicles.mjs';
 import {isolateNativeBuildingTiles} from '../src/native-building-stream.mjs';
@@ -29,4 +29,11 @@ test('building experiment preserves 5 fill stages and avoids duplicate unused ou
  const layers=['fill','line','fill-extrusion'].map(type=>({id:type,type,source:'openmaptiles','source-layer':'building'}));
  const map={getStyle:()=>({layers:layers.slice(),sources:{openmaptiles:{}}}),getLayer:id=>layers.find(l=>l.id===id),getSource:id=>sources.get(id),addSource:(id,v)=>sources.set(id,v),removeLayer:id=>layers.splice(layers.findIndex(l=>l.id===id),1),addLayer:(l,before)=>{const i=layers.findIndex(x=>x.id===before);layers.splice(i<0?layers.length:i,0,l);}};
  assert.equal(isolateNativeBuildingTiles(map,{visibleGeometryOnly:true}),true);assert.equal(layers.filter(l=>l.type==='fill').length,5);assert.equal(layers.filter(l=>l.type==='line').length,1);assert.equal(layers.filter(l=>l.type==='fill-extrusion').length,1);
+});
+
+test('terrain detach is explicitly lab-only, and never occurs on oblique cameras',()=>{
+ let pitch=0,calls=0;const map={getPitch:()=>pitch,setTerrain(v){assert.equal(v,null);calls++;}};
+ assert.equal(disableLabTerrain(map,renderLabFlags('')),false);
+ assert.equal(disableLabTerrain(map,renderLabFlags('?render-lab=terrain')),true);
+ pitch=30;assert.equal(disableLabTerrain(map,renderLabFlags('?render-lab=all')),false);assert.equal(calls,1);
 });
