@@ -54,12 +54,14 @@ try{
  const dismissOverlays=()=>evaluate("(()=>{const visible=e=>e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&Number(getComputedStyle(e).opacity)>0.01;const o=document.getElementById('dj860-onboarding'),s=document.getElementById('map-startup-overlay');if(visible(o)){o.querySelector('[data-dj860-action=skip]')?.click();return false;}if(visible(s)){const b=document.getElementById('map-startup-continue');if(visible(b))b.click();return false;}const a=document.getElementById('app');return a?.dataset.djBoundaryReady==='true'&&a?.dataset.djAuthState!=='checking'&&a?.dataset.dj860OnboardingInstalled==='1';})()");
  await until(dismissOverlays,120000,'actual onboarding and startup overlays closed; Dongjak boundary loaded');
  screen('01-app');
+ const basemap=await evaluate("document.querySelector('#app')?.dataset.djBasemapSource");
+ assert.equal(basemap,'openfreemap-bright','Normal vector basemap required; emergency OSM is a network failure, not Native validation');
  let previousStatus='';
  await until(async()=>{
   if(!await dismissOverlays())return false;
   const status=await evaluate("(()=>{const b=document.querySelector('[aria-label=\"Native 실험 렌더러 전환\"]');const a=document.querySelector('#app');if(a?.dataset.dj860OnboardingOpen==='true')document.querySelector('#dj860-onboarding [data-dj860-action=skip]')?.click();return {ready:document.documentElement.classList.contains('dj-native-preview'),label:b?.textContent,error:b?.dataset.nativeError,phase:b?.dataset.nativePhase,onboarding:a?.dataset.dj860OnboardingOpen};})()");
   const serialized=JSON.stringify(status);if(serialized!==previousStatus){console.log('Native state: '+serialized);previousStatus=serialized;}
-  if(status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
+  if(status?.phase==='fallback'||status?.label?.includes('GL 복귀'))throw Error('Native fallback: '+status.label+' '+status.error);
   return status?.ready&&log().includes('native-ready')&&log().includes('native-texture-verified')&&log().includes('native-composite-verified');
  },240000,'Native render readiness');
  // Honor the existing startup controller: accept its actual degraded-map

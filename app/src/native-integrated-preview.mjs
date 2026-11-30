@@ -131,6 +131,11 @@ export function installNativeIntegratedPreview({map,app}){
  async function flush(){
   if(!requested||direct||directRequested||busy||!dirty)return;
   const style=map.getStyle?.();
+  // Do not mirror the emergency OSM raster: it is a degraded recovery
+  // path, not the intended Native vector map. Preserve the WebGL recovery.
+  if(app.dataset.djBasemapSource==='emergency-osm'||style?.sources?.['osm-emergency']){
+   requested=false;hide();tag.textContent='GL 임시지도 · Native 재시도';tag.dataset.nativePhase='fallback';tag.dataset.nativeError='정상 벡터 지도 연결 실패';return;
+  }
   const waiting=onboardingVisible()?'onboarding':startupVisible()?'startup-overlay':app.dataset.tab&&app.dataset.tab!=='map'?'map-tab':map.isMoving?.()?'camera-moving':!nativeDongjakReady(style)?'dongjak-layers-missing':null;
   if(waiting){
    tag.dataset.nativePhase=waiting;
