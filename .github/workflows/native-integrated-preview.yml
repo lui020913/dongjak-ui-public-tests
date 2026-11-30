@@ -1,0 +1,94 @@
+name: Integrated native map compatibility preview APK
+on:
+  push:
+    branches: [experiment/native-integrated-preview-20261129]
+permissions:
+  contents: read
+jobs:
+  build-integrated-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Build existing safety map UI and full data
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          node --test tests/native-integrated-preview.test.mjs
+          npm run build:android
+          npx --no-install cap sync android
+      - name: Compile isolated Android app
+        working-directory: app/android
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='kr.dongjak.nativepreview'"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-native-integrated-preview-debug
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke-native-preview:
+    needs: build-integrated-preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-native-integrated-preview-debug
+          path: native-smoke-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android launch, native render, gesture and camera return
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 8.8.8.8,1.1.1.1
+          script: |
+            echo "Host DNS:"
+            getent ahostsv4 tiles.openfreemap.org
+            echo "Emulator DNS:"
+            adb shell ping -c 1 -W 3 tiles.openfreemap.org || true
+            node experiments/native-map-lab/smoke-integrated.mjs native-smoke-apk/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-integrated-emulator-evidence
+          path: native-smoke-evidence
+          if-no-files-found: warn
+          retention-days: 14
