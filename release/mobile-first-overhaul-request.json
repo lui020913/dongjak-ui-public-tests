@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.301",
+  "application_version": "9.2.302",
   "public_work_branch": "main",
-  "purpose": "PR #651: 1·2차 통합 발열 최적화. 사용자 프리뷰 체감 개선 확인 및 운영 배포 요청. 검증 완료 앱 트리 4efe14a38dba32020cffee7651c36bf8d41ed81b와 동일. 실시간 차량 차등 갱신·화면 밖 처리 감소, 지형 보정 연산·건물 사전 준비·불필요 타일 및 백그라운드 연산 축소. 해상도·LOD·디자인 유지. 보호된 운영 QA 유지.",
-  "attempt": 547,
+  "purpose": "PR #655: 3차 지도 렌더링 최적화. 사용자 프리뷰 정상 작동 확인 및 운영 배포 요청. 검증 완료 앱 트리 9ce31fcb19cc6cb604517067abf7cd101cdc6967와 동일. 기본지도 건물 벡터 타일 분할 웹 워커 이전, 취소 및 기존 방식 폴백, 32MB 캐시 상한, 중복 스타일 검사 축소. 기존 1·2차 발열 최적화 및 해상도·LOD·지형·단계별 로딩 유지. 보호된 운영 QA 유지.",
+  "attempt": 548,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
