@@ -1,12 +1,12 @@
 import {busBadgeColor} from './bus-route-colors.mjs';
-import {NEUTRAL_BUS_IMAGE,ensureNeutralBusImage} from './live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION} from './live-bus-art.js';
 export const BUS_ROUTE_SOURCE='dj-selected-bus-route';
 const CASE=BUS_ROUTE_SOURCE+'-casing',LINE=BUS_ROUTE_SOURCE+'-line';
 export const BUS_ROUTE_STOPS=BUS_ROUTE_SOURCE+'-stops',BUS_ROUTE_STOP_NAMES=BUS_ROUTE_SOURCE+'-stop-names';
 export const BUS_ROUTE_STOP_ICONS=BUS_ROUTE_SOURCE+'-stop-icons';
 export const BASE_BUS_STOP_LAYERS=['transport-bus-stop','dj-transport-bus-pictogram','transport-bus-names','transport-bus-names-close','dj-basemap-bus-pictogram'];
 const empty=()=>({type:'FeatureCollection',features:[]});
-const VEHICLES=BUS_ROUTE_SOURCE+'-vehicles',VEHICLE_LAYER=VEHICLES+'-icon',VEHICLE_IMAGE=VEHICLES+'-art';
+const VEHICLES=BUS_ROUTE_SOURCE+'-vehicles',VEHICLE_LAYER=VEHICLES+'-icon';
 export const BUS_ROUTE_VEHICLE_REFRESH_MS=15000;
 const selectedVehicles=new WeakMap();
 export const selectedBusVehicleRoute=map=>selectedVehicles.get(map)||null;
@@ -25,18 +25,6 @@ export function routeVehicleFeatures(rows,routeId,route,color,previous=new Map()
  }
  for(const id of previous.keys())if(!seen.has(id))previous.delete(id);
  return {type:'FeatureCollection',features};
-}
-function vehicleArt(map){
- if(map.hasImage?.(VEHICLE_IMAGE))return true;
- if(!map.addImage||!globalThis.document?.createElement)return false;
- const c=document.createElement('canvas');c.width=48;c.height=72;const g=c.getContext('2d');if(!g||typeof g.roundRect!=='function')return false;
- g.fillStyle='#fff';g.beginPath();g.roundRect(6,2,36,68,11);g.fill();
- g.fillStyle='#2672bc';g.beginPath();g.roundRect(9,5,30,62,9);g.fill();
- g.fillStyle='#d7eaf8';g.beginPath();g.roundRect(12,10,24,14,4);g.fill();
- g.fillStyle='#f5f9fb';g.fillRect(14,30,20,24);
- g.fillStyle='#234d76';g.fillRect(10,27,4,27);g.fillRect(34,27,4,27);
- g.fillStyle='#ffcf66';g.fillRect(12,59,6,3);g.fillRect(30,59,6,3);
- map.addImage(VEHICLE_IMAGE,g.getImageData(0,0,48,72),{pixelRatio:3});return true;
 }
 export function busRouteColor(type,route=''){
   if(route)return busBadgeColor(route,type);
@@ -86,20 +74,16 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
     if(!vehicleFetcher)return;
     try{
       if(!map.getSource(VEHICLES)){if(!vehicles.features.length)return;map.addSource(VEHICLES,{type:'geojson',data:mapVisible?vehicles:empty()});}
-      const neutral=ensureNeutralBusImage(map);let directional=false;try{directional=neutral&&vehicleArt(map);}catch{}
+      const neutral=ensureNeutralBusImage(map);
       if(neutral&&map.getLayer(VEHICLE_LAYER)?.type==='circle')map.removeLayer(VEHICLE_LAYER);
       if(!map.getLayer(VEHICLE_LAYER))map.addLayer(neutral?{id:VEHICLE_LAYER,type:'symbol',source:VEHICLES,minzoom:11,layout:{
-        'icon-image':directional?VEHICLE_IMAGE:NEUTRAL_BUS_IMAGE,
-        'icon-size':['interpolate',['linear'],['zoom'],11,.8,16,1.15,19,1.4],
-        'icon-rotate':directional?['get','heading']:0,
-        'icon-rotation-alignment':directional?'map':'viewport',
-        'icon-pitch-alignment':'viewport','icon-allow-overlap':true,'icon-ignore-placement':true
-      }}:{id:VEHICLE_LAYER,type:'circle',source:VEHICLES,minzoom:11,paint:{'circle-color':'#2672bc','circle-radius':5,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
-      if(neutral){
-        map.setFilter?.(VEHICLE_LAYER,directional?['==',['get','headingKnown'],true]:null);
-        if(directional&&!map.getLayer(VEHICLE_LAYER+'-unknown'))map.addLayer({id:VEHICLE_LAYER+'-unknown',type:'symbol',source:VEHICLES,minzoom:11,filter:['!=',['get','headingKnown'],true],layout:{'icon-image':NEUTRAL_BUS_IMAGE,'icon-size':['interpolate',['linear'],['zoom'],11,.8,16,1.15,19,1.4],'icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport','icon-allow-overlap':true,'icon-ignore-placement':true}});
-      }
-      map.getSource(VEHICLES).setData(mapVisible?vehicles:empty());
+        'icon-image':BUS_ICON_EXPRESSION,'icon-size':BUS_ICON_SIZE,
+        'icon-anchor':'center','icon-rotate':['coalesce',['get','heading'],0],
+        'icon-rotation-alignment':'map','icon-pitch-alignment':'map',
+        'icon-allow-overlap':true,'icon-ignore-placement':true
+      }}:{id:VEHICLE_LAYER,type:'circle',source:VEHICLES,minzoom:11,paint:{'circle-color':['get','color'],'circle-radius':5,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+      const decorated={...vehicles,features:vehicles.features.map(f=>({...f,properties:{...f.properties,...busMapIconProperties(map,f.properties.route,active?.routeType,f.properties.headingKnown)}}))};
+      map.getSource(VEHICLES).setData(mapVisible?decorated:empty());
     }catch{}
   }
   function updateVehicleState(status,code=null){if(active){active={...active,vehicleStatus:status,vehicleError:code,vehicleCount:vehicles.features.length};onState(active);}}
@@ -155,7 +139,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       if(seq!==sequence)return;
       const color=busRouteColor(routeType,route);
       geometry={type:'FeatureCollection',features:[{type:'Feature',properties:{routeId:id,color},geometry:{type:'LineString',coordinates}},...routeStops.map(s=>({type:'Feature',properties:{routeId:id,color,name:s.name,seq:s.seq,arsId:s.arsId},geometry:{type:'Point',coordinates:[s.lng,s.lat]}}))]};
-      draw();active={id,route,color,status:'shown',stopCount:routeStops.length,vehicleStatus:vehicleFetcher?'loading':'off',vehicleCount:0};onState(active);startVehiclePoll();
+      draw();active={id,route,routeType,color,status:'shown',stopCount:routeStops.length,vehicleStatus:vehicleFetcher?'loading':'off',vehicleCount:0};onState(active);startVehiclePoll();
     }catch(error){
       if(seq!==sequence)return;
       active=null;onState({id,route,status:'error',code:error?.code||'ROUTE_PATH_UPSTREAM'});

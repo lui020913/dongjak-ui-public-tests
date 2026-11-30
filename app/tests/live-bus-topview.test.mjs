@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {busArtCategory,busArtColor,busRouteRoofLabel,busObservationHeading,updateBusObservations,topViewBusArt,BUS_ICON_EXPRESSION} from '../src/live-bus-art.js';
+
+test('branch and village buses share green while village remains a separate shape; night is blue',()=>{
+ assert.equal(busArtCategory('5511'),'branch');assert.equal(busArtCategory('동작03'),'village');
+ assert.equal(busArtColor('branch'),busArtColor('village'));
+ assert.equal(busArtCategory('N37'),'trunk');
+ assert.equal(busArtCategory('6009'),'airport');
+ assert.equal(busArtCategory('9401'),'metro');
+ assert.equal(busArtCategory('01','5'),'circular');
+ assert.equal(busRouteRoofLabel('동작03'),'동작03');
+ assert.equal(busRouteRoofLabel('100100389'),'');
+});
+test('bearing follows geographic motion; stationary and duplicate samples preserve heading',()=>{
+ const first={coord:[126.95,37.5],at:1000};
+ const north={coord:[126.95,37.5002],at:2000};
+ assert.deepEqual(busObservationHeading(first,north),{heading:0,headingKnown:true});
+ const east={coord:[126.9503,37.5],at:2000};
+ assert.deepEqual(busObservationHeading(first,east),{heading:90,headingKnown:true});
+ assert.deepEqual(busObservationHeading({...east,heading:90,headingKnown:true},east),{heading:90,headingKnown:true});
+ const rows=[{id:'bus:1',longitude:126.95,latitude:37.5,observedAt:new Date(1000).toISOString()}];
+ const a=updateBusObservations(rows);assert.equal(a.get('bus:1').headingKnown,false);
+ const b=updateBusObservations([{...rows[0],longitude:126.9503,observedAt:new Date(2000).toISOString()}],a);
+ assert.equal(b.get('bus:1').heading,90);
+});
+test('top view has a shorter village body and draws actual route label once',()=>{
+ const rects=[],labels=[];const g={beginPath(){},roundRect(...a){rects.push(a)},fill(){},stroke(){},arc(){},moveTo(){},lineTo(){},measureText(t){return {width:t.length*15}},fillText(...a){labels.push(a)},getImageData(){return {data:new Uint8Array(84*168*4)}}};
+ const doc={createElement(){return {getContext(){return g}}}};
+ assert.equal(topViewBusArt('branch','5511',true,doc).height,168);
+ const long=rects[0][3];rects.length=0;
+ topViewBusArt('village','동작03',true,doc);
+ assert.ok(rects[0][3]<long);assert.deepEqual(labels.map(x=>x[0]),['5511','동작03']);
+ assert.equal(BUS_ICON_EXPRESSION[0],'step');assert.equal(BUS_ICON_EXPRESSION[3],16);
+});
+test('both bus overlays align icons and rotation to the map without changing metro alignment',()=>{
+ const general=readFileSync(new URL('../src/features/liveTransit/index.js',import.meta.url),'utf8');
+ const route=readFileSync(new URL('../src/bus-route-overlay.js',import.meta.url),'utf8');
+ for(const s of [general,route]){assert.ok(s.includes("'icon-image':BUS_ICON_EXPRESSION"));assert.ok(s.includes("'icon-rotation-alignment':'map','icon-pitch-alignment':'map'"));}
+ assert.ok(general.includes("'icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport'"));
+});

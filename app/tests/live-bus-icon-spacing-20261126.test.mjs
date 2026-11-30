@@ -1,14 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {neutralBusArt,ensureNeutralBusImage,NEUTRAL_BUS_IMAGE} from '../src/live-bus-art.js';
+import {neutralBusArt,ensureNeutralBusImage,NEUTRAL_BUS_IMAGE,busMapIconProperties,topViewBusArt} from '../src/live-bus-art.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('both live bus overlays use a registered neutral bus glyph without heading guesses',()=>{
+test('both live bus overlays use shared top-view icons with a direction-neutral fallback',()=>{
  const art=neutralBusArt();assert.equal(art.data.length,48*48*4);assert.ok(art.data.some(v=>v===255));
  const images=new Map();const map={hasImage:id=>images.has(id),addImage:(id,img)=>images.set(id,img)};
  assert.equal(ensureNeutralBusImage(map),true);assert.ok(images.has(NEUTRAL_BUS_IMAGE));
  const selected=read('src/bus-route-overlay.js'),global=read('src/features/liveTransit/index.js');
- assert.match(selected,/VEHICLE_LAYER\+'-unknown',type:'symbol'/);
+ assert.match(selected,/busMapIconProperties\(map,f\.properties\.route,active\?\.routeType,f\.properties\.headingKnown\)/);
+ assert.match(global,/busMapIconProperties\(map,f\.properties\.name,f\.properties\.routeType,f\.properties\.headingKnown\)/);
+ assert.match(selected,/'icon-image':BUS_ICON_EXPRESSION/);
+ assert.match(global,/'icon-image':BUS_ICON_EXPRESSION/);
+ const rects=[];const g={beginPath(){},roundRect(...args){rects.push(args)},fill(){},stroke(){},arc(){},moveTo(){},lineTo(){},getImageData(){return {data:new Uint8Array(84*168*4)}}};
+ const doc={createElement(){return {getContext(){return g}}}};
+ topViewBusArt('branch','',false,doc);
+ assert.ok(rects.some(a=>a[0]===19&&a[1]===15&&a[2]===46&&a[3]===12));
+ assert.ok(rects.some(a=>a[0]===19&&a[1]===141&&a[2]===46&&a[3]===12));
+ assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-branch-neutral-5511',busIconSmall:'dj-live-topbus-branch-neutral'});
  assert.match(global,/busArt\?\{id:LIVE_BUS_LAYER,type:'symbol'/);
 });
 test('fixed compact stop spacing and overlapping GPS vehicle markers stay on one vertical line',()=>{
