@@ -662,7 +662,7 @@ const map = new maplibregl.Map({
   renderWorldCopies: false,
   // Retain parent and recently visited vector tiles across quick pinch/pan.
   maxTileCacheZoomLevels: djInitialBudget==='economy'?5:8,
-  cancelPendingTileRequestsWhileZooming:false,
+  cancelPendingTileRequestsWhileZooming:djPhone, // Cancel superseded zoom requests; keep the existing parent/visited tile cache.
   fadeDuration:180,
   maxPitch: 70,
   // Cap GPU raster size on high-DPI displays (2x DPR costs 4x pixels).
@@ -887,15 +887,23 @@ function getVisibleBBox(){
 }
 // Bounded warm cache for parsed GIS sheets: network/worker work during motion,
 // source ownership and map writes remain deferred until the camera settles.
-const warmBuildingSheets=createBuildingWarmCache(sheet=>loadBuildingTileFeatures(sheet),{limit:4});let warmBuildingBusy=false,lastBuildingWarmAt=0;
+const warmBuildingSheets=createBuildingWarmCache(sheet=>loadBuildingTileFeatures(sheet),{limit:4});let warmBuildingBusy=false,lastBuildingWarmAt=0,lastBuildingWarmViewport='';
 function warmBuildingSheet(sheet){return warmBuildingSheets.load(sheet);}
 async function prefetchMovingBuilding(){
- if(!djPhone||djRenderBudget.isEconomy()||!mapReady||!boundaryGeometry||!baseBuildingsVisible||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||warmBuildingBusy||Date.now()-lastBuildingWarmAt<350)return;
+ if(!djPhone||document.hidden||djRenderBudget.isEconomy()||!mapReady||!boundaryGeometry||!baseBuildingsVisible||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||warmBuildingBusy||Date.now()-lastBuildingWarmAt<350)return;
  lastBuildingWarmAt=Date.now();warmBuildingBusy=true;
- try{const manifest=await ensureBuildingManifest(),c=map.getCenter(),b=getVisibleBBox();const candidates=manifest.sheets.filter(s=>intersects(s.bbox,b)&&!loadedBuildingTiles.get(s.sheet)?.complete&&!buildingLoading.has(s.sheet)&&!warmBuildingSheets.has(s.sheet));const sheet=nearestBuildingSheets({sheets:candidates},[c.lng,c.lat],1)[0];if(sheet)await warmBuildingSheet(sheet);}catch{}finally{warmBuildingBusy=false;}
+ try{
+   const manifest=await ensureBuildingManifest();if(document.hidden)return;
+   const c=map.getCenter(),b=getVisibleBBox(),key=b.map(v=>v.toFixed(4)).join('/');
+   if(key===lastBuildingWarmViewport)return;
+   const candidates=manifest.sheets.filter(s=>intersects(s.bbox,b)&&!loadedBuildingTiles.get(s.sheet)?.complete&&!buildingLoading.has(s.sheet)&&!warmBuildingSheets.has(s.sheet));
+   const sheet=nearestBuildingSheets({sheets:candidates},[c.lng,c.lat],1)[0];
+   // Memoize only an exhausted viewport; do not delay the next needed sheet.
+   if(sheet)await warmBuildingSheet(sheet);else lastBuildingWarmViewport=key;
+ }catch{}finally{warmBuildingBusy=false;}
 }
 function scheduleBuildingLoad(){
-  if (!visibleBuilding2D() || map.getZoom()<BUILDING_ZOOM_MIN || djBuildingBatchBusy || (djPhone&&map.isMoving?.())) return;
+  if (document.hidden || !visibleBuilding2D() || map.getZoom()<BUILDING_ZOOM_MIN || djBuildingBatchBusy || (djPhone&&map.isMoving?.())) return;
   clearTimeout(buildingLoadTimer);
   buildingLoadTimer=setTimeout(()=>{loadVisibleBuildingSheets().catch(err=>console.warn('건물 타일 표시 오류:',err));},BUILDING_STAGE_GAP_MS);
 }
@@ -929,7 +937,7 @@ async function loadOneBuildingSheet(sheet){
     if(djPhone&&!intersects(sheet.bbox,getVisibleBBox()))return;
     // Tile-native buildings are incomplete in parts of Sangdo 1-dong. The
     // supplied base+supplement GIS footprints must also be available overhead.
-    const current=()=>visibleBuilding2D()&&map.getZoom()>=BUILDING_ZOOM_MIN&&(!djPhone||(!map.isMoving?.()&&intersects(sheet.bbox,getVisibleBBox())));
+    const current=()=>!document.hidden&&visibleBuilding2D()&&map.getZoom()>=BUILDING_ZOOM_MIN&&(!djPhone||(!map.isMoving?.()&&intersects(sheet.bbox,getVisibleBBox())));
     const districtBuildings=await prepareBuildingChunks(features,f=>Number.isFinite(f.properties?.x)&&Number.isFinite(f.properties?.y)&&isDongjak(f.properties.x,f.properties.y)===true&&['Polygon','MultiPolygon'].includes(f.geometry?.type)&&!confirmedDevelopmentDisplay?.contains(f.properties.x,f.properties.y)?f:null,{canContinue:current});
     if(!districtBuildings)return;
     const eligible=[],excluded=[];
@@ -988,7 +996,7 @@ function scheduleInitialBuildingWarmup(){
   if(initialBuildingWarmupScheduled||!boundaryGeometry||!mapReady||djRenderBudget.isEconomy())return;
   initialBuildingWarmupScheduled=true;
   const run=async()=>{
-    if(!boundaryGeometry||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN)return;
+    if(document.hidden||!boundaryGeometry||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN)return;
     try{
       const manifest=await ensureBuildingManifest();
       const center=map.getCenter();
@@ -1020,18 +1028,18 @@ function djTrimOffscreenBuildings(sheets){
     if(map.getStyle().layers.some(l=>l.source===sourceId&&!owned.includes(l.id)))continue;
     try{for(const layerId of owned)if(map.getLayer(layerId))map.removeLayer(layerId);
       if(map.getSource(sourceId))map.removeSource(sourceId);
-      loadedBuildingTiles.delete(id);buildingCoverage?.removeSheet(id);syncBuildingSheetOwnership();
+      loadedBuildingTiles.delete(id);lastBuildingWarmViewport='';buildingCoverage?.removeSheet(id);syncBuildingSheetOwnership();
     }catch(error){console.debug('[건물 캐시 정리]',error?.message);}
   }
   lastBuildingCount=[...loadedBuildingTiles.values()].reduce((sum,t)=>sum+t.count,0);
 }
 async function loadVisibleBuildingSheets(){
-  if(!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||(djPhone&&map.isMoving?.()))return;
+  if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||(djPhone&&map.isMoving?.()))return;
   djBuildingBatchBusy=true;
   let interrupted=false;
   try{
     const manifest=await ensureBuildingManifest();
-    if(!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN)return;
+    if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN)return;
     const bbox=getVisibleBBox();
     const nearby=manifest.sheets.filter(s=>intersects(s.bbox,bbox));
     const center=map.getCenter();const sheets=nearestBuildingSheets({sheets:nearby},[center.lng,center.lat],nearby.length);
@@ -1055,6 +1063,7 @@ async function loadVisibleBuildingSheets(){
 map.on('movestart',()=>{if(djPhone)clearTimeout(buildingLoadTimer);});
 map.on('move',()=>{void prefetchMovingBuilding();});
 map.on('moveend',scheduleBuildingLoad);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(buildingLoadTimer);clearTimeout(buildingRetryTimer);}else{lastBuildingWarmViewport='';scheduleBuildingLoad();}});
 map.on('zoomend',()=>{syncTiltWithBuildings();});
 // Preserve the loaded building representation during pan, rotation and pitch.
 // The phone render budget may adapt resolution and defer new tile work, but it

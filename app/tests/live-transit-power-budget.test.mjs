@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attachLiveTransitOverlay,vehicleSourceDiff,LIVE_SOURCE} from '../src/features/liveTransit/index.js';
+import {attachLiveTransitOverlay,vehicleSourceDiff,vehicleViewportContains,LIVE_SOURCE} from '../src/features/liveTransit/index.js';
 const f=(id,x,props={})=>({type:'Feature',id,geometry:{type:'Point',coordinates:[x,37.5]},properties:{id,mode:'bus',...props}});
 const fc=(...features)=>({type:'FeatureCollection',features});
 test('incremental vehicle changes preserve identity and only send changed geometry/properties',()=>{
@@ -14,6 +14,24 @@ function mockMap(){return {sources:new Map(),layers:new Map(),events:new Map(),z
  addSource(id,v){this.sources.set(id,{...v,writes:0,setData(data){this.data=data;this.writes++}})},
  removeSource(id){this.sources.delete(id)},getLayer(id){return this.layers.get(id)},addLayer(v){this.layers.set(v.id,v)},removeLayer(id){this.layers.delete(id)},on(n,fn){this.events.set(n,fn)},off(n){this.events.delete(n)}};}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+test('viewport culling keeps padded edge and selected vehicle, fails open for invalid bounds',()=>{
+ const bounds={getWest:()=>126.94,getEast:()=>126.95,getSouth:()=>37.50,getNorth:()=>37.51};
+ assert(vehicleViewportContains(bounds,[126.952,37.51]));
+ assert(!vehicleViewportContains(bounds,[127.02,37.55]));
+ assert(vehicleViewportContains(bounds,[127.02,37.55],true));
+ assert(vehicleViewportContains({},[127.02,37.55]));
+});
+test('offscreen vehicle enters source when viewport moves; selected vehicle remains tracked',async()=>{
+ const map=mockMap();let west=126.94,selected=null;
+ map.getBounds=()=>({getWest:()=>west,getEast:()=>west+.01,getSouth:()=>37.49,getNorth:()=>37.51});
+ const bus=id=>({id,longitude:id==='a'?126.945:126.98,latitude:37.5,observedAt:new Date().toISOString()});
+ const overlay=attachLiveTransitOverlay(map,{cullViewport:true,getSelectedVehicleId:()=>selected,renderIntervalMs:16,getVehicles:async()=>({bus:[bus('a'),bus('b')],metro:[]})});
+ try{overlay.setModes({metro:false,bus:true});overlay.start();await wait(45);
+ const ids=()=>map.getSource(LIVE_SOURCE).data.features.map(f=>f.id);
+ assert.deepEqual(ids(),['a']);selected='a';west=126.975;await wait(45);
+ assert.deepEqual(ids(),['a','b']);selected=null;await wait(45);assert.deepEqual(ids(),['b']);
+ }finally{overlay.destroy();}
+});
 test('invisible zoom avoids repeated district checks and source writes; zooming back wakes the overlay',async()=>{
  const map=mockMap();map.zoom=10;let checks=0;
  const overlay=attachLiveTransitOverlay(map,{renderIntervalMs:16,minZoom:13.2,withinDistrict:()=>{checks++;return true;},getVehicles:async()=>({bus:[{id:'b',longitude:126.95,latitude:37.5,observedAt:new Date().toISOString()}],metro:[]})});

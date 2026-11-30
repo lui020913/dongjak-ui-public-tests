@@ -11,6 +11,7 @@ export const STATION_AREAS=[
 ];
 // Approximate island display mask, not a surveyed boundary.
 export const YEOUIDO_RING=[[126.9118,37.5303],[126.9155,37.5364],[126.9222,37.5358],[126.9335,37.5315],[126.9434,37.5253],[126.9411,37.5197],[126.9333,37.5169],[126.9279,37.5174],[126.9221,37.5197],[126.9162,37.5242],[126.9118,37.5303]];
+const STATION_TRIG=STATION_AREAS.map(a=>{const t=a.angle*Math.PI/180;return {cos:Math.cos(t),sin:Math.sin(t)};});
 function smooth(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
 function islandWeight(lng,lat){
  let inside=false,nearest=Infinity;
@@ -25,11 +26,12 @@ function islandWeight(lng,lat){
 }
 export function correctElevation(lng,lat,h){
  let weight=0,target=h;
- for(const a of STATION_AREAS){
+ for(let i=0;i<STATION_AREAS.length;i++){
+  const a=STATION_AREAS[i];
   const dx=(lng-a.center[0])*X,dy=(lat-a.center[1])*Y,r=Math.max(a.along,a.across)+a.blend;
   if(Math.abs(dx)>r||Math.abs(dy)>r)continue;
-  const t=a.angle*Math.PI/180;
-  const u=dx*Math.cos(t)+dy*Math.sin(t),v=-dx*Math.sin(t)+dy*Math.cos(t);
+  const {cos,sin}=STATION_TRIG[i];
+  const u=dx*cos+dy*sin,v=-dx*sin+dy*cos;
   const inner=Math.hypot(u/a.along,v/a.across),outer=Math.hypot(u/(a.along+a.blend),v/(a.across+a.blend));
   const w=inner<=1?1:outer>=1?0:smooth((1-outer)/(inner-outer));
   if(w>weight){weight=w;target=a.level;}
@@ -50,7 +52,12 @@ export function affectedTile(z,x,y){
 }
 export function correctPixels(data,w,h,z,x,y){
  let changed=0;const xs=Array.from({length:w},(_,i)=>pixelCoordinates(z,x,y,i+.5,0,w,h)[0]);
- for(let j=0;j<h;j++){const lat=pixelCoordinates(z,x,y,0,j+.5,w,h)[1];for(let i=0;i<w;i++){
+ // Conservative bounds of exactly the existing correction masks. Pixels outside
+ // all masks retain their original bytes; do not decode elevation or test polygons.
+ const masks=[{west:126.9107,east:126.9445,south:37.5161,north:37.5372},...STATION_AREAS.map(a=>{const r=Math.max(a.along,a.across)+a.blend;return {west:a.center[0]-r/X,east:a.center[0]+r/X,south:a.center[1]-r/Y,north:a.center[1]+r/Y};})];
+ for(let j=0;j<h;j++){const lat=pixelCoordinates(z,x,y,0,j+.5,w,h)[1],rowMasks=masks.filter(m=>lat>=m.south&&lat<=m.north);if(!rowMasks.length)continue;
+ for(let i=0;i<w;i++){
+  if(!rowMasks.some(m=>xs[i]>=m.west&&xs[i]<=m.east))continue;
   const k=(j*w+i)*4;if(!data[k+3])continue;
   const old=data[k]*256+data[k+1]+data[k+2]/256-32768,v=correctElevation(xs[i],lat,old);
   if(v===old)continue;const a=Math.max(0,Math.min(16777215,Math.round((v+32768)*256)));

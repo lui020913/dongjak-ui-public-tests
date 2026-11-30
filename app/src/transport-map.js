@@ -2041,6 +2041,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
     }
   });
   function refreshTransitViewport(){
+    if(document.hidden)return;
     const b=map.getBounds?.();if(!b||typeof b.getWest!=='function'||typeof map.getZoom!=='function')return;
     const center=map.getCenter?.();
     if(center&&previousStreamCenter){const dx=center.lng-previousStreamCenter.lng,dy=center.lat-previousStreamCenter.lat;if(Math.hypot(dx,dy)>.0001)streamDirection={x:Math.sign(dx),y:Math.sign(dy)};}
@@ -2063,6 +2064,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
   map.on('moveend',()=>streamViewportWork.request());
   map.on('zoomend',()=>{streamViewportWork.request();if(lastBusGroupingMode!==(map.getZoom()<BUS_GROUP_SPLIT_ZOOM))refreshStops();});
   map.on('resize',()=>streamViewportWork.request());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){streamViewportWork.request();viewportEnrichment.request(fallbackScans<8);}});
   map.on('dongjak:boundary-updated',()=>{lastStopDataSignature='';lastMetroInputSignature='';streamViewportWork.request();});
   globalThis.window?.addEventListener?.('dongjak:transit-stream-scope',()=>{cityRail.sync();lastStopDataSignature='';lastMetroInputSignature='';streamViewportWork.request();});
   globalThis.window?.addEventListener?.('dongjak:transit-route-stops',event=>{routeStopCoordinates=Array.isArray(event.detail)?event.detail:[];lastStopDataSignature='';refreshStops();});
@@ -2312,10 +2314,12 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
   // not only the first few idle events after app startup.
   map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.sourceDataType==='content')nativeBusScanPending=true;});
   const viewportEnrichment=coalesceViewportWork(scan=>{
+    if(document.hidden)return;
     if(scan&&fallbackScans<20){fallbackScans++;augmentWithBasemapStations();}
+    if(streamFailed===0)return; // All official/OSM enrichment functions would otherwise return immediately.
     enrichNearbyBusStops();enrichMedianStops();enrichViewportBusStops();void fillHighZoomOSMBusStops();
   },{delay:200,isMoving:()=>map.isMoving?.()===true});
-  map.on('idle',()=>{if(nativeBusScanPending&&(map.getZoom?.()??0)>=15.5){nativeBusScanPending=false;augmentWithBasemapStations();}updateTileBusFallbackFilter();viewportEnrichment.request(fallbackScans<8);if(busRoadIndex&&!busRoadIndex.size&&map.getZoom?.()>=15.5)stopPublish.request();});
+  map.on('idle',()=>{if(document.hidden)return;if(nativeBusScanPending&&(map.getZoom?.()??0)>=15.5){nativeBusScanPending=false;augmentWithBasemapStations();}updateTileBusFallbackFilter();if(fallbackScans<8||streamFailed>0)viewportEnrichment.request(fallbackScans<8);if(busRoadIndex&&!busRoadIndex.size&&map.getZoom?.()>=15.5)stopPublish.request();});
   map.on('moveend',()=>{if((map.getZoom?.()??0)>=15.5)augmentWithBasemapStations();viewportEnrichment.request(fallbackScans<20);});
   map.on('zoomend',()=>viewportEnrichment.request());
   function fetchAndShow(){

@@ -32,6 +32,14 @@ export function vehicleSourceDiff(before,after){
   return {remove:[...old.keys()],add,update};
 }
 const diffHasChanges=d=>d.remove.length||d.add.length||d.update.length;
+// Padded geographic viewport avoids popping markers during a quick pan; fail open for unavailable bounds.
+export function vehicleViewportContains(bounds,coords,selected=false){
+  if(selected||!bounds)return true;
+  const w=bounds.getWest?.(),e=bounds.getEast?.(),s=bounds.getSouth?.(),n=bounds.getNorth?.();
+  if(![w,e,s,n,...coords].every(Number.isFinite)||e<w||n<s)return true;
+  const dx=Math.max(.004,(e-w)*.3),dy=Math.max(.003,(n-s)*.3);
+  return coords[0]>=w-dx&&coords[0]<=e+dx&&coords[1]>=s-dy&&coords[1]<=n+dy;
+}
 // Local user-supplied train atlas, preserving the established directional image keys.
 const trainImageId=(line,facing='right',lit=true)=>'dj-live-train-'+line+(facing==='left'?'-left':'')+(lit?'':'-unlit');
 // A fixed-size top-view vehicle follows the local screen-space track tangent.
@@ -190,15 +198,18 @@ export function attachLiveTransitOverlay(map,opts={}){
     reportArtwork(atlasApplied?'atlas':trainImages?'fallback':'circle');
     map.getSource(LIVE_SOURCE)?.setData?.(display);
   }
-  function calculate(now){
+  function calculate(now,includeOffscreen=false){
     if(!payload||now-lastUpdate>staleMs)return empty();
-    const collection=payloadToCollection(payload,{...normOpts,renderedRailPaths:getDisplayedRailPaths(map)},now);
+    const collection=payloadToCollection({metro:visible.metro?payload.metro:[],bus:visible.bus?payload.bus:[]},{...normOpts,renderedRailPaths:visible.metro?getDisplayedRailPaths(map):null},now);
+    const bounds=opts.cullViewport&&!includeOffscreen?map.getBounds?.():null;
+    const selected=opts.getSelectedVehicleId?.();
     const filtered=[],priorById=new Map(display.features.map(f=>[f.properties.id,f.properties]));
     for(const f of collection.features){
       if(!visible[f.properties.mode])continue;
       if(f.properties.mode==='bus'&&f.properties.routeId&&f.properties.routeId===selectedBusVehicleRoute(map))continue;
       let coords=f.geometry.coordinates;
       const earlier=previous.get(f.properties.id);
+      if(!vehicleViewportContains(bounds,coords,f.properties.id===selected)&&!(f.properties.mode==='bus'&&earlier&&now-lastUpdate<transitionMs&&vehicleViewportContains(bounds,earlier)))continue;
       if(f.properties.mode==='metro'){
         const prior=priorById.get(f.properties.id);
         const facing=trainFacing(map,f.properties,prior?.trainFacing);
@@ -281,7 +292,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       next.metro=preserveMetroEvents(next.metro||[],payload?.metro||[]);
       previous=new Map(display.features.map(f=>[f.properties.id,f.geometry.coordinates]));
       payload=next;lastUpdate=Date.now();render(true);clearTimeout(rendering);rendering=0;scheduleRender();
-      const items=calculate(Date.now()).features;
+      const items=calculate(Date.now(),true).features;
       emit({status:'ok',metro:items.filter(f=>f.properties.mode==='metro').length,
         bus:items.filter(f=>f.properties.mode==='bus').length,warnings:next.warnings||[],availability:next.availability||{},quotaUntil:quotaActive()?metroQuotaUntil:0});
     }catch(e){if(request===ac&&started&&!destroyed)emit({status:'error',error:String(e?.message||e),quotaUntil:quotaActive()?metroQuotaUntil:0});}finally{clearTimeout(timeout);if(request===ac)request=null;}
