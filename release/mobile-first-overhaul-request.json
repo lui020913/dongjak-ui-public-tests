@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.316",
+  "application_version": "9.2.317",
   "public_work_branch": "main",
-  "purpose": "PR #684 thermal v7: idle DOM and TIP feedback-loop elimination, covered vehicle rendering pause; exact paired workload and source CI passed",
-  "attempt": 566,
+  "purpose": "PR #687 shared bus and metro observation snapshots, exact arrival identity and conflict detection",
+  "attempt": 567,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
