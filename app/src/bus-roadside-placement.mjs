@@ -10,7 +10,7 @@ const mainRoadIds=new Set(SANGDO_MAIN_ROAD_STOP_IDS);
 const throughRoad=new Set(['primary','secondary','tertiary','trunk']);
 const roadName=p=>String(p['name:ko']||p.name_ko||p['name:nonlatin']||p.name||'').replace(/\s/g,'');
 export function createBusRoadIndex(features=[]){
- const cells=new Map(),seen=new Set();
+ const cells=new Map(),seen=new Set(),edges=[];
  for(const f of features){
   const p=f.properties||{},cls=String(p.class||p.highway||'');
   if(!ROAD_CLASSES.has(cls)||p.brunnel==='tunnel'||p.tunnel==='yes')continue;
@@ -20,21 +20,25 @@ export function createBusRoadIndex(features=[]){
    const dx=(b[0]-a[0])*X,dy=(b[1]-a[1])*Y,len=Math.hypot(dx,dy);
    if(len<.1||len>3000)continue;
    const id=[a.join(','),b.join(',')].sort().join('|');if(seen.has(id))continue;seen.add(id);
-   const edge={a,b,dx,dy,len,cls,name:roadName(p)};
+   const edge={id:edges.length,a,b,dx,dy,len,cls,name:roadName(p),level:String(p.layer??'')+'|'+String(p.brunnel??(p.bridge==='yes'?'bridge':'')),oneway:p.oneway===true||p.oneway===1||p.oneway==='1'||p.oneway==='yes'?1:p.oneway===-1||p.oneway==='-1'?-1:0};edges.push(edge);
    for(let x=Math.floor(Math.min(a[0],b[0])*X/CELL);x<=Math.floor(Math.max(a[0],b[0])*X/CELL);x++)for(let y=Math.floor(Math.min(a[1],b[1])*Y/CELL);y<=Math.floor(Math.max(a[1],b[1])*Y/CELL);y++){const k=key(x,y);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(edge);}
   }
  }
- return {size:seen.size,matchVehicle(p,heading=null,maxDistance=38){
-  if(!valid(p))return null;const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL);let best=null,score=Infinity;
+ function routeCandidates(p,heading=null,maxDistance=38,limit=4){
+  if(!valid(p))return [];const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL),out=[],visited=new Set();
   for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const e of cells.get(key(i,j))||[]){
+   if(visited.has(e.id))continue;visited.add(e.id);
    const t=Math.max(0,Math.min(1,((p[0]-e.a[0])*X*e.dx+(p[1]-e.a[1])*Y*e.dy)/(e.len*e.len)));
    const q=[e.a[0]+e.dx*t/X,e.a[1]+e.dy*t/Y],d=meters(p,q);if(d>maxDistance)continue;
    const angle=(Math.atan2(e.dx,e.dy)*180/Math.PI+360)%360;
    const diff=Number.isFinite(heading)?Math.abs(((angle-heading+540)%360)-180):0;
-   const axis=Math.min(diff,180-diff);if(Number.isFinite(heading)&&axis>55)continue;
+   const axis=Math.min(diff,180-diff);if(Number.isFinite(heading)&&axis>70)continue;
    const cost=d+axis*.22+(e.cls==='service'?12:0)+(t===0||t===1?2:0);
-   if(cost<score){score=cost;best={point:q,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e};}
-  }return best;
+   out.push({point:q,t,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e,cost});
+  }return out.sort((a,b)=>a.cost-b.cost).slice(0,limit);
+ }
+ return {size:seen.size,edges,routeCandidates,matchVehicle(p,heading=null,maxDistance=38){
+  return routeCandidates(p,heading,maxDistance,1)[0]??null;
  },place(stop){
   const p=[stop.lng,stop.lat];if(!valid(p))return p;
   const preferred=mainRoadIds.has(String(stop.arsId||''));
