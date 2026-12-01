@@ -48,7 +48,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
  if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
  if(!sign&&prior?.data===data)sign=prior.sign||0;
- return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign};
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,sectionEnd:next?.projection.meters};
 }
 export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const match=matchBusObservation(coord,route,props,prior?.match);
@@ -59,7 +59,19 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const animate=from&&distance>=1&&distance<=1000&&(along||(!match&&!prior.match&&distance<=150));
  return {match,target,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
 }
+// Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
+export function addBusPrediction(m,prior,at,previousAt){
+ const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
+ if(!match||!old||old.data!==match.data||!match.sign||!Number.isFinite(match.sectionEnd)||dt<3||dt>120)return m;
+ const travel=(match.meters-old.meters)*match.sign,speed=travel/dt;
+ const remaining=(match.sectionEnd-match.meters)*match.sign;
+ if(speed<.8||speed>22||remaining<5||travel>1500)return m;
+ const distance=Math.min(remaining,120,speed*20);
+ return {...m,prediction:{meters:match.meters+distance*match.sign,duration:distance/speed*1000}};
+}
+export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||0);}
 export function sampleBusMotion(m,now){
+ if(m.prediction&&now>=m.started+m.duration){const f=Math.min(1,Math.max(0,(now-m.started-m.duration)/m.prediction.duration));const meters=m.match.meters+(m.prediction.meters-m.match.meters)*f;return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,m.match.sign),headingKnown:true,estimated:f>0};}
  const f=m.duration>0?Math.max(0,Math.min(1,(now-m.started)/m.duration)):1;
  if(m.along&&m.from&&m.match){
   const meters=m.from.meters+(m.match.meters-m.from.meters)*f;
@@ -71,13 +83,14 @@ export function sampleBusMotion(m,now){
 }
 // One bounded route cache per overlay; never fetch on animation frames.
 export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path'){
- const routes=new Map(),pending=new Map(),failed=new Map();let queue=[],active=0,closed=false;
- function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;
-  Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:AbortSignal.timeout(12000)})).then(async res=>{
-   if(!res.ok)throw Error('route unavailable');const data=await res.json();
-   if(String(data.routeId)!==id||!compile(data))throw Error('invalid route');
+ const routes=new Map(),pending=new Map(),failed=new Map(),controllers=new Map();let queue=[],active=0,closed=false;
+ function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;const controller=new AbortController();controllers.set(id,controller);const timeout=setTimeout(()=>controller.abort(),12000);
+  Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:controller.signal})).then(async res=>{
+   if(controller.signal.aborted||!res.ok)throw Error('route unavailable');const data=await res.json();
+   if(controller.signal.aborted||closed||String(data.routeId)!==id||!compile(data))throw Error('invalid route');
    if(routes.size>=40)routes.delete(routes.keys().next().value);routes.set(id,data);return data;
-  }).catch(()=>{failed.set(id,Date.now());return null;}).then(done).finally(()=>{active--;pending.delete(id);pump();});
+  }).catch(()=>{if(!controller.signal.aborted)failed.set(id,Date.now());return null;}).then(done).finally(()=>{clearTimeout(timeout);active--;controllers.delete(id);pending.delete(id);pump();});
  }}
- return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},destroy(){closed=true;for(const item of queue)item.done(null);queue=[];}};
+ function retain(ids){const wanted=new Set(ids.map(String));queue=queue.filter(item=>{if(wanted.has(item.id))return true;pending.delete(item.id);item.done(null);return false;});for(const [id,c] of controllers)if(!wanted.has(id))c.abort();}
+ return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
 }
