@@ -122,3 +122,12 @@ export function nativeBusFallbackNeeded({cityScope=false,nearbyReady=false,strea
 export function selectBusMarkerInventory(official,fallback,coverage){
  return nativeBusFallbackNeeded(coverage)?deduplicateBusStops([...official,...fallback]):deduplicateBusStops(official);
 }
+
+export function nativeBusRenderFilter(filter){
+ // The old constant comparison is parsed as a legacy property filter by
+ // MapLibre; the explicit literal expression is valid and always false.
+ return JSON.stringify(filter)==='["==",1,0]'?['==',['literal',1],0]:filter;
+}
+export function isNativeBusBlockedFilter(filter){
+ return JSON.stringify(nativeBusRenderFilter(filter))==='["==",["literal",1],0]';
+}

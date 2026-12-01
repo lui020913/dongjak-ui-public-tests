@@ -286,7 +286,7 @@ export function installBridgeDeck({map,isDongjak}){
   map.addLayer({id:layer,type:'fill-extrusion',source,minzoom:13,
     layout:{visibility:map.getPitch()>12?'visible':'none'},
     paint:{'fill-extrusion-color':'#96b3b8','fill-extrusion-height':5,'fill-extrusion-base':1.4,'fill-extrusion-opacity':0.82}},firstLabel);
-  const update=()=>{if(map.getLayer(layer))map.setLayoutProperty(layer,'visibility',map.getPitch()>12?'visible':'none');};
+  const update=()=>{if(map.getLayer(layer)){const desired=map.getPitch()>12?'visible':'none';if((map.getLayoutProperty?.(layer,'visibility')||'visible')!==desired)map.setLayoutProperty(layer,'visibility',desired);}};
   map.on('pitch',update);
   const query=`[out:json][timeout:25];way["bridge"~"^(yes|viaduct)$"]["name"~"한강대교|Hangang Bridge",i](${SAFETY_BBOX});out body geom;`;
   queryOverpass(query).then(elements=>{
