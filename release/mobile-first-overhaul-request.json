@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.312",
+  "application_version": "9.2.313",
   "public_work_branch": "main",
-  "purpose": "PR #681 버스 GPS 연속 보간 및 확인된 노선 기반 이동 예측 개선, 이전 관측 보존. 소스 CI 46587432301 38/38 및 보호 호환 성공. 기존 보호 배포 검증 유지. 실기기 미확인.",
-  "attempt": 562,
+  "purpose": "PR #682 bus polling and route geometry diagnostics; source CI 46592429561 success, protected compatibility success. Protected Preview and phone QA required; physical device unverified.",
+  "attempt": 563,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
