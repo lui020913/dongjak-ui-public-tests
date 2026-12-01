@@ -27,7 +27,7 @@ export async function lookup(provider,query,{env={},fetcher=fetch}={}){
  const request=providerRequest(provider,query,env);
  if(!request)return {provider,status:'not_configured'};
  try{
-   const response=await fetcher(request.url,{headers:request.headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
+   const response=await fetcher(request.url,{headers:request.headers,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)});
    if(!response.ok)return {provider,status:'http_error',httpStatus:response.status};
    const body=await response.json(),items=provider==='naver'?body.items:body.documents;
    if(!Array.isArray(items))return {provider,status:'invalid_response'};

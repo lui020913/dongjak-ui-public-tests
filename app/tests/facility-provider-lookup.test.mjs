@@ -24,10 +24,16 @@ test('unconfigured provider never calls upstream',async()=>{
 test('provider results are independent and not cached; failures do not leak details',async()=>{
  const env={KAKAO_LOCAL_REST_API_KEY:'fake-key'};
  const r=await lookup('kakao','동작구 약국',{env,fetcher:async(u,o)=>{
-   assert.equal(o.cache,'no-store');assert.equal(o.redirect,'error');
+   assert.equal(o.cache,'no-store');assert.equal(o.redirect,'manual');
    return Response.json({documents:[{place_name:'B'},{place_name:'A'}]});
  }});
  assert.deepEqual(r.items.map(x=>x.place_name),['B','A']);
  const bad=await lookup('kakao','동작구 약국',{env,fetcher:async()=>new Response('private details',{status:403})});
  assert.deepEqual(bad,{provider:'kakao',status:'http_error',httpStatus:403});
 });
+
+ test('redirects are rejected without sending credentials to another origin',async()=>{
+ const env={NAVER_HUB_CLIENT_ID:'fake-id',NAVER_HUB_CLIENT_SECRET:'fake-secret'};
+ let calls=0;const r=await lookup('naver','동작구 약국',{env,fetcher:async(url,options)=>{calls++;assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/'}});}});
+ assert.equal(calls,1);assert.deepEqual(r,{provider:'naver',status:'http_error',httpStatus:302});
+ });
