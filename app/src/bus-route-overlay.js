@@ -1,6 +1,8 @@
 import {busBadgeColor} from './bus-route-colors.mjs';
 import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation} from './live-bus-art.js';
-import {makeBusMotion,sampleBusMotion} from './live-bus-motion.js';
+import {visibleBusRoadIndex} from './bus-roadside-placement.mjs';
+import {indexBusCells,busesInViewport} from './live-bus-stream.js';
+import {makeBusMotion,sampleBusMotion,addBusPrediction,busMotionActive} from './live-bus-motion.js';
 export const BUS_ROUTE_SOURCE='dj-selected-bus-route';
 const CASE=BUS_ROUTE_SOURCE+'-casing',LINE=BUS_ROUTE_SOURCE+'-line';
 export const BUS_ROUTE_STOPS=BUS_ROUTE_SOURCE+'-stops',BUS_ROUTE_STOP_NAMES=BUS_ROUTE_SOURCE+'-stop-names';
@@ -37,7 +39,11 @@ export function busRouteColor(type,route=''){
 export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehicleFetcher=null,onState=()=>{}}){
   let active=null,sequence=0,controller=null,geometry=empty(),vehicles=empty(),vehicleController=null,vehicleTimer=null;
   const previousVehicles=new Map(),baseVisibility=new Map(),motions=new Map();
-  let motionTimer=null,renderedVehicles=empty();
+  let motionTimer=null,renderedVehicles=empty(),roadIndex=null,roadIndexAt=0,selectedId=null,vehicleIndex=null,visibleIds=null;
+  function updateVehicleScope(){
+    if(!roadIndex||Date.now()-roadIndexAt>=1200){roadIndex=visibleBusRoadIndex(map);roadIndexAt=Date.now();}
+    visibleIds=new Set(busesInViewport(vehicleIndex,map.getBounds?.(),selectedId).map(b=>String(b.id)));
+  }
   const stopMotion=()=>{if(motionTimer!==null)clearTimeout(motionTimer);motionTimer=null;};
   let mapVisible=true;
   const cache=new Map();
@@ -89,13 +95,15 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         'icon-allow-overlap':true,'icon-ignore-placement':true
       }}:{id:VEHICLE_LAYER,type:'circle',source:VEHICLES,minzoom:SELECTED_BUS_MIN_ZOOM,paint:{'circle-color':['get','color'],'circle-radius':5,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
       const now=Date.now(),show=mapVisible&&(typeof map.getZoom!=='function'||map.getZoom()>=SELECTED_BUS_MIN_ZOOM);
-      const decorated={...vehicles,features:show?vehicles.features.map(f=>{
+      const decorated={...vehicles,features:show?vehicles.features.filter(f=>!visibleIds||visibleIds.has(f.properties.id)).map(f=>{
         const motion=motions.get(f.properties.id),sample=motion?sampleBusMotion(motion,now):null;
-        const p={...f.properties,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:sample?.heading??f.properties.heading,headingKnown:sample?.headingKnown??f.properties.headingKnown,accuracyText:motion?.match?'실측 GPS · 공식 노선 보정 / 갱신 사이 이동 추정':'버스 위치 API 좌표'};
-        return {...f,geometry:{...f.geometry,coordinates:sample?.coordinates??f.geometry.coordinates},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
+        const coords=sample?.coordinates??f.geometry.coordinates;
+        const road=roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,motion?.match?24:38);
+        const p={...f.properties,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:sample?.headingKnown??f.properties.headingKnown,accuracyText:sample?.estimated?'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내':motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
+        return {...f,geometry:{...f.geometry,coordinates:road?.point??coords},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
       }):[]};
       renderedVehicles=decorated;map.getSource(VEHICLES).setData(decorated);map.fire?.('dongjak:selected-bus-frame',{collection:decorated});
-      stopMotion();if(show&&[...motions.values()].some(m=>now<m.started+m.duration))motionTimer=setTimeout(drawVehicles,64);
+      stopMotion();if(show&&!globalThis.document?.hidden&&decorated.features.some(f=>busMotionActive(motions.get(f.properties.id),now)))motionTimer=setTimeout(drawVehicles,64);
     }catch{}
   }
   function updateVehicleState(status,code=null){if(active){active={...active,vehicleStatus:status,vehicleError:code,vehicleCount:vehicles.features.length};onState(active);}}
@@ -110,7 +118,8 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       if(!res.ok||body.ok!==true||!Array.isArray(body.bus)){const err=Error('vehicle feed unavailable');err.code=body.code;throw err;}
       vehicles=routeVehicleFeatures(body.bus,id,active.route,active.color,previousVehicles);
       const route=cache.get(id),now=Date.now(),ids=new Set();
-      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);motions.set(key,makeBusMotion(motions.get(key),f.geometry.coordinates,route,f.properties,now,4000));}
+      vehicleIndex=indexBusCells(vehicles.features.map(f=>({id:f.properties.id,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})));updateVehicleScope();
+      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior?.observedAt===at)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,f.properties,now,3000);motions.set(key,{...addBusPrediction(m,prior,at,prior?.observedAt),observedAt:at});}
       for(const key of motions.keys())if(!ids.has(key))motions.delete(key);
       if(mapVisible&&vehicles.features.length)selectedVehicles.set(map,id);else selectedVehicles.delete(map);
       drawVehicles();updateVehicleState(vehicles.features.length?'live':'empty');
@@ -124,13 +133,14 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
   const onVisibility=()=>{if(!globalThis.document?.hidden)void refreshVehicles();};
   globalThis.document?.addEventListener?.('visibilitychange',onVisibility);
   const onStyle=()=>{baseVisibility.clear();draw();drawVehicles();};
-  const onZoomEnd=()=>{if(active)drawVehicles();};
-  const onVehicleClick=e=>{if(!mapVisible||!map.getLayer(VEHICLE_LAYER))return;const hit=map.queryRenderedFeatures?.(e.point,{layers:[VEHICLE_LAYER]})?.[0];const f=hit&&renderedVehicles.features.find(x=>x.properties.id===hit.properties.id);if(f)map.fire?.('dongjak:selected-bus-click',{info:{...f.properties,coordinates:f.geometry.coordinates}});};
-  map.on?.('zoomend',onZoomEnd);map.on?.('click',VEHICLE_LAYER,onVehicleClick);
+  const onZoomEnd=()=>{if(active){updateVehicleScope();drawVehicles();}};
+  const onMoveEnd=e=>{if(active&&(e?.originalEvent||Date.now()-roadIndexAt>=1200)){updateVehicleScope();drawVehicles();}};
+  const onVehicleClick=e=>{if(!mapVisible||!map.getLayer(VEHICLE_LAYER))return;const hit=map.queryRenderedFeatures?.(e.point,{layers:[VEHICLE_LAYER]})?.[0];const f=hit&&renderedVehicles.features.find(x=>x.properties.id===hit.properties.id);if(f){selectedId=f.properties.id;map.fire?.('dongjak:selected-bus-click',{info:{...f.properties,coordinates:f.geometry.coordinates}});}};
+  map.on?.('zoomend',onZoomEnd);map.on?.('moveend',onMoveEnd);map.on?.('click',VEHICLE_LAYER,onVehicleClick);
   map.on?.('idle',syncStopFilters);
   map.on?.('style.load',onStyle);
   function clear(){
-    sequence++;controller?.abort();controller=null;vehicleController?.abort();vehicleController=null;if(vehicleTimer!==null)clearInterval(vehicleTimer);vehicleTimer=null;active=null;geometry=empty();vehicles=empty();previousVehicles.clear();motions.clear();stopMotion();selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();onState(null);
+    sequence++;controller?.abort();controller=null;vehicleController?.abort();vehicleController=null;if(vehicleTimer!==null)clearInterval(vehicleTimer);vehicleTimer=null;active=null;geometry=empty();vehicles=empty();previousVehicles.clear();motions.clear();stopMotion();selectedId=null;vehicleIndex=null;visibleIds=null;roadIndex=null;selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();onState(null);
   }
   async function select({routeId,route,routeType}){
     const id=String(routeId||'');
@@ -168,5 +178,5 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
     getRouteStops:()=>active?.status==='shown'?(cache.get(active.id)?.stops||[]):[],
     getRouteVehicles:()=>vehicles.features.map(f=>({...f.properties,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})),
     getRouteCoordinates:()=>geometry.features.find(feature=>feature.geometry?.type==='LineString')?.geometry?.coordinates||[],
-    destroy(){clear();map.off?.('style.load',onStyle);map.off?.('idle',syncStopFilters);map.off?.('zoomend',onZoomEnd);map.off?.('click',VEHICLE_LAYER,onVehicleClick);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);}};
+    destroy(){clear();map.off?.('style.load',onStyle);map.off?.('idle',syncStopFilters);map.off?.('zoomend',onZoomEnd);map.off?.('moveend',onMoveEnd);map.off?.('click',VEHICLE_LAYER,onVehicleClick);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);}};
 }
