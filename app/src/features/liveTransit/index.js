@@ -2,7 +2,7 @@ import {isMetroDailyQuota,isMixedMetroQuota,metroQuotaRetryMs,METRO_QUOTA_NOTICE
 /** MapLibre real-time vehicle overlay. Isolated GeoJSON sources and layers; no GPS permission. */
 import {payloadToCollection,LINE_COLORS} from './normalize.js';
 import {loadTrainAtlas} from './train-atlas.js';
-import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations} from '../../live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM} from '../../live-bus-art.js';
 import {selectedBusVehicleRoute} from '../../bus-route-overlay.js';
 import {haversineMeters,getDisplayedRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
@@ -142,12 +142,13 @@ export function attachLiveTransitOverlay(map,opts={}){
   let visible={metro:true,bus:true},metroQuotaUntil=0;
   const quotaActive=()=>metroQuotaUntil>Date.now();
   let trainAtlas=null,atlasState=typeof map.addImage==='function'&&typeof map.hasImage==='function'?'pending':'unavailable',atlasRequested=false,atlasApplied=false,lastAttachAttempt=0;
-  const minimumZoom=Number(opts.minZoom??13.2),metroMinZoom=Number(opts.metroMinZoom??minimumZoom);
+  const minimumZoom=Number(opts.minZoom??13.2),metroMinZoom=Number(opts.metroMinZoom??minimumZoom),busMinZoom=Math.max(minimumZoom,LIVE_BUS_MIN_ZOOM);
+  const busZoomReady=()=>typeof map.getZoom!=='function'||map.getZoom()>=busMinZoom;
   // Avoid spending the limited public metro quota on invisible trains.
   const metroZoomReady=()=>typeof map.getZoom!=='function'||map.getZoom()>=metroMinZoom;
-  const belowVisibleZoom=()=>typeof map.getZoom==='function'&&map.getZoom()<Math.min(visible.metro?metroMinZoom:Infinity,visible.bus?minimumZoom:Infinity);
+  const belowVisibleZoom=()=>typeof map.getZoom==='function'&&map.getZoom()<Math.min(visible.metro?metroMinZoom:Infinity,visible.bus?busMinZoom:Infinity);
   const pageHidden=()=>typeof document!=='undefined'&&document.visibilityState==='hidden';
-  let lastMetroZoomReady=metroZoomReady();
+  let lastMetroZoomReady=metroZoomReady(),lastBusZoomReady=busZoomReady();
   function reportArtwork(value){const node=map.getContainer?.();if(node?.dataset)node.dataset.djLiveTrainArtwork=value;}
   const pollMs=clamp(Number(opts.intervalMs??25000),20000,120000);
   const frameMs=clamp(Number(opts.renderIntervalMs??16),8,2000);
@@ -191,10 +192,10 @@ export function attachLiveTransitOverlay(map,opts={}){
     }
     const busArt=ensureNeutralBusImage(map);
     if(busArt&&map.getLayer(LIVE_BUS_LAYER)?.type==='circle')map.removeLayer(LIVE_BUS_LAYER);
-    if(!map.getLayer(LIVE_BUS_LAYER))map.addLayer(busArt?{id:LIVE_BUS_LAYER,type:'symbol',source:LIVE_SOURCE,minzoom:minimumZoom,
+    if(!map.getLayer(LIVE_BUS_LAYER))map.addLayer(busArt?{id:LIVE_BUS_LAYER,type:'symbol',source:LIVE_SOURCE,minzoom:busMinZoom,
       filter:['==',['get','mode'],'bus'],layout:{'icon-image':BUS_ICON_EXPRESSION,'icon-size':BUS_ICON_SIZE,
         'icon-anchor':'center','icon-rotate':['coalesce',['get','heading'],0],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true}}:
-      {id:LIVE_BUS_LAYER,type:'circle',source:LIVE_SOURCE,minzoom:minimumZoom,filter:['==',['get','mode'],'bus'],paint:{...common,'circle-color':['get','color'],'circle-radius':6}});
+      {id:LIVE_BUS_LAYER,type:'circle',source:LIVE_SOURCE,minzoom:busMinZoom,filter:['==',['get','mode'],'bus'],paint:{...common,'circle-color':['get','color'],'circle-radius':6}});
     reportArtwork(atlasApplied?'atlas':trainImages?'fallback':'circle');
     map.getSource(LIVE_SOURCE)?.setData?.(display);
   }
@@ -206,6 +207,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     const filtered=[],priorById=new Map(display.features.map(f=>[f.properties.id,f.properties]));
     for(const f of collection.features){
       if(!visible[f.properties.mode])continue;
+      if(f.properties.mode==='bus'&&!includeOffscreen&&!busZoomReady())continue;
       if(f.properties.mode==='bus'&&f.properties.routeId&&f.properties.routeId===selectedBusVehicleRoute(map))continue;
       let coords=f.geometry.coordinates;
       const earlier=previous.get(f.properties.id);
@@ -339,7 +341,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     rendering=setTimeout(()=>{rendering=0;if(!started||destroyed)return;render(false);scheduleRender();},active?frameMs:500);
   }
   function wakeRender(){clearTimeout(rendering);rendering=0;if(!started||destroyed||pageHidden())return;render(false);scheduleRender();}
-  const onZoom=()=>{if(belowVisibleZoom()!==wasBelowVisibleZoom)wakeRender();};
+  const onZoom=()=>{const ready=busZoomReady(),changed=ready!==lastBusZoomReady;lastBusZoomReady=ready;if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
   const onZoomEnd=()=>{
     const current=metroZoomReady();
     if(current&&!lastMetroZoomReady&&visible.metro)void refresh();
@@ -347,7 +349,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   };
   function start(){
     if(started||destroyed)return;started=true;
-    onStyle();lastMetroZoomReady=metroZoomReady();map.on?.('style.load',onStyleReload);map.on?.('idle',onIdle);map.on?.('render',measureRenderedTrains);map.on?.('click',handleMapClick);map.on?.('zoom',onZoom);map.on?.('zoomend',onZoomEnd);
+    onStyle();lastMetroZoomReady=metroZoomReady();lastBusZoomReady=busZoomReady();map.on?.('style.load',onStyleReload);map.on?.('idle',onIdle);map.on?.('render',measureRenderedTrains);map.on?.('click',handleMapClick);map.on?.('zoom',onZoom);map.on?.('zoomend',onZoomEnd);
     if(atlasState==='pending'&&!atlasRequested){atlasRequested=true;void Promise.resolve().then(()=> (opts.loadTrainAtlas??loadTrainAtlas)()).catch(()=>null).then(atlas=>{trainAtlas=atlas;atlasState=atlas?'ready':'unavailable';if(started&&!destroyed)onStyle();});}
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
     scheduleRender();
@@ -357,7 +359,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     map.off?.('style.load',onStyleReload);map.off?.('idle',onIdle);map.off?.('render',measureRenderedTrains);map.off?.('click',handleMapClick);map.off?.('zoom',onZoom);map.off?.('zoomend',onZoomEnd);
     const node=map.getContainer?.();if(node?.dataset){node.dataset.djLiveTrainRendered='0';delete node.dataset.djLiveTrainDiagnostics;}
     if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);
-    payload=null;previous.clear();display=empty();lastUpdate=0;
+    payload=null;previous.clear();busObservations.clear();display=empty();lastUpdate=0;
     try{map.getSource(LIVE_SOURCE)?.setData(display);}catch{}
     opts.onVehiclesRendered?.(display);
   }
