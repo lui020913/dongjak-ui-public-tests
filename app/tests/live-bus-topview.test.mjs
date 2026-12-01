@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {busArtCategory,busArtColor,busRouteRoofLabel,busObservationHeading,updateBusObservations,topViewBusArt,BUS_ICON_EXPRESSION} from '../src/live-bus-art.js';
+import {busArtCategory,busArtColor,busRouteRoofLabel,busObservationHeading,updateBusObservations,topViewBusArt,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation} from '../src/live-bus-art.js';
 
 test('branch and village buses share green while village remains a separate shape; night is blue',()=>{
  assert.equal(busArtCategory('5511'),'branch');assert.equal(busArtCategory('동작03'),'village');
@@ -32,11 +32,29 @@ test('top view has a shorter village body and draws actual route label once',()=
  const long=rects[0][3];rects.length=0;
  topViewBusArt('village','동작03',true,doc);
  assert.ok(rects[0][3]<long);assert.deepEqual(labels.map(x=>x[0]),['5511','동작03']);
- assert.equal(BUS_ICON_EXPRESSION[0],'step');assert.equal(BUS_ICON_EXPRESSION[3],16);
+ assert.equal(LIVE_BUS_MIN_ZOOM,16.5);assert.equal(BUS_ICON_EXPRESSION[0],'step');assert.equal(BUS_ICON_EXPRESSION[3],16);
 });
 test('both bus overlays align icons and rotation to the map without changing metro alignment',()=>{
  const general=readFileSync(new URL('../src/features/liveTransit/index.js',import.meta.url),'utf8');
  const route=readFileSync(new URL('../src/bus-route-overlay.js',import.meta.url),'utf8');
  for(const s of [general,route]){assert.ok(s.includes("'icon-image':BUS_ICON_EXPRESSION"));assert.ok(s.includes("'icon-rotation-alignment':'map','icon-pitch-alignment':'map'"));}
  assert.ok(general.includes("'icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport'"));
+ assert.ok(general.includes('minzoom:busMinZoom'));assert.ok(route.includes('minzoom:LIVE_BUS_MIN_ZOOM'));
+ assert.ok(general.includes("!includeOffscreen&&!busZoomReady()"));
+});
+
+test('short GPS steps accumulate without pointing north; stale jumps and route changes reset heading',()=>{
+ const routeId='123',a=advanceBusObservation(null,{coord:[126.95,37.5],at:1000,routeId});
+ const b=advanceBusObservation(a,{coord:[126.95008,37.5],at:11000,routeId});
+ assert.equal(b.headingKnown,false);
+ const c=advanceBusObservation(b,{coord:[126.95022,37.5],at:21000,routeId});
+ assert.equal(c.headingKnown,true);assert.equal(c.heading,90);
+ const duplicate=advanceBusObservation(c,{coord:[126.95,37.51],at:21000,routeId});
+ assert.equal(duplicate,c);
+ const jump=advanceBusObservation(c,{coord:[126.96,37.51],at:22000,routeId});
+ assert.equal(jump.headingKnown,false);
+ const changed=advanceBusObservation(c,{coord:[126.9503,37.5],at:31000,routeId:'456'});
+ assert.equal(changed.headingKnown,false);
+ const stale=advanceBusObservation(c,{coord:[126.9503,37.5],at:221000,routeId});
+ assert.equal(stale.headingKnown,false);
 });
