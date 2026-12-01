@@ -150,9 +150,7 @@ function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,co
   void panel.offsetHeight;
   panel.addEventListener('transitionend',onEnd);
   activeTransitions.set(panel,{finish});
-  if(typeof win.requestAnimationFrame==='function')win.requestAnimationFrame(begin);
-  // Fallback for iOS PWA and background-tab frame suspension.
-  rafTimer=win.setTimeout(begin,80);
+  begin();
   return true;
 }
 
