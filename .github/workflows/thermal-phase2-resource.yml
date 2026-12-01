@@ -1,0 +1,67 @@
+name: Thermal phase 2 exact tile workload QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-phase2-resource.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-phase2-resource-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: afaea74bc6f87a8027415fba12dfa0dddc4a570a
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 26704c8c140d96e4c4b3f76b909dabf165d9d316
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compare exact stage output and byte copies with repeated alternating runs
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {performance} from 'node:perf_hooks';
+          import {createHash} from 'node:crypto';
+          import {writeFileSync} from 'node:fs';
+          import {partitionBuildingTile as oldPartition} from './baseline/app/server/district-road-tile.mjs';
+          import {partitionBuildingTile as newPartition} from './candidate/app/server/district-road-tile.mjs';
+          import {createNativeBuildingPartitioner as oldLoader} from './baseline/app/src/native-building-stream.mjs';
+          import {createNativeBuildingPartitioner as newLoader} from './candidate/app/src/native-building-stream.mjs';
+          import {exactOwnedBuffer} from './candidate/app/src/idle-resource-release.mjs';
+          function varint(n){const a=[];while(n>127){a.push((n&127)|128);n=Math.floor(n/128);}a.push(n);return a;}
+          function field(id,bytes){return [id*8+2,...varint(bytes.length),...bytes];}
+          const name=field(1,new TextEncoder().encode('building'));
+          const features=[];
+          for(let i=0;i<12000;i++){const x=i%4096,y=(i*17)%4096;const g=[9,...varint(x*2),...varint(y*2),26,20,0,0,20,19,0,15];features.push(...field(2,[8,...varint(i+1),24,3,...field(4,g)]));}
+          const payload=[...name,...features,40,128,32,120,2];
+          const input=Uint8Array.from(field(3,payload));
+          const hash=parts=>createHash('sha256').update(Buffer.concat(parts.map(p=>Buffer.from(p)))).digest('hex');
+          const expected=oldPartition(input,5);
+          assert.deepEqual(newPartition(input,5),expected);
+          const fullBytes=expected.reduce((n,p)=>n+p.byteLength,0);
+          assert.ok(fullBytes>100000);
+          for(const p of expected)assert.equal(exactOwnedBuffer(p),p.buffer);
+          const old=oldLoader({makeWorker:()=>{throw Error('force exact local fallback');}});
+          const next=newLoader({makeWorker:()=>{throw Error('force exact local fallback');}});
+          const expectedHash=hash(expected);
+          assert.equal(hash(await old(input,5)),expectedHash);
+          assert.equal(hash(await next(input,5)),expectedHash);
+          const rounds=[];
+          for(let i=0;i<8;i++){for(const [name,load] of i%2?[['candidate',next],['baseline',old]]:[['baseline',old],['candidate',next]]){const start=performance.now();let result;for(let k=0;k<4;k++)result=await load(input,5);const elapsedMs=performance.now()-start;assert.equal(hash(result),expectedHash);rounds.push({name,round:i,elapsedMs});}}
+          const report={inputBytes:input.byteLength,stageBytes:fullBytes,hash:expectedHash,avoidableOutputCopyBytesPerTile:fullBytes,rounds};
+          console.log('THERMAL_PHASE2_RESOURCE',JSON.stringify(report));
+          writeFileSync('thermal-phase2-evidence.json',JSON.stringify(report,null,2));
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-phase2-evidence
+          path: thermal-phase2-evidence.json
