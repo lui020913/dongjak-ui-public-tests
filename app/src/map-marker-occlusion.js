@@ -15,7 +15,7 @@ export function markerHiddenAtScreenPoint({x,y,width,height,nav=null,margin=22}=
   return Boolean(nav&&x>=nav.left-margin&&x<=nav.right+margin&&y>=nav.top-margin&&y<=nav.bottom+margin);
 }
 // Capture shared screen geometry once per synchronous marker batch, never across frames.
-export function markerOcclusionContext(map,doc=globalThis.document,style=globalThis.getComputedStyle){
+export function markerOcclusionContext(map,doc=globalThis.document,style=typeof globalThis.getComputedStyle==='function'?node=>globalThis.getComputedStyle(node):null){
   if(!map?.getContainer||!doc||!style)return null;
   try{
     const rect=map.getContainer().getBoundingClientRect(),obstacles=[];
