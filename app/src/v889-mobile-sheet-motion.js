@@ -94,6 +94,12 @@ function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,co
   const compactDelta=rectDelta(compactRect,expandedRect);
   const startDelta=rectDelta(fromRect,expandedRect);
   const endDelta=collapsing?compactDelta:{x:0,y:0};
+  if(panel.classList.contains('dj-community-map-report')||panel.id==='community-form'){
+    clearMotionStyles(panel);
+    if(collapsing){panel.classList.remove(EXPANDED);clearPedestrianExpandedBounds(panel);}
+    syncExpandedRoot(doc,app);
+    return true;
+  }
   // During an upward drag the old frame may already be translated above the
   // phone's search field. FLIP must NEVER reproduce that offscreen y-position:
   // clamp both its initial and terminal visual frames to the measured safe top.
