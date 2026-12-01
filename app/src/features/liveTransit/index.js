@@ -141,7 +141,7 @@ export function preserveMetroEvents(newItems,oldItems=[]){
   return newItems.map(x=>{
     const key=`${x.id}/${x.station}/${x.status}/${x.direction}`;
     const same=previous.get(key);
-    return {...x,eventAt:same?.eventAt || x.observedAt};
+    return {...x,eventAt:same?.eventAt || x.eventAt || x.observedAt};
   });
 }
 export function attachLiveTransitOverlay(map,opts={}){

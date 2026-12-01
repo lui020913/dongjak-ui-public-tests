@@ -330,9 +330,9 @@ export async function onRequestGet({request,env={}}){
     }catch(e){const code=safeMetroError(e);metroDiagnostics.arrivalFallback={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337'){const until=await markMetroQuota(request,arrivalKey);quotaUntil=Math.max(quotaUntil,until);}}
   }
   if(quotaUntil)warningCodes.unshift('METRO_DAILY_QUOTA');
-  const errors=[...new Set(warningCodes)].slice(0,5);
   let learnedProfiles=[];
   if(sharedDb)try{learnedProfiles=await readSharedProfiles(sharedDb,[...busRoutes.map(r=>'bus:'+r.id),...lines.filter(()=>wantMetro).map(l=>'metro:'+l)]);}catch{warningCodes.push('SHARED_LEARNING_UNAVAILABLE');}
+  const errors=[...new Set(warningCodes)].slice(0,5);
   const data={ok:fulfilled>0,updatedAt:new Date().toISOString(),metro,bus,observations,learning:{mode:sharedDb?'server':'local-fallback',profiles:learnedProfiles},
     availability:{metro:!!metroKey,bus:!!busKey,busRoutes:wantBus?busRoutes.length:0},warnings:errors,metroDiagnostics,busDiagnostics,
     ...(quotaUntil?{metroQuota:{code:'ERROR-337',retryAfterSeconds:Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))}}:{ }),

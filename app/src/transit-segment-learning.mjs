@@ -6,7 +6,8 @@ const KEY='dj-transit-segment-learning-v1',MAX_TRACKS=512,TTL=30*86400000;
 export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGMENTS}={}){
  const profiles=new Map(),tracks=new Map();
  let lastSave=0,dirty=false,shared=false;
- const sharedProfiles=new Map();
+ const sharedProfiles=new Map(),SHARED_KEY=KEY+':shared';
+ try{const saved=JSON.parse(storage?.getItem(SHARED_KEY)||'null');if(saved?.mode==='server'&&Array.isArray(saved.profiles))acceptShared(saved,false);}catch{}
  try{const data=JSON.parse(storage?.getItem(KEY)||'[]');if(Array.isArray(data))for(const [k,v] of data.slice(-maxSegments)){
   if(typeof k==='string'&&k.length<=180&&Number.isFinite(v?.mean)&&v.mean>=8&&v.mean<=900&&Number.isInteger(v.n)&&v.n>0&&v.n<=MAX_SAMPLES&&Number.isFinite(v.at)&&now()-v.at<=TTL&&v.at<=now()+10000)profiles.set(k,v);
  }}catch{}
@@ -33,7 +34,7 @@ export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGM
   const sample=previous?derive(previous,observation):null;
   return sample?add(sample.key,sample.seconds,observation.at):false;
  }
- function acceptShared(payload){
+ function acceptShared(payload,persist=true){
   if(payload?.mode!=='server'||!Array.isArray(payload.profiles))return;
   shared=true;
   for(const entry of payload.profiles.slice(0,MAX_SEGMENTS)){
@@ -43,6 +44,7 @@ export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGM
    sharedProfiles.delete(key);sharedProfiles.set(key,p);
   }
   while(sharedProfiles.size>MAX_SEGMENTS)sharedProfiles.delete(sharedProfiles.keys().next().value);
+  if(persist)try{storage?.setItem(SHARED_KEY,JSON.stringify({mode:'server',profiles:[...sharedProfiles]}));}catch{}
  }
  return {add,estimate,observe,flush,acceptShared,size:()=>shared?sharedProfiles.size:profiles.size};
 }
