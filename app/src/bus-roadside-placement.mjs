@@ -62,8 +62,9 @@ export function createBusRoadIndex(features=[]){
   return [+(q[0]+(p[0]-q[0])*offset/d).toFixed(7),+(q[1]+(p[1]-q[1])*offset/d).toFixed(7)];
  }};
 }
-export function visibleBusRoadIndex(map){
+export function visibleBusRoadIndex(map,capture){
  const sources=new Set((map.getStyle?.()?.layers||[]).filter(l=>l['source-layer']==='transportation'&&l.source).map(l=>l.source));
  const features=[];for(const source of sources){try{features.push(...(map.querySourceFeatures(source,{sourceLayer:'transportation'})||[]));}catch{}}
+ if(capture)capture(features.map(f=>({geometry:f.geometry,properties:f.properties})));
  return createBusRoadIndex(features);
 }
