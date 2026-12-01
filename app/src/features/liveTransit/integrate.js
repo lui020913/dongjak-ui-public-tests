@@ -171,7 +171,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     // Rebuilding a live GeoJSON source every 8ms can keep iPhone GPU/CPU awake.
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
     renderIntervalMs:window.matchMedia?.('(max-width:699px)')?.matches?64:32,
-    cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,
+    streamBuses:true,cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,
     withinDistrict:([lng,lat])=>isDongjak(lng,lat)===true,
     onVehicleClick:info=>popupTracker.open(info),
     onVehiclesRendered:collection=>popupTracker.render(collection),
