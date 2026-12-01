@@ -48,7 +48,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
  if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
  if(!sign&&prior?.data===data)sign=prior.sign||0;
- return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign};
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,sectionEnd:next?.projection.meters};
 }
 export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const match=matchBusObservation(coord,route,props,prior?.match);
@@ -59,7 +59,19 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const animate=from&&distance>=1&&distance<=1000&&(along||(!match&&!prior.match&&distance<=150));
  return {match,target,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
 }
+// Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
+export function addBusPrediction(m,prior,at,previousAt){
+ const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
+ if(!match||!old||old.data!==match.data||!match.sign||!Number.isFinite(match.sectionEnd)||dt<3||dt>120)return m;
+ const travel=(match.meters-old.meters)*match.sign,speed=travel/dt;
+ const remaining=(match.sectionEnd-match.meters)*match.sign;
+ if(speed<.8||speed>22||remaining<5||travel>1500)return m;
+ const distance=Math.min(remaining,120,speed*20);
+ return {...m,prediction:{meters:match.meters+distance*match.sign,duration:distance/speed*1000}};
+}
+export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||0);}
 export function sampleBusMotion(m,now){
+ if(m.prediction&&now>=m.started+m.duration){const f=Math.min(1,Math.max(0,(now-m.started-m.duration)/m.prediction.duration));const meters=m.match.meters+(m.prediction.meters-m.match.meters)*f;return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,m.match.sign),headingKnown:true,estimated:f>0};}
  const f=m.duration>0?Math.max(0,Math.min(1,(now-m.started)/m.duration)):1;
  if(m.along&&m.from&&m.match){
   const meters=m.from.meters+(m.match.meters-m.from.meters)*f;
