@@ -104,3 +104,11 @@ test('Two empty completions return a diagnostic error, never thought text or fak
  assert.equal(calls,2);
  assert.doesNotMatch(JSON.stringify(data),/private_thought/);
 });
+
+
+test('unverified OSM pharmacy without contact details returns a qualified notice without AI',async()=>{
+ let calls=0;const env=binding(async()=>{calls++;return {response:'영업 중입니다.'};});
+ const result=await onRequestPost({request:req({...place,name:'미확인약국',type:'약국'}),env});
+ assert.equal(result.status,200);const data=await result.json();
+ assert.match(data.text,/운영 여부와 연락처를 확인하지 못했습니다/);assert.equal(calls,0);
+});

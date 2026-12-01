@@ -262,7 +262,7 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   
   const aiSection=document.createElement('section');aiSection.className='dj-place-ai-section';if(!layerContent)body.append(aiSection);
   aiSection.append(text('strong','AI 시설 안내','dj-place-ai-heading'));
-  const lacksFacilityEvidence=()=>/OpenStreetMap|OSM/i.test(p.source||'')&&![p.address,p.phone,p.website].some(v=>String(v||'').trim());
+  const lacksFacilityEvidence=()=>/OpenStreetMap|OSM/i.test(p.source||'')&&!/횡단보도|횡단|crossing/i.test(p.type||'')&&![p.address,p.phone,p.website].some(v=>String(v||'').trim());
   const unverifiedDescription='등록된 위치 외에 시설의 현재 운영 여부와 연락처를 확인하지 못했습니다. 방문 전 최신 시설 정보를 확인해 주세요.';
   const fallbackDescription=lacksFacilityEvidence()?unverifiedDescription:facilityFallbackDescription(p.name,p.type);
   const feedback=text('div',fallbackDescription,'dj-place-ai-response');
