@@ -1,0 +1,113 @@
+name: Seoul facility backend protected release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/seoul-facility-backend-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: seoul-facility-backend-protected-release
+  cancel-in-progress: false
+env:
+  CANDIDATE: c9c6a3c10df11e18a55bfd627d9bfa8438b40d9d
+  PR_HEAD: b1e45bf3327616fc00d0224131757c9e4a424b62
+  CI_RUN: '46644059798'
+  DB_ID: 6bc278d1-ee7a-45e9-b451-680b88041b5a
+  WORKER: dongjak-seoul-facilities-sync
+jobs:
+  preview-contract:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verify merged source, successful full CI, and isolated SQL rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/688" | jq -e --arg head "$PR_HEAD" --arg sha "$CANDIDATE" '.merged==true and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$PR_HEAD" '.head_sha==$sha and .path==".github/workflows/public-app-pr.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
+          for sha in "$CANDIDATE" "$PR_HEAD"; do
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha?recursive=1" | jq -e -S '[.tree[]|select(.path|test("^app/(migrations/000[12]_seoul_facility_.*[.]sql|src/workers/seoul-facility-sync[.]mjs|functions/lib/seoul-facility-core[.]mjs|wrangler[.]seoul-facilities[.]jsonc|tests/seoul-facility.*[.]test[.]mjs)$"))|{path,sha}]' > "$RUNNER_TEMP/$sha.json"
+          done
+          diff -u "$RUNNER_TEMP/$CANDIDATE.json" "$RUNNER_TEMP/$PR_HEAD.json"
+          cd app
+          node --test tests/seoul-facility-sqlite-migration.test.mjs tests/seoul-facility-retry.test.mjs tests/facility-closure-evidence.test.mjs
+          jq -e --arg db "$DB_ID" --arg worker "$WORKER" '.name==$worker and .d1_databases==[{binding:"SEOUL_FACILITIES_DB",database_name:"dongjak-seoul-facilities",database_id:$db}] and .triggers.crons==["0 18 * * *"]' wrangler.seoul-facilities.jsonc >/dev/null
+          echo "Exact worker source and isolated SQLite migration passed." >> "$GITHUB_STEP_SUMMARY"
+  production-backend:
+    needs: preview-contract
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SEOUL_SYNC_TOKEN: ${{ secrets.SEOUL_SYNC_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verify existing D1 and Worker permissions before any mutation
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          cf(){ curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
+          cf "$api/d1/database/$DB_ID" | jq -e --arg db "$DB_ID" '.success and .result.uuid==$db and .result.name=="dongjak-seoul-facilities"' >/dev/null || { echo "::error::D1 metadata access or identity check failed"; exit 1; }
+          cf "$api/workers/scripts/$WORKER/settings" | jq -e --arg db "$DB_ID" '.success and any(.result.bindings[]; .name=="SEOUL_FACILITIES_DB" and .type=="d1" and .id==$db) and any(.result.bindings[]; .name=="SEOUL_OPEN_API_KEY" and .type=="secret_text")' >/dev/null || { echo "::error::Existing Worker binding access or identity check failed"; exit 1; }
+          cf "$api/workers/scripts/$WORKER/schedules" | jq -e '.success and ([.result.schedules[].cron]|sort)==["0 18 * * *"]' >/dev/null || { echo "::error::Existing cron not verified"; exit 1; }
+          cf "$api/pages/projects/dongjak-walk-safety-preview" | jq -e --arg db "$DB_ID" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.SEOUL_FACILITIES_DB.id==$db' >/dev/null
+          cf "$api/workers/scripts/$WORKER/settings" | jq -S '[.result.bindings[]|{name,type,id}]|sort_by(.name)' > "$RUNNER_TEMP/facility-bindings-before.json"
+          echo "Existing D1, cron, Worker and Pages bindings verified." >> "$GITHUB_STEP_SUMMARY"
+      - name: Add backward-compatible schema then deploy exact sync Worker
+        working-directory: app
+        run: |
+          set -euo pipefail
+          umask 077
+          config=wrangler.seoul-facilities.jsonc
+          if ! npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config "$config" --remote --file migrations/0002_seoul_facility_stage.sql > "$RUNNER_TEMP/facility-migrate.log" 2>&1; then echo "::error::D1 additive migration failed; Worker not deployed"; exit 1; fi
+          if ! npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config "$config" --remote --command "SELECT count(*) FROM seoul_facility_stage; SELECT count(*) FROM seoul_facility_closed_stage; SELECT count(*) FROM seoul_facility_closed;" > "$RUNNER_TEMP/facility-schema.log" 2>&1; then echo "::error::D1 schema check failed; Worker not deployed"; exit 1; fi
+          echo "Additive D1 migration and schema verification passed." >> "$GITHUB_STEP_SUMMARY"
+          if ! npx --yes wrangler@4 deploy --config "$config" --keep-vars > "$RUNNER_TEMP/facility-worker.log" 2>&1; then echo "::error::Worker deployment failed; additive schema is backward compatible"; exit 1; fi
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/workers/scripts/$WORKER/settings" | jq -S '[.result.bindings[]|{name,type,id}]|sort_by(.name)' > "$RUNNER_TEMP/facility-bindings-after.json"
+          cmp "$RUNNER_TEMP/facility-bindings-before.json" "$RUNNER_TEMP/facility-bindings-after.json"
+          echo "Exact sync Worker deployed; existing binding identities preserved." >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify runtime health and optionally trigger existing authenticated sync
+        run: |
+          set -euo pipefail
+          umask 077
+          sub="$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -er '.result.subdomain|select(test("^[a-z0-9-]+$"))')"
+          url="https://$WORKER.$sub.workers.dev"
+          curl -fsS --max-time 30 "$url/health" | jq -e '.ok==true and .keyConfigured==true and .dbConfigured==true' >/dev/null
+          echo "Live sync Worker health passed." >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$SEOUL_SYNC_TOKEN" ]; then
+            echo "No existing GitHub sync token binding; live seven-source sync remains pending on existing 18:00 UTC schedule. No new token or secret access attempted." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'x-dongjak-sync-token: %s\n' "$SEOUL_SYNC_TOKEN" > "$RUNNER_TEMP/facility-sync-header"
+          for source in pharmacy animal_pharmacy restaurant cafe hospital clinic bakery; do
+            response="$RUNNER_TEMP/facility-sync-response.json"
+            code="$(curl -sS --max-time 120 -X POST -H "@$RUNNER_TEMP/facility-sync-header" -o "$response" -w '%{http_code}' "$url/admin/sync?source=$source")"
+            if [ "$code" != 200 ] || ! jq -e --arg s "$source" '.status=="ok" and .source==$s and .received==.expected and (.stored|type=="number")' "$response" >/dev/null; then echo "::error::Live source $source did not complete (HTTP $code)"; exit 1; fi
+            jq -c '{source,received,stored,status}' "$response" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/facility-{bindings-before.json,bindings-after.json,migrate.log,schema.log,worker.log,sync-header,sync-response.json}
