@@ -209,3 +209,13 @@ test('official bus section order survives both JSON and XML normalization',()=>{
  assert.equal(json[0].sectionOrder,12);assert.equal(xml[0].sectionOrder,12);
  assert.equal(parseBusResponse({msgBody:{itemList:{...row,sectOrd:'0'}}},route)[0].sectionOrder,undefined);
 });
+
+test('provider ETA, stop flag and section distance fields survive JSON and XML',()=>{
+ const route='100100001',row={vehId:'1',gpsX:'126.95',gpsY:'37.51',nextStTm:'40',stopFlag:'0',sectDist:'0.1',fullSectDist:'0.4'};
+ for(const raw of [{msgBody:{itemList:row}},'<itemList>'+Object.entries(row).map(([k,v])=>'<'+k+'>'+v+'</'+k+'>').join('')+'</itemList>']){
+  const b=parseBusResponse(raw,route)[0];
+  assert.equal(b.nextStopEtaSeconds,40);assert.equal(b.atStop,false);
+  assert.equal(b.sectionDistanceRaw,.1);assert.equal(b.fullSectionDistanceRaw,.4);
+ }
+ assert.equal(parseBusResponse({msgBody:{itemList:{...row,nextStTm:'',stopFlag:''}}},route)[0].nextStopEtaSeconds,undefined);
+});

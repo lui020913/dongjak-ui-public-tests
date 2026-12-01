@@ -212,12 +212,12 @@ export function attachLiveTransitOverlay(map,opts={}){
       const prior=busMotions.get(id),props={...b,...observation};
       const target=observation?.coord??coord;
       const at=observation?.at??Date.parse(b.observedAt||b.receivedAt||'');
-      if(prior?.observedAt===at&&prior.route===route&&route)continue;
+      if(prior&&at<=prior.observedAt&&prior.route===route)continue;
       const m=makeBusMotion(prior,target,route,props,now,opts.streamBuses?Math.min(4000,Math.max(1000,(at-(prior?.observedAt??at))/5)):4000);
       busMotions.set(id,{...(opts.streamBuses?addBusPrediction(m,prior,at,prior?.observedAt):m),observedAt:at,route});
       if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))void routeCache.load(b.routeId).then(loaded=>{
         if(!loaded||!started||destroyed||!payload?.bus?.includes(b)||opts.streamBuses&&!streamRows.includes(b))return;
-        const old=busMotions.get(id);if(old)busMotions.set(id,{...makeBusMotion(old,target,loaded,props,Date.now(),4000),observedAt:at,route:loaded});wakeRender();
+        const old=busMotions.get(id);if(old){const m=makeBusMotion(old,target,loaded,props,Date.now(),4000);busMotions.set(id,{...addBusPrediction(m,old,at,old.observedAt),observedAt:at,route:loaded});}wakeRender();
       });
     }
     for(const id of busMotions.keys())if(!ids.has(id))busMotions.delete(id);

@@ -20,6 +20,8 @@ export function ensureNeutralBusImage(map){
  try{if(map.hasImage?.(NEUTRAL_BUS_IMAGE))return true;if(!map.addImage)return false;map.addImage(NEUTRAL_BUS_IMAGE,neutralBusArt(),{pixelRatio:3});return true;}catch{return false;}
 }
 
+import {withTrainHeadlights} from './features/liveTransit/train-headlights.js';
+import {createTrainBeamSprite} from './features/liveTransit/train-beams.js';
 import {classifyBusRoute,BUS_CATEGORY_COLOR} from './bus-route-colors.mjs';
 
 export const LIVE_BUS_MIN_ZOOM=15.7;
@@ -67,10 +69,26 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  }
  const image=g.getImageData(0,0,width,height);return {width,height,data:new Uint8Array(image.data)};
 }
+// Rotate the shared rail headlight artwork into the north-facing bus coordinate system.
+// Symmetric transparent padding retains the original icon centre and physical body size.
+export function withBusHeadlights(sprite,category){
+ const {width:w,height:h,data}=sprite,pad=64;
+ const horizontal=new Uint8Array(w*h*4);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)horizontal.set(data.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+h-1-y)*4);
+ const lit=withTrainHeadlights({width:h,height:w,data:horizontal},'right').data;
+ const height=h+pad*2,out=new Uint8Array(w*height*4);
+ const beam=createTrainBeamSprite('right'),scale=w/96,nose=pad+(category==='village'?20:5);
+ for(let y=0;y<nose;y++)for(let x=0;x<w;x++){
+  const bx=Math.round((beam.width-1)/2+44+(nose-y)/scale),by=Math.round((beam.height-1)/2+(x-(w-1)/2)/scale);
+  if(bx>=0&&bx<beam.width&&by>=0&&by<beam.height){const i=(by*beam.width+bx)*4;out.set(beam.data.subarray(i,i+4),(y*w+x)*4);}
+ }
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(x*h+h-1-y)*4;out.set(lit.subarray(i,i+4),((y+pad)*w+x)*4);}
+ return {width:w,height,data:out};
+}
 export function busMapIconProperties(map,route,type='',known=false){
  const category=busArtCategory(route,type),label=busRouteRoofLabel(route);
  const prefix='dj-live-topbus-'+category+'-'+(known?'headed':'neutral');
- const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,art,{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
+ const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,known?withBusHeadlights(art,category):art,{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
  const busIconSmall=register(prefix,'');
  const busIcon=label?register(prefix+'-'+encodeURIComponent(label),label):busIconSmall;
  return {busIcon,busIconSmall};
