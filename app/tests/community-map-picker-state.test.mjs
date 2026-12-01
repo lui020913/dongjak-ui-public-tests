@@ -64,7 +64,7 @@ test('map tap stages a marker and road address; only explicit confirmation commi
 
 test('location picker snapshots the actual destination and ignores late duplicate report opens',()=>{
  const start=section("document.getElementById('community-map-pick').addEventListener","document.getElementById('community-map-cancel').addEventListener");
- assert.match(start,/const returnTab=communityComposerFromMap&&window\.matchMedia/);
+ assert.match(start,/const returnTab=communityComposerPortal\?\.portal\?\.dataset\.communityOrigin==='map'&&communityComposerFromMap/);
  assert.match(start,/if\(communityPickMode\)return/);
  assert.match(start,/communityPickerReturnTab=returnTab/);
  assert.ok(start.indexOf('communityPickerReturnTab=')<start.indexOf("navigate('map'"));
@@ -73,7 +73,7 @@ test('location picker snapshots the actual destination and ignores late duplicat
  assert.match(resume,/communityComposerFromMap=returnTab==='map'/);
  assert.ok(resume.indexOf('communityComposerFromMap=returnTab')<resume.indexOf('openCommunityComposer(true)'));
  const report=section('onReport:()=>{','function makeCEl(');
- assert.ok(report.indexOf('if(communityComposerPortal?.isOpen()||communityPickMode)return')<report.indexOf('communityComposerFromMap='));
+ assert.ok(report.indexOf('if(communityComposerPortal?.isOpen()||communityPickMode||app.inert)return')<report.indexOf('communityComposerFromMap='));
  const toggle=section("document.getElementById('community-compose-toggle').addEventListener","document.getElementById('community-compose-close').addEventListener");
  assert.match(toggle,/if\(app\.dataset\.tab!=='participate'\)navigate\('participate'\)/);
 });
@@ -85,3 +85,9 @@ test('draft picker establishes the paint gate before navigation and removes stal
  assert.match(start,/panel\.hidden=true;delete panel\.dataset\.djTabOutgoing;delete panel\.dataset\.djPrimaryTransition/);
  const css=read('community-composer-portal.css');assert.match(css,/\[data-community-picking="true"\] #participation-panel\{display:none!important;visibility:hidden!important/);
 });
+
+ test('composer owns the destination and blocks delayed background map activation',()=>{
+ assert.match(main,/if\(app.inert\|\|navMode==='gps'\)return/);
+ assert.match(main,/portal\.dataset\.communityOrigin=communityComposerFromMap\?'map':'participate'/);
+ assert.match(main,/app\.inert&&document\.getElementById\('dj-community-editor-portal'\)\?\.hidden===false&&tab!==app\.dataset\.tab/);
+ });

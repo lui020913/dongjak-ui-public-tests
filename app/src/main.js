@@ -1686,7 +1686,10 @@ document.getElementById('delete-point').addEventListener('click',()=>{
 
 // 지점 선택 및 빈 지도 클릭은 MapLibre 이벤트로 직접 처리합니다.
 map.on('click',(event)=>{
-  if(navMode==='gps')return;
+  // A delayed canvas click must not dismiss the tab underneath a modal.
+  if(app.inert||navMode==='gps')return;
+  const target=event.originalEvent?.target;
+  if(target?.nodeType&&!map.getContainer().contains(target))return;
   // One-tap dismissal: tool drawers must not remain over the map after a map tap.
   if(app.classList.contains('map-controls-open'))closeMapOptions();
   if(app.classList.contains('map-safety-open')&&!app.classList.contains('dj-safety-peek'))syncSafetyMenu(false);
@@ -2146,6 +2149,9 @@ function saveCommunity(next) {
 // Explicit later navigation back to 안전지도 opens the full information panel.
 let firstMapEntryPending = true;
 function navigate(tab,{suppressOverview=false,resumeCommunityDraft=false,preserveCommunityComposer=false}={}) {
+  // The body portal makes the app inert. Only its explicit picker/close
+  // actions may leave the underlying tab, after dismissing the portal.
+  if(app.inert&&document.getElementById('dj-community-editor-portal')?.hidden===false&&tab!==app.dataset.tab)return;
   // All non-navigation destinations are unavailable until guidance ends.
   if(app.classList.contains('route-guiding')&&tab!=='map')return;
   const initialMapEntry = tab === 'map' && firstMapEntryPending;
@@ -2369,6 +2375,7 @@ function openCommunityComposer(open,{animate=true}={}) {
   if(open){
     if(communityComposerPortal?.isOpen())return;
     communityComposerPortal.open({animate});
+    if(communityComposerPortal.portal)communityComposerPortal.portal.dataset.communityOrigin=communityComposerFromMap?'map':'participate';
     return;
   }
   if(!communityComposerPortal?.isOpen())return;
@@ -2498,11 +2505,12 @@ function confirmCommunityLocation(){
   resumeCommunityLocationDraft();
 }
 document.getElementById('community-map-accept').addEventListener('click',confirmCommunityLocation);
-document.getElementById('community-map-pick').addEventListener('click',()=>{
+document.getElementById('community-map-pick').addEventListener('click',event=>{
+  event.stopPropagation();
   // The composer entry action, not a transient tab during a dissolve,
   // owns the destination. Ignore duplicate picker activations.
   if(communityPickMode)return;
-  const returnTab=communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate';
+  const returnTab=communityComposerPortal?.portal?.dataset.communityOrigin==='map'&&communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate';
   if(routePickMode){routePickMode=null;closeTransitRouteConfirmation();syncRoutePresentation();}
   // Keep the draft but return the live form to its original parent before
   // switching tabs. It will be portaled again after the map pick finishes.
@@ -2533,7 +2541,8 @@ document.getElementById('community-map-pick').addEventListener('click',()=>{
   window.visualViewport?.addEventListener('scroll',syncCommunityPickerDock,{passive:true});
   requestAnimationFrame(syncCommunityPickerDock);
 });
-document.getElementById('community-map-cancel').addEventListener('click',()=>{
+document.getElementById('community-map-cancel').addEventListener('click',event=>{
+  event.stopPropagation();
   if(communityPickMode)resumeCommunityLocationDraft();
 });
 // Structured issue fields are relevant to '보행 불편' posts, not general discussion.
@@ -2625,7 +2634,8 @@ const pedestrianTools=initPedestrianTools({
   onShowMap:()=>{if(app.dataset.tab!=='map')navigate('map');},
   onReport:()=>{
     // A late duplicate map action must not overwrite the open draft's origin.
-    if(communityComposerPortal?.isOpen()||communityPickMode)return;
+    if(communityComposerPortal?.isOpen()||communityPickMode||app.inert)return;
+    if(app.dataset.tab!=='map'&&window.matchMedia('(max-width:699px)').matches)return;
     // On phones the body-level editor opens directly over the live map.
     // The legacy feed is only needed for the wide-screen inline editor.
     cancelCommunityTabMotion();
