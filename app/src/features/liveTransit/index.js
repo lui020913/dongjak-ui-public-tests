@@ -223,8 +223,8 @@ export function attachLiveTransitOverlay(map,opts={}){
       const target=observation?.coord??coord;
       const at=observation?.at??Date.parse(b.observedAt||b.receivedAt||'');
       if(prior&&at<=prior.observedAt&&prior.route===route){if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))requestBusRoute(b,id,target,props,at);continue;}
-      const m=makeBusMotion(prior,target,route,props,now,opts.streamBuses?Math.min(15000,Math.max(4000,(at-(prior?.observedAt??at))*.65)):4000);
-      busMotions.set(id,{...(opts.streamBuses?addBusPrediction(m,prior,at,prior?.observedAt):m),observedAt:at,route});
+      const m=makeBusMotion(prior,target,route,props,now,opts.streamBuses?Math.min(25000,Math.max(8000,(at-(prior?.observedAt??at))*.95)):4000);
+      busMotions.set(id,{...(opts.streamBuses?addBusPrediction(m,prior,at,prior?.observedAt):m),observedAt:at,route,previousObservation:prior&&at>prior.observedAt?{observedCoord:prior.observedCoord,observedAt:prior.observedAt,match:prior.match}:prior?.previousObservation});
       if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))requestBusRoute(b,id,target,props,at);
     }
     for(const id of busMotions.keys())if(!ids.has(id))busMotions.delete(id);
@@ -235,7 +235,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     pendingBusRoutes.set(id,b);
     void routeCache.load(b.routeId).then(loaded=>{
       if(!loaded||!started||destroyed||!payload?.bus?.includes(b)||opts.streamBuses&&!streamRows.includes(b))return;
-      const old=busMotions.get(id);if(old&&old.observedAt===at){const m=makeBusMotion(old,target,loaded,{...props,roadIndex},Date.now(),8000);busMotions.set(id,{...addBusPrediction(m,old,at,old.observedAt),observedAt:at,route:loaded});}wakeRender();
+      const old=busMotions.get(id);if(old&&old.observedAt===at){const m=makeBusMotion(old,target,loaded,{...props,roadIndex},Date.now(),8000);const history=old.previousObservation;const baseline=history?{...old,...history,from:null,along:false,duration:0,prediction:null,roadPrediction:null,target:history.observedCoord}:old;busMotions.set(id,{...addBusPrediction(m,baseline,at,history?.observedAt??old.observedAt),observedAt:at,route:loaded,previousObservation:history});}wakeRender();
     }).finally(()=>{if(pendingBusRoutes.get(id)===b)pendingBusRoutes.delete(id);});
   }
   function updateBusStream(reindex=false){

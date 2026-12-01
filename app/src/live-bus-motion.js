@@ -95,7 +95,7 @@ export function addBusPrediction(m,prior,at,previousAt){
  if(dt<3||dt>120||!prior?.observedCoord)return m;
  // Before a verified route arrives, use only the same connected road edge,
  // measured velocity and a short time bound; never predict through a junction.
- if(!match||!match.sign||!Number.isFinite(match.sectionEnd)){
+ if(!match||!match.sign){
   const road=m.road,edge=road?.edge;
   if(!edge||!m.headingKnown)return m;
   const a=edge.a,b=edge.b,edgeHeading=bearing(a,b),sign=Math.abs(delta(edgeHeading,m.heading))<=45?1:Math.abs(delta(edgeHeading,m.heading))>=135?-1:0;
@@ -107,14 +107,17 @@ export function addBusPrediction(m,prior,at,previousAt){
   const origin=sampleBusMotion(prior,m.started),projected=projectOnLine([a,b],origin.coordinates);
   const initial=projected?.errorMeters<=12&&Math.abs(projected.meters-current.meters)<100?projected.meters:current.meters;
   const length=lineLengthMeters([a,b]),remaining=sign>0?length-initial:initial;
-  const seconds=Math.min(18,Number.isFinite(eta)&&eta>0?eta:18),distance=Math.min(remaining,90,speed*seconds);
+  const seconds=Math.min(25,Number.isFinite(eta)&&eta>0?eta:25),distance=Math.min(remaining,90,speed*seconds);
   if(distance<1)return m;
   return {...m,from:null,along:false,duration:0,roadPrediction:{coords:[a,b],fromMeters:initial,meters:initial+sign*distance,duration:distance/speed*1000,heading:(edgeHeading+(sign<0?180:0))%360}};
  }
  const projected=old?.data===match.data?old:projectOnLine(match.data.coords,prior.observedCoord);
  if(!projected||projected.errorMeters>25)return m;
  const travel=(match.meters-projected.meters)*match.sign,speed=travel/dt;
- const remaining=(match.sectionEnd-match.meters)*match.sign;
+ // If stop metadata is missing, follow the verified route only, with a short
+ // measured-speed horizon and no extrapolation beyond its endpoint.
+ const end=Number.isFinite(match.sectionEnd)?match.sectionEnd:match.sign>0?match.data.length:0;
+ const remaining=(end-match.meters)*match.sign;
  if(speed<.5||speed>22||remaining<3||travel>1500)return m;
  // Start at the already displayed point, rather than replaying the GPS jump.
  // Blend the observation error into the speed, and stop at the next known stop.
@@ -124,8 +127,8 @@ export function addBusPrediction(m,prior,at,previousAt){
  const offset=fromMeters!=null?(fromMeters-match.meters)*match.sign:0;
  if(Math.abs(offset)>150||fromMeters==null||origin.errorMeters>20)return m;
  const initial=Math.max(0,Math.min(match.data.length,fromMeters));
- const horizon=Math.min(30,Math.max(20,dt*1.25));
- const forward=Math.max(0,Math.min((match.sectionEnd-initial)*match.sign,240,speed*horizon-offset));
+ const horizon=Math.min(45,Math.max(25,dt*1.25));
+ const forward=Math.max(0,Math.min((end-initial)*match.sign,240,speed*horizon-offset));
  if(forward<.5)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,initial),heading: tangent(match.data,initial,match.sign),match:{...match,meters:match.meters},holdMeters:initial};
  const displaySpeed=Math.min(22,speed*1.5,Math.max(speed*.35,speed-offset/8));
  return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+forward*match.sign,duration:Math.min(horizon,forward/displaySpeed)*1000}};
