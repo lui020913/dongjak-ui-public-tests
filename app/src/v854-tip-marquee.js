@@ -1,3 +1,4 @@
+import {setClassIfChanged} from './idle-ui-work.mjs';
 /** Mobile TIP: measure rendered text, keep the viewport fixed and move only the copy. */
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
@@ -13,7 +14,7 @@ export function installTipMarquee(doc=document,win=window){
     const copy=node.querySelector('.dj840-tip-copy'),viewport=node.querySelector('.dj840-tip-copy-viewport');
     if(!copy||!viewport||!node.querySelector('strong'))return;
     if(doc.hidden||node.hidden||!node.classList.contains('is-visible')||!media.matches||!node.getClientRects().length||win.getComputedStyle(node).visibility==='hidden'){
-      stop();node.classList.remove('dj854-tip-marquee');lastKey='';delete node.dataset.djTipReadUntil;return;
+      stop();setClassIfChanged(node,'dj854-tip-marquee',false);lastKey='';if(node.dataset.djTipReadUntil!==undefined)delete node.dataset.djTipReadUntil;return;
     }
     const close=doc.getElementById('dj-user-tip-close');
     const lane=viewport.getBoundingClientRect(),x=close?.getBoundingClientRect();
@@ -31,7 +32,7 @@ export function installTipMarquee(doc=document,win=window){
     const key=[copy.textContent,available,overflow,moving].join('|');
     if(key===lastKey)return;
     lastKey=key;stop();tracked=copy;
-    node.classList.toggle('dj854-tip-marquee',moving);
+    setClassIfChanged(node,'dj854-tip-marquee',moving);
     const offset=`${-overflow}px`;
     if(node.style.getPropertyValue('--dj854-tip-overflow')!==offset)node.style.setProperty('--dj854-tip-overflow',offset);
     const travelSeconds=Math.max(1.8,overflow/24);
@@ -70,7 +71,7 @@ export function installTipMarquee(doc=document,win=window){
   media.addEventListener?.('change',schedule);reduced.addEventListener?.('change',schedule);
   doc.addEventListener('visibilitychange',schedule);win.addEventListener('resize',schedule,{passive:true});
   doc.fonts?.ready?.then(schedule);attach();
-  return ()=>{disposed=true;media.removeEventListener?.('change',schedule);reduced.removeEventListener?.('change',schedule);doc.removeEventListener('visibilitychange',schedule);win.removeEventListener('resize',schedule);rootObserver.disconnect();stateObserver.disconnect();observer?.disconnect();resize?.disconnect();if(raf)win.cancelAnimationFrame(raf);stop();const node=tip();node?.classList.remove('dj854-tip-marquee');node?.style.removeProperty('--dj854-tip-overflow');node?.style.removeProperty('--dj-tip-close-reserve');if(node)delete node.dataset.djTipReadUntil;};
+  return ()=>{disposed=true;media.removeEventListener?.('change',schedule);reduced.removeEventListener?.('change',schedule);doc.removeEventListener('visibilitychange',schedule);win.removeEventListener('resize',schedule);rootObserver.disconnect();stateObserver.disconnect();observer?.disconnect();resize?.disconnect();if(raf)win.cancelAnimationFrame(raf);stop();const node=tip();setClassIfChanged(node,'dj854-tip-marquee',false);node?.style.removeProperty('--dj854-tip-overflow');node?.style.removeProperty('--dj-tip-close-reserve');if(node)delete node.dataset.djTipReadUntil;};
 }
 if(typeof document!=='undefined'&&typeof window!=='undefined'){
   const start=()=>installTipMarquee(document,window);
