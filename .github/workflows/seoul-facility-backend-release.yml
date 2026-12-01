@@ -52,7 +52,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+      CLOUDFLARE_PAGES_READ_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       SEOUL_SYNC_TOKEN: ${{ secrets.SEOUL_SYNC_TOKEN }}
     steps:
@@ -66,13 +67,14 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing protected CLOUDFLARE_FACILITY_BACKEND_TOKEN; configure dedicated D1 and Worker permissions"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_PAGES_READ_TOKEN"
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           cf(){ curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
           cf "$api/d1/database/$DB_ID" | jq -e --arg db "$DB_ID" '.success and .result.uuid==$db and .result.name=="dongjak-seoul-facilities"' >/dev/null || { echo "::error::D1 metadata access or identity check failed"; exit 1; }
           cf "$api/workers/scripts/$WORKER/settings" | jq -e --arg db "$DB_ID" '.success and any(.result.bindings[]; .name=="SEOUL_FACILITIES_DB" and .type=="d1" and .id==$db) and any(.result.bindings[]; .name=="SEOUL_OPEN_API_KEY" and .type=="secret_text")' >/dev/null || { echo "::error::Existing Worker binding access or identity check failed"; exit 1; }
           cf "$api/workers/scripts/$WORKER/schedules" | jq -e '.success and ([.result.schedules[].cron]|sort)==["0 18 * * *"]' >/dev/null || { echo "::error::Existing cron not verified"; exit 1; }
-          cf "$api/pages/projects/dongjak-walk-safety-preview" | jq -e --arg db "$DB_ID" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.SEOUL_FACILITIES_DB.id==$db' >/dev/null
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_PAGES_READ_TOKEN" "$api/pages/projects/dongjak-walk-safety-preview" | jq -e --arg db "$DB_ID" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.SEOUL_FACILITIES_DB.id==$db' >/dev/null
           cf "$api/workers/scripts/$WORKER/settings" | jq -S '[.result.bindings[]|{name,type,id}]|sort_by(.name)' > "$RUNNER_TEMP/facility-bindings-before.json"
           echo "Existing D1, cron, Worker and Pages bindings verified." >> "$GITHUB_STEP_SUMMARY"
       - name: Add backward-compatible schema then deploy exact sync Worker
