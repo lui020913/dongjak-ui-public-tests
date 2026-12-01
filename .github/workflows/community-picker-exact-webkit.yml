@@ -27,7 +27,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Build exact unmodified candidate
+      - name: Add temporary local-only state diagnostics
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('app/src/main.js')
+          s=p.read_text()
+          replacements=[
+            ("  const previousTab=app.dataset.tab;", "  console.log('PICKER_TRACE navigate',JSON.stringify({from:app.dataset.tab,to:tab,resumeCommunityDraft,stack:new Error().stack?.split('\\n').slice(1,5)}));\n  const previousTab=app.dataset.tab;"),
+            ("  communityComposerFromMap=false;\n  openCommunityComposer", "  communityComposerFromMap=false;\n  console.log('PICKER_TRACE feed-compose',app.dataset.tab);\n  openCommunityComposer"),
+            ("  const returnTab=communityComposerFromMap?'map':'participate';", "  const returnTab=communityComposerFromMap?'map':'participate';\n  console.log('PICKER_TRACE pick',JSON.stringify({returnTab,tab:app.dataset.tab}));"),
+            ("  const returnTab=communityPickerReturnTab;", "  const returnTab=communityPickerReturnTab;\n  console.log('PICKER_TRACE resume',JSON.stringify({returnTab,communityComposerFromMap,tab:app.dataset.tab}));"),
+            ("    communityComposerFromMap=window.matchMedia('(max-width:699px)').matches;", "    communityComposerFromMap=window.matchMedia('(max-width:699px)').matches;\n    console.log('PICKER_TRACE map-report',app.dataset.tab);")
+          ]
+          for old,new in replacements:
+              assert s.count(old)==1,old
+              s=s.replace(old,new)
+          p.write_text(s)
+          p=Path('app/src/v840-ui-core.js')
+          s=p.read_text()
+          old="if(!page&&active!=='map'&&!hasOpenMapWindow(doc,app))app.dataset.tab='map';"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,"if(!page&&active!=='map'&&!hasOpenMapWindow(doc,app)){console.log('PICKER_TRACE normalize-reset',JSON.stringify({active,editor:doc.getElementById('dj-community-editor-portal')?.hidden,feed:doc.getElementById('participation-panel')?.hidden}));app.dataset.tab='map';}"))
+          p=Path('tests/v911-anonymous-ui.spec.mjs')
+          s=p.read_text()
+          old="test('map report fades out over its real destination without reparenting or resizing mid-frame',{tag:'@phone-common'},async({page})=>{"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,old+"\n page.on('console',m=>{if(m.text().includes('PICKER_TRACE'))console.log(m.text());});\n page.on('pageerror',e=>console.log('PICKER_TRACE pageerror',e.message));\n await page.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{const app=document.getElementById('app');if(app)new MutationObserver(records=>{for(const r of records)console.log('PICKER_TRACE tab-mutation',r.oldValue,app.dataset.tab);}).observe(app,{attributes:true,attributeFilter:['data-tab'],attributeOldValue:true});});});"))
+          PY
+      - name: Build instrumented local diagnostic candidate
         run: |
           npm install --no-audit --no-fund --prefer-offline
           cd app
