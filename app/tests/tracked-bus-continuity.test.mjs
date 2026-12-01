@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {liveBusWithinScope,prioritizeTrackedRoute,retainTrackedBusRows} from '../src/tracked-bus-continuity.mjs';
+import {makeBusMotion,sampleBusMotion} from '../src/live-bus-motion.js';
+test('only buses gain a 350m border buffer; exact tracked bus stays eligible outside',()=>{
+ const inside=()=>false,near=(x,y,m)=>m===350&&x===126.95;
+ assert.equal(liveBusWithinScope([126.95,37.5],{mode:'bus'},inside,near),true);
+ assert.equal(liveBusWithinScope([126.95,37.5],{mode:'metro'},inside,near),false);
+ assert.equal(liveBusWithinScope([126.9,37.5],{mode:'bus',id:'bus:150'},inside,near,'bus:150'),true);
+ assert.equal(liveBusWithinScope([126.9,37.5],{mode:'bus',id:'bus:150',planned:true},inside,near,'bus:150'),false);
+});
+test('tracked route is pinned within eight-route API budget',()=>{
+ const prior=Array.from({length:8},(_,i)=>String(100000+i));
+ assert.deepEqual(prioritizeTrackedRoute([],'200150',prior),['200150',...prior.slice(0,7)]);
+ assert.deepEqual(prioritizeTrackedRoute(prior,null),prior);
+});
+test('missing selected bus keeps original timestamp, expires and recovers with exact id',()=>{
+ const now=Date.parse('2026-12-01T12:00:00Z'),row={id:'bus:150',routeId:'200150',observedAt:new Date(now-20000).toISOString()};
+ const retained=retainTrackedBusRows([], [row],row.id,row.routeId,now);
+ assert.deepEqual(retained,[{...row,trackingMissing:true}]);
+ assert.deepEqual(retainTrackedBusRows([],retained,row.id,row.routeId,now+150000),[]);
+ assert.deepEqual(retainTrackedBusRows([row],retained,row.id,row.routeId,now),[row]);
+ assert.deepEqual(retainTrackedBusRows([], [row],row.id,'200151',now),[]);
+});
+test('new GPS fix closes accumulated smoothing lag in under two seconds',()=>{
+ const old=makeBusMotion(null,[126.95,37.5],null,{},1000);
+ const next=makeBusMotion(old,[126.951,37.5],null,{},21000,25000);
+ assert.equal(next.duration,1800);
+ assert.deepEqual(sampleBusMotion(next,22800).coordinates,[126.951,37.5]);
+});

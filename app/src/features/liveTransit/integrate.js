@@ -1,4 +1,5 @@
 import {startupBusFeed,busStartupUrl,startupSnapshotFeed,transitSnapshotUrl} from './startup-feed.mjs';
+import {liveBusWithinScope} from '../../tracked-bus-continuity.mjs';
 import {liveArrivalSummary} from '../../transit-live-context.mjs';
 import {setAttributeIfChanged} from '../../idle-ui-work.mjs';
 import {METRO_QUOTA_NOTICE} from './quota-state.js';
@@ -66,7 +67,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       const update=data=>{safeText(head,`${data.name||'버스'} · ${data.planned?'예상 운행':'운행 차량'}`);safeText(detail,[data.accuracyText||'버스 위치정보 API 좌표',liveArrivalSummary(data)].filter(Boolean).join(' · '));const date=new Date(data.observedAt||data.receivedAt);safeText(stamp,Number.isFinite(date.getTime())?`${data.observedAt?'측정':'수신'} 기준 ${date.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})} · 위치 갱신 지연 가능`:'수신 시각 미확인');};
       update(info);
       const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'290px',offset:16}).setLngLat(info.coordinates).setDOMContent(root).addTo(map);
-      const item={popup,id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true};
+      const item={popup,id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true,routeId:info.routeId,lastData:info};
       item.syncFollow=()=>{safeText(follow,item.follow?'따라가기 해제':'위치 따라가기');follow.setAttribute('aria-pressed',String(item.follow));};
       follow.addEventListener('click',()=>{if(active!==item)return;item.follow=!item.follow;item.syncFollow();if(item.follow){map.stop?.();map.jumpTo?.({center:item.lastPosition.split(',').map(Number)});}});
       item.syncFollow();active=item;popup.on?.('close',()=>{if(active?.popup===popup){active=null;map.fire?.('dongjak:bus-selection-change',{id:null});}});map.fire?.('dongjak:bus-selection-change',{id:item.id,selectedRoute:item.selectedRoute});return;
@@ -106,20 +107,20 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     const item=active;if(!item||Boolean(item.selectedRoute)!==selectedRoute)return;
     if(item.popup.isOpen?.()===false||item.root?.isConnected===false){close();return;}
     const f=(collection?.features||[]).find(x=>x.properties.id===item.id&&x.properties.mode===item.mode);
-    if(!f){close();return;}
+    if(!f){if(item.mode==='bus'&&!item.lastData?.planned){if(item.lastText!=='missing'){item.update({...item.lastData,accuracyText:'실시간 위치 갱신 대기 · 마지막 확인 위치'});item.lastText='missing';}return;}close();return;}
     const coord=f.geometry.coordinates,key=coord.join(',');
     if(key!==item.lastPosition){item.popup.setLngLat(coord);if(item.follow)map.jumpTo?.({center:coord});item.lastPosition=key;map.fire?.('dongjak:live-vehicle-popup-move');}
-    const p=f.properties,text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.station,p.status,p.travelDirection,p.nextStation,p.observedAt,p.receivedAt,p.accuracyText,p.name,liveArrivalSummary(p)]);
+    const p=f.properties;item.lastData=p;const text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.station,p.status,p.travelDirection,p.nextStation,p.observedAt,p.receivedAt,p.accuracyText,p.name,liveArrivalSummary(p)]);
     if(text!==item.lastText){item.update(p);item.lastText=text;}
   }
-  return {open,render,close,getSelectedVehicleId:()=>active?.id,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
+  return {open,render,close,getSelectedVehicleId:()=>active?.id,getTrackedBusRoute:()=>active?.mode==='bus'&&!active.selectedRoute&&!active.lastData?.planned?active.routeId:null,closeBus(){if(active?.mode==='bus')close();},destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
 }
 export function prefetchDongjakLiveBus(app){
  if(!app||app.dataset.tab!=='map'||globalThis.document?.hidden)return;
  try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');const state=normalizeLiveVehicleSelection(saved);if(state.bus&&app.dataset.baseBus!=='off'){void startupSnapshotFeed.prefetch(transitSnapshotUrl('bus'));void startupBusFeed.prefetch(busStartupUrl());}if(state.metro&&app.dataset.baseMetro!=='off')void startupSnapshotFeed.prefetch(transitSnapshotUrl('metro'));}catch{}
 }
 const installedLiveTransit=new WeakMap();
-export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{},renderLab={}}){
+export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBoundary,onNotice=()=>{},renderLab={}}){
   if(installedLiveTransit.has(map))return installedLiveTransit.get(map);
   // Preserve the official/fallback subway source, but render only one
   // colored corridor. The secondary overview's geometry remains queryable.
@@ -177,8 +178,8 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     // Rebuilding a live GeoJSON source every 8ms can keep iPhone GPU/CPU awake.
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
     renderIntervalMs:window.matchMedia?.('(max-width:699px)')?.matches?64:32,
-    streamBuses:true,cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,
-    withinDistrict:([lng,lat])=>isDongjak(lng,lat)===true,
+    streamBuses:true,cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,getTrackedBusRoute:popupTracker.getTrackedBusRoute,
+    withinDistrict:(coord,prop)=>liveBusWithinScope(coord,prop,isDongjak,isNearBoundary,popupTracker.getSelectedVehicleId()),
     onVehicleClick:info=>popupTracker.open(info),
     onVehiclesRendered:collection=>popupTracker.render(collection),
     onVehicleMiss:()=>popupTracker.close(),
@@ -195,7 +196,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
         if(state.bus&&!info.availability?.bus)setStatus('버스 위치 API 키가 등록되지 않았습니다.');
         else if(state.bus&&info.availability?.bus&&info.availability.busRoutes===0)
           setStatus('버스 노선 조회 불가 · API 인증/노선 설정 확인');
-        else if(state.bus&&!info.bus)setStatus('현재 동작구 내 수신된 버스 좌표 없음 · 위치 API 및 노선 확인');
+        else if(state.bus&&!info.bus)setStatus('현재 동작구 및 경계 인접 구간에 수신된 버스 좌표 없음 · 위치 API 및 노선 확인');
       }else if(info.status==='zoom')setStatus('지하철 열차는 지도를 가까이 확대하면 표시됩니다.');
       else if(info.status==='error')setStatus(`위치정보 조회 실패: ${info.error||'API 상태 확인 필요'}`);
       else if(info.status==='render_error')setStatus('지도 차량 레이어 렌더링 오류');
@@ -208,6 +209,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     const allowBus=state.bus&&app.dataset.baseBus!=='off';
     setAttributeIfChanged(btnMetro,'aria-pressed',state.metro);
     setAttributeIfChanged(btnBus,'aria-pressed',state.bus);
+    if(!allowBus||!isMap)popupTracker.closeBus();
     overlay.setModes({metro:allowMetro,bus:allowBus});
     if(active&&(allowMetro||allowBus))overlay.start();else overlay.stop();
     if(!state.metro&&!state.bus)setStatus('기본 OFF · 켜면 약 60초마다 공식 API 조회');
