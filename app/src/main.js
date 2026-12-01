@@ -60,7 +60,7 @@ import {chooseShortestPedestrianNetwork,shouldCompareTransitPedestrianNetwork} f
 import {routeWithinDistrict,walkingSearchOutside} from './route-district-guard.mjs';
 import {TRANSIT_SEARCH_BOUNDS,transitPointInScope,transitCoordinatesInScope,transitEndpointPolicy,exteriorMapActive,transitWalkStyle,transitContextBounds,transitFramingBounds,applyTransitBoundaryVisibility,applyDistrictOutlineVisibility} from './transit-exterior-scope.mjs';
 import {installDongjakOfficialDataLayers} from './dongjak-verified-data-layers.js';
-import {installDongjakLiveTransit} from './features/liveTransit/integrate.js';
+import {installDongjakLiveTransit,prefetchDongjakLiveBus} from './features/liveTransit/integrate.js';
 import './features/liveTransit/live-transit.css';
 import './bus-route-detail.css';
 import {busRouteColor} from './bus-route-overlay.js';
@@ -1807,6 +1807,8 @@ installPhonePermissions({app});
 installPhoneRouteComparison({app});
 installV9272PhoneExperience({app});
 map.on('load',()=>{
+  // Start network I/O while boundary and static transport layers initialize.
+  prefetchDongjakLiveBus(app);
   // Camera-distance haze is active only in the oblique perspective view.
   installDistantHaze({map,app,themeButton:document.getElementById('theme-toggle')});
   // PRI owns the public protection-gap, speed and shared-road analysis.
