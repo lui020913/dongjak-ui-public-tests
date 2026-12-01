@@ -1,0 +1,75 @@
+name: Integrated facility and transit release audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/integrated-facility-release-audit.yml']
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Mobile-only release — Preview, phone QA and protected Production']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: integrated-facility-audit-${{ github.event_name }}
+  cancel-in-progress: false
+env:
+  RELEASE_RUN: '46648156454'
+  RELEASE_SHA: 388c2a5bcaef76d7c1786f05ba37606127083bbf
+  FACILITY_SHA: c9c6a3c10df11e18a55bfd627d9bfa8438b40d9d
+  BACKEND_RUN: '46648003633'
+  SITE: https://dongjak-walk-safety-preview.pages.dev
+jobs:
+  source-and-backend:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && (github.event_name != 'workflow_run' || github.event.workflow_run.id == 46648156454)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Independently verify integrated immutable source and backend deployment
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN" | jq -e --arg sha "$RELEASE_SHA" '.head_sha==$sha and .path==".github/workflows/mobile-first-overhaul-preview.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKEND_RUN" | jq -e '.status=="completed" and .conclusion=="success" and .path==".github/workflows/seoul-facility-backend-release.yml"' >/dev/null
+          for sha in "$RELEASE_SHA" "$FACILITY_SHA"; do
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha?recursive=1" | jq -e -S '[.tree[]|select(.path|test("^app/(functions/api/seoul-facilities[.]js|functions/lib/seoul-facility-core[.]mjs|src/(seoul-official-facilities|facility-closure-evidence|facility-display-names)[.]js|src/workers/seoul-facility-sync[.]mjs)$"))|{path,sha}]|select(length==6)' > "$RUNNER_TEMP/$sha.json"
+          done
+          diff -u "$RUNNER_TEMP/$RELEASE_SHA.json" "$RUNNER_TEMP/$FACILITY_SHA.json"
+          echo "Integrated v9.2.320 contains all six verified facility runtime files; protected backend run passed." >> "$GITHUB_STEP_SUMMARY"
+  public-data:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && (github.event_name != 'workflow_run' || github.event.workflow_run.id == 46648156454)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read live public facility status independently of rollout
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 2 --max-time 30 "$SITE/api/seoul-facilities?limit=1" -o "$RUNNER_TEMP/facility.json"
+          jq -e '.ok==true and .configured==true and (.sync|type=="array")' "$RUNNER_TEMP/facility.json" >/dev/null
+          python3 - "$RUNNER_TEMP/facility.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json,sys,datetime
+          data=json.load(open(sys.argv[1]))
+          rows={r['source_id']:r for r in data['sync']}
+          print('### Live public facility status (read-only)')
+          print('| Source | State | Last successful sync | Stored rows |')
+          print('|---|---|---|---|')
+          for source in ['pharmacy','animal_pharmacy','restaurant','cafe','hospital','clinic','bakery']:
+              row=rows.get(source,{})
+              print('| '+source+' | '+str(row.get('status','not yet collected'))+' | '+str(row.get('last_success') or 'not verified')+' | '+str(row.get('row_count','—'))+' |')
+          print('Successful HTTP read does not establish fresh collection of seven categories.')
+          PY
+      - name: Verify deployed source if integrated rollout has completed
+        run: |
+          set -euo pipefail
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN")"
+          if [ "$(jq -r .status <<< "$run")" != completed ]; then
+            echo "Rollout is still in progress; no claim about production version." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -e '.conclusion=="success"' <<< "$run" >/dev/null || { echo "::error::Integrated release did not pass"; exit 1; }
+          curl -fsS --retry 2 --max-time 30 "$SITE/release-source.json?audit=$GITHUB_RUN_ID" | jq -e --arg sha "$RELEASE_SHA" '.source_commit==$sha and .application_version=="9.2.320" and .release_status=="DEPLOYED_PRODUCTION"' >/dev/null
+          echo "Live production provenance matches integrated v9.2.320." >> "$GITHUB_STEP_SUMMARY"
