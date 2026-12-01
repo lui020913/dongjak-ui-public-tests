@@ -1,3 +1,4 @@
+import {linkMetroArrival,liveObservationStore} from './transit-live-context.mjs';
 import {WINDOW_MOTION} from './mobile-window-motion.js';
 import {LIVE_LINES,directionCode,directionTitle,stationKey,stationSequence,observedTrains} from './metro-live-detail-model.js';
 let active=null;
@@ -18,8 +19,10 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
  const foot=make('footer','dj-metro-live-footer');foot.append(make('small','','역 상태 기반 위치 · GPS 아님'),refresh);
  root.append(head,meta,tabs,notice,list,foot);doc.body.append(root);
  let timer=null,controller=null,closed=false,closing=false,motion=null,closeTimer=null,rows=[],first=true,signature='',quota=false;
+ const observationOrigin={};
+ const unsubscribeObservations=liveObservationStore.subscribe(record=>{if(!closed&&!closing&&!doc.hidden&&record.origin!==observationOrigin&&record.mode==='metro'&&record.scope===line){rows=record.rows;stamp.textContent=new Date(record.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});paint();}});
  const finish=()=>{if(closed)return;closed=true;win.clearTimeout(closeTimer);motion?.cancel();root.close();root.remove();if(active?.close===close)active=null;if(focus?.isConnected)focus.focus({preventScroll:true});};
- const close=(animate=true)=>{if(closed)return;if(closing){if(!animate)finish();return;}closing=true;win.clearTimeout(timer);controller?.abort();root.inert=true;
+ const close=(animate=true)=>{if(closed)return;if(closing){if(!animate)finish();return;}closing=true;unsubscribeObservations();win.clearTimeout(timer);controller?.abort();root.inert=true;
   const opacity=win.getComputedStyle(root).opacity;motion?.cancel();
   if(!animate||win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||!root.animate){finish();return;}
   motion=root.animate([{opacity},{opacity:0}],{duration:WINDOW_MOTION.close,easing:WINDOW_MOTION.easing,fill:'both'});motion.onfinish=finish;closeTimer=win.setTimeout(finish,WINDOW_MOTION.close+80);
@@ -38,7 +41,7 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
    heading.append(make('strong','',key));for(const transfer of transfers(name).filter(l=>l!==line))heading.append(badge(transfer));info.append(heading);
    if(vehicles.length){for(const v of vehicles){placed.add(v.trainNo);const label=make('div','dj-metro-live-train-label');label.append(make('strong','',v.destination||'행선지 미제공'),make('small','',v.trainNo));left.append(label);}const icon=make('span','dj-metro-live-train-icon');icon.setAttribute('aria-label','열차');const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M6 16V6Q6 3 12 3T18 6V16Q18 19 12 19T6 16ZM6 11H18M9 16H9.1M15 16H15.1M9 19L6 22M15 19L18 22M8 21H16');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');svg.append(path);icon.append(svg);rail.append(icon);info.append(make('small','dj-metro-live-train-state',vehicles.map(v=>({'0':'진입','1':'도착','2':'출발','3':'전역 출발'})[v.status]||'상태 미제공').join(' · ')));}
    else rail.append(make('span','dj-metro-live-dot'));
-   if(current){for(const a of arrivals.filter(a=>directionCode(a.directionType||a.direction)===directionCode(dir)&&!a.isPlanned).slice(0,2)){const text=make('div','dj-metro-live-eta');text.append(make('strong','',a.message||'도착정보 없음'),make('span','',a.destination||''));info.append(text);}}
+   if(current){for(const a of arrivals.filter(a=>directionCode(a.directionType||a.direction)===directionCode(dir)&&!a.isPlanned).slice(0,2)){const text=make('div','dj-metro-live-eta');const link=linkMetroArrival(a,trains);text.append(make('strong','',a.message||'도착정보 없음'),make('span','',a.destination||''),make('small','',link.state==='matched'?'열차 '+link.vehicle.trainNo+' · '+link.vehicle.station+' 기준'+(link.conflict?' · 도착·위치 상태 불일치':''):link.state==='unlocated'?'해당 열차 위치 미확인':'열차 식별정보 미제공'));info.append(text);}}
    r.append(left,rail,info);list.append(r);
   }
   const unmatched=trains.filter(v=>!placed.has(v.trainNo));
@@ -59,7 +62,7 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
    if(closed||closing)return;
    quota=Boolean(body.metroQuota)||response.status===429;
    if(!response.ok||!body.ok)throw Error(quota?'실시간 위치 API 조회 한도 초과':'실시간 위치 조회 실패');
-   const next=Array.isArray(body.metro)?body.metro:[];
+   const next=liveObservationStore.accept(body,{line,origin:observationOrigin}).metro;
    const diag=body.metroDiagnostics?.[line];
    if(diag?.state==='error'&&!next.length)throw Error('해당 호선 위치정보 조회 실패');
    rows=next;const valid=observedTrains(rows,line,dir);
@@ -69,5 +72,6 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
   }catch(e){if(!closed&&!closing){rows=[];stamp.textContent='갱신 실패';notice.textContent=e.message==='실시간 위치 API 조회 한도 초과'?e.message:'실시간 위치 조회 실패 · 다시 조회할 수 있습니다.';paint();}}
   finally{controller=null;if(!closed&&!closing){refresh.disabled=quota;schedule();}}
  }
+ const cached=liveObservationStore.read('metro',line);if(cached)rows=cached.rows;
  root.showModal();if(root.animate&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)motion=root.animate([{opacity:0},{opacity:1}],{duration:WINDOW_MOTION.open,easing:WINDOW_MOTION.easing});setDir(dir);void load();return {close};
 }

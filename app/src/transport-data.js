@@ -1,3 +1,5 @@
+import {busArrivalVehicleId} from './transit-live-context.mjs';
+import {parseSeoulArrivalTime} from './transport-freshness.js';
 /**
  * Seoul bus stationinfo sometimes returns a non-zero msgHeader and an
  * explicit "no results" message for an empty coordinate search. Treat it as
@@ -12,6 +14,8 @@ export function isSeoulBusNoResult(body){
     /(?:결과가\s*없습니다|조회\s*결과가\s*없|데이터가\s*없습니다|해당하는\s*자료가\s*없습니다)/.test(message);
 }
 
+const positiveOrder=value=>/^\d+$/.test(String(value??''))&&Number(value)>0?Number(value):null;
+function busReportedAt(value){const raw=String(value??'').trim();const normalized=/^\d{14}$/.test(raw)?raw.slice(0,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6,8)+' '+raw.slice(8,10)+':'+raw.slice(10,12)+':'+raw.slice(12,14):raw;const at=parseSeoulArrivalTime(normalized);return Number.isFinite(at)?new Date(at).toISOString():'';}
 // 서울시 공식 API 응답을 사용자 화면에 노출할 최소 필드만 정규화합니다.
 export function parseSeoulBusArrival(body){
   const raw=body?.msgBody?.itemList ?? body?.msgBody?.item ?? body?.itemList ?? [];
@@ -22,7 +26,14 @@ export function parseSeoulBusArrival(body){
     ...(x.routeType!=null ? {routeType:String(x.routeType)} : {}),
     destination:String(x.adirection??x.stNm??''),
     message:String(x.arrmsg1??x.arrmsg2??'도착정보 없음'),
-    nextMessage:String(x.arrmsg2??'').trim()
+    nextMessage:String(x.arrmsg2??'').trim(),
+    ...(busArrivalVehicleId(x.vehId1)?{arrivalVehicleId:busArrivalVehicleId(x.vehId1)}:{}),
+    ...(busArrivalVehicleId(x.vehId2)?{nextArrivalVehicleId:busArrivalVehicleId(x.vehId2)}:{}),
+    ...(positiveOrder(x.staOrd)?{arrivalStopOrder:positiveOrder(x.staOrd)}:{}),
+    ...(positiveOrder(x.sectOrd1)?{arrivalSectionOrder:positiveOrder(x.sectOrd1)}:{}),
+    ...(positiveOrder(x.sectOrd2)?{nextArrivalSectionOrder:positiveOrder(x.sectOrd2)}:{}),
+    ...(busReportedAt(x.repTm1)?{arrivalObservedAt:busReportedAt(x.repTm1)}:{}),
+    ...(busReportedAt(x.repTm2)?{nextArrivalObservedAt:busReportedAt(x.repTm2)}:{})
   }));
 }
 const SUBWAY_NAMES={1001:'1호선',1002:'2호선',1003:'3호선',1004:'4호선',1005:'5호선',1006:'6호선',1007:'7호선',1008:'8호선',1009:'9호선',1094:'신림선',1092:'우이신설선'};
@@ -34,7 +45,12 @@ export function parseSeoulSubwayArrival(body){
     const seconds=Number(x.barvlDt);
     let message=String(x.arvlMsg2||'정보 없음');
     if(Number.isFinite(seconds)&&seconds>0 && !/(?:\d+\s*분|\d+\s*초|곧|도착|진입|출발)/.test(message))message=`약 ${Math.ceil(seconds/60)}분 후 · ${message}`;
-    return {line,direction,directionType:String(x.updnLine||'').trim(),destination:String(x.bstatnNm||''),message};
+    const sourceMs=parseSeoulArrivalTime(x.recptnDt);
+    return {line,direction,directionType:String(x.updnLine||'').trim(),destination:String(x.bstatnNm||''),message,
+      ...(String(x.btrainNo??'').trim()?{trainNo:String(x.btrainNo).trim()}:{}),
+      ...(Number.isFinite(sourceMs)?{observedAt:new Date(sourceMs).toISOString()}:{}),
+      ...(x.arvlCd!=null?{arrivalStatus:String(x.arvlCd)}:{}),
+      ...(String(x.statnNm??'').trim()?{station:String(x.statnNm).trim()}:{})};
   });
 }
 

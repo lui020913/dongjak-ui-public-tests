@@ -10,7 +10,7 @@ export function routeVehicleGroups(stops,vehicles){
     const current=Number.isInteger(v.sectionOrder)&&v.sectionOrder>0?stops.findIndex(s=>s.seq===v.sectionOrder):-1;
     const candidate=current>=0&&current+1<stops.length?stops[current+1]:null;
     const byOrder=candidate&&candidate.seq===v.sectionOrder+1&&(!matches.length||matches.includes(candidate))?candidate:null;
-    const match=matches.length===1?matches[0]:byOrder;
+    const match=matches.length===1?(candidate&&candidate!==matches[0]?null:matches[0]):byOrder;
     if(!match||stops.indexOf(match)===0){unplaced.push(v);continue;}
     const seq=match.seq;
     if(!groups.has(seq))groups.set(seq,[]);
