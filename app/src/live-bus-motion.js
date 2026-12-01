@@ -83,13 +83,14 @@ export function sampleBusMotion(m,now){
 }
 // One bounded route cache per overlay; never fetch on animation frames.
 export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path'){
- const routes=new Map(),pending=new Map(),failed=new Map();let queue=[],active=0,closed=false;
- function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;
-  Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:AbortSignal.timeout(12000)})).then(async res=>{
-   if(!res.ok)throw Error('route unavailable');const data=await res.json();
-   if(String(data.routeId)!==id||!compile(data))throw Error('invalid route');
+ const routes=new Map(),pending=new Map(),failed=new Map(),controllers=new Map();let queue=[],active=0,closed=false;
+ function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;const controller=new AbortController();controllers.set(id,controller);const timeout=setTimeout(()=>controller.abort(),12000);
+  Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:controller.signal})).then(async res=>{
+   if(controller.signal.aborted||!res.ok)throw Error('route unavailable');const data=await res.json();
+   if(controller.signal.aborted||closed||String(data.routeId)!==id||!compile(data))throw Error('invalid route');
    if(routes.size>=40)routes.delete(routes.keys().next().value);routes.set(id,data);return data;
-  }).catch(()=>{failed.set(id,Date.now());return null;}).then(done).finally(()=>{active--;pending.delete(id);pump();});
+  }).catch(()=>{if(!controller.signal.aborted)failed.set(id,Date.now());return null;}).then(done).finally(()=>{clearTimeout(timeout);active--;controllers.delete(id);pending.delete(id);pump();});
  }}
- return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},destroy(){closed=true;for(const item of queue)item.done(null);queue=[];}};
+ function retain(ids){const wanted=new Set(ids.map(String));queue=queue.filter(item=>{if(wanted.has(item.id))return true;pending.delete(item.id);item.done(null);return false;});for(const [id,c] of controllers)if(!wanted.has(id))c.abort();}
+ return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
 }
