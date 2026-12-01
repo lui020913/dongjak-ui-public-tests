@@ -363,8 +363,8 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(!next||next.ok===false)throw new Error(next?.error||'실시간 차량 응답 오류');
       if(isMixedMetroQuota(next))metroQuotaUntil=Date.now()+metroQuotaRetryMs(next.metroQuota);
       if(quotaActive())next.metro=[];else if(modes.includes('metro'))metroQuotaUntil=0;
-      next.metro=modes.includes('metro')?preserveMetroEvents(next.metro||[],payload?.metro||[]):payload?.metro||[];
-      if(!modes.includes('bus'))next.bus=payload?.bus||[];
+      next.metro=modes.includes('metro')||(!onlyMode&&typeof opts.getVehicles==='function')?preserveMetroEvents(next.metro||[],payload?.metro||[]):payload?.metro||[];
+      if(!modes.includes('bus')&&(onlyMode||typeof opts.getVehicles!=='function'))next.bus=payload?.bus||[];
       previous=new Map(display.features.map(f=>[f.properties.id,f.geometry.coordinates]));
       busObservations=updateBusObservations(next.bus,busObservations);
       payload=next;lastUpdate=Date.now();if(opts.streamBuses){busIndex=indexBusCells(next.bus||[]);updateBusStream(true);}else updateBusMotion(next.bus,lastUpdate);render(true);clearTimeout(rendering);rendering=0;scheduleRender();
