@@ -3,7 +3,8 @@ import {partitionBuildingTile} from '../server/district-road-tile.mjs';
 import {createBuildingBundleLoader} from './native-building-bundle.mjs';
 const PREFIX='dj-building://';
 export const NATIVE_BUILDING_SOURCE='dj-native-building-stream';
-export const NATIVE_BUILDING_STAGE_MS=32;
+// One-frame stage gap instead of two; retain one active decode and all five stages.
+export const NATIVE_BUILDING_STAGE_MS=16;
 export const NATIVE_BUILDING_STAGES=5;
 export const NATIVE_BUILDING_CACHE_BYTES=32*1024*1024;
 const abortError=()=>new DOMException('Aborted','AbortError');
