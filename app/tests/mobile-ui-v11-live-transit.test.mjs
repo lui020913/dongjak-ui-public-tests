@@ -205,6 +205,14 @@ test('tracked bus popup survives a missing snapshot and resumes only the exact b
  assert.match(flatten(pop.node),/다음 역/);assert(!/GPS|수신|기준역|이동 방향|운행 상태/.test(flatten(pop.node)));
  events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');
  tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사1234',directionName:'공군호텔',nextStation:'대방역',etaMinutes:2,coordinates:A});
- pop=Popup.created.at(-1);assert.match(flatten(pop.node),/150.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\).*차량 번호.*1234/);
- assert(!/GPS|수신|실시간 위치 반영|보정|서울70사/.test(flatten(pop.node)));tracker.close();
+ pop=Popup.created.at(-1);assert.match(flatten(pop.node),/150.*1234호 버스.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\)/);
+ assert(!/GPS|수신|실시간 위치 반영|보정|서울70사|차량 번호/.test(flatten(pop.node)));tracker.close();
  });
+
+test('bus registration suffix appears in the heading without a separate body row',()=>{
+ const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());
+ tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사0012',nextStation:'공군호텔',coordinates:A});
+ const pop=Popup.created.at(-1),head=pop.node.children[0],details=pop.node.children[1];
+ assert.equal(head.children[0].textContent,'150');assert.equal(head.children[1].textContent,'0012호 버스');assert.equal(details.children.length,2);
+ tracker.close();tracker.open({id:'b',mode:'bus',name:'150',coordinates:A});assert.equal(Popup.created.at(-1).node.children[0].children[1].textContent,'버스');tracker.close();
+});

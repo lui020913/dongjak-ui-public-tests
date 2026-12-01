@@ -60,7 +60,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     const head=textNode(doc,'div','dj-live-train-head'),badge=textNode(doc,'span','dj-live-train-badge'),heading=textNode(doc,'strong','dj-live-train-title');
     head.append(badge,heading);
     const body=textNode(doc,'dl','dj-live-train-details'),values={};
-    for(const [key,label] of metro?[['destination','행선지'],['next','다음 역']]:[['destination','방면'],['next','다음 정류장'],['number','차량 번호']]){
+    for(const [key,label] of metro?[['destination','행선지'],['next','다음 역']]:[['destination','방면'],['next','다음 정류장']]){
       const row=textNode(doc,'div','dj-live-train-row'),dt=textNode(doc,'dt','',label),dd=textNode(doc,'dd','');
       row.append(dt,dd);body.append(row);values[key]=dd;
     }
@@ -70,12 +70,11 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       safeText(badge,metro?data.line||'지하철':data.name||'버스');
       badge.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(data.color||'')?data.color:'#526d64';
       badge.style.color=metro&&['4호선','9호선','신림선'].includes(data.line)?'#112421':'#fff';
-      const number=String(data.vehicleLabel||'').trim().replace(/호$/,'');
-      safeText(heading,metro?(data.planned?'예상 열차':number?number+'호 열차':'열차 번호 미제공'):(data.planned?'예상 버스':'버스'));
+      const number=metro?String(data.vehicleLabel||'').trim().replace(/호$/,''):vehicleNumberSuffix(data.vehicleLabel);
+      safeText(heading,metro?(data.planned?'예상 열차':number?number+'호 열차':'열차 번호 미제공'):(data.planned?'예상 버스':number?number+'호 버스':'버스'));
       safeText(values.destination,metro?destinationLabel(data.destination):data.destination||data.directionName||'확인 중');
       const next=data.nextStation||'';
       safeText(values.next,missing||data.trackingMissing?'확인 중':nextStopWithEta(next?(metro?stationLabel(next):next):'',data.etaMinutes));
-      if(values.number)safeText(values.number,vehicleNumberSuffix(data.vehicleLabel)||'미제공');
     };
     update(info);
     const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'min(286px, calc(100vw - 36px))',offset:16}).setLngLat(info.coordinates).setDOMContent(root).addTo(map);
