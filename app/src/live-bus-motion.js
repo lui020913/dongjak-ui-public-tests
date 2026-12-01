@@ -81,7 +81,8 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
   const speed=remaining/eta,age=Math.max(0,(m.started-at)/1000);
   if(remaining>=3&&speed>=.15&&speed<=22&&age<=60&&age<eta){
    const sampled=old?.data===match.data?sampleBusMotion(prior,m.started):null;
-   const initial=sampled?.meters!=null&&Math.abs(sampled.meters-match.meters)<=150?sampled.meters:match.meters;
+   const advanced=match.meters+match.sign*Math.min(remaining,speed*age);
+   const initial=sampled?.meters!=null&&Math.abs(sampled.meters-advanced)<=150&&Math.abs(sampled.meters-match.meters)<=150&&(match.sectionEnd-sampled.meters)*match.sign>=0?sampled.meters:advanced;
    const toStop=(match.sectionEnd-initial)*match.sign;
    if(toStop>0){
     const seconds=Math.max(1,eta-age);
@@ -93,6 +94,12 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
   }
  }
  if(eta===0)return m;
+ // A cached observation whose ETA has elapsed may reach the next confirmed stop,
+ // but must never continue to another section without a fresh observation.
+ if(!prior&&match?.confirmedSection&&match.sign&&Number.isFinite(eta)&&eta>0&&Number.isFinite(at)&&m.started-at>=eta*1000&&m.started-at<=45000){
+  const end=match.sectionEnd,remaining=(end-match.meters)*match.sign;
+  if(remaining>=0&&remaining/eta<=22)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,end),holdMeters:end,heading:tangent(match.data,end,match.sign)};
+ }
  // Learned duration is a fallback when no usable official ETA exists.
  // Remain within the last confirmed section; never cross an unobserved stop.
  const learned=match?.confirmedSection&&match.segmentKey?learning?.estimate(match.segmentKey):null;
@@ -100,7 +107,8 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
   const remaining=(match.sectionEnd-match.meters)*match.sign,length=Math.abs(match.sectionEnd-match.sectionStart),speed=length/learned.seconds,age=Math.max(0,(m.started-at)/1000);
   if(remaining>=3&&speed>=.15&&speed<=22&&age<=45){
    const initial=match.meters+match.sign*Math.min(remaining,speed*age),left=(match.sectionEnd-initial)*match.sign;
-   const duration=Math.min(45,left/speed);
+   const duration=Math.min(45-age,left/speed);
+   if(left<=.1)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,match.sectionEnd),holdMeters:match.sectionEnd};
    if(duration>0)return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+match.sign*speed*duration,duration:duration*1000,source:'learned-section',samples:learned.samples}};
   }
  }
@@ -159,13 +167,23 @@ export function sampleBusMotion(m,now){
  return {coordinates:m.target,meters:m.holdMeters??m.match?.meters,heading:m.heading,headingKnown:m.headingKnown,estimated:m.holdMeters!=null};
 }
 // One bounded route cache per overlay; never fetch on animation frames.
-export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path'){
- const routes=new Map(),pending=new Map(),failed=new Map(),controllers=new Map();let queue=[],active=0,closed=false;
+export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path',options={}){
+ let storage;try{storage=options.storage??(typeof window!=='undefined'?window.localStorage:null);}catch{}
+ const cacheKey='dj-bus-route-geometry-v1',maxBytes=400000,ttl=24*3600000,maxSaved=8;
+ const saved=new Map();
+ try{const raw=storage?.getItem(cacheKey)||'[]';if(raw.length<=maxBytes)for(const [id,entry] of JSON.parse(raw).slice(-maxSaved))if(/^\d{5,15}$/.test(id)&&entry?.at<=Date.now()&&Date.now()-entry.at<=ttl&&String(entry.route?.routeId)===id&&compile(entry.route))saved.set(id,entry);}catch{}
+ function persist(id,data){
+  if(!storage)return;
+  saved.delete(id);saved.set(id,{at:Date.now(),route:{routeId:id,coordinates:data.coordinates,stops:data.stops||[]}});
+  while(saved.size>maxSaved)saved.delete(saved.keys().next().value);
+  try{let raw=JSON.stringify([...saved]);while(raw.length>maxBytes&&saved.size){saved.delete(saved.keys().next().value);raw=JSON.stringify([...saved]);}storage.setItem(cacheKey,raw);}catch{}
+ }
+ const routes=new Map([...saved].map(([id,entry])=>[id,entry.route])),pending=new Map(),failed=new Map(),controllers=new Map();let queue=[],active=0,closed=false;
  function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;const controller=new AbortController();controllers.set(id,controller);const timeout=setTimeout(()=>controller.abort(),12000);
   Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:controller.signal})).then(async res=>{
    if(controller.signal.aborted||!res.ok)throw Error('route unavailable');const data=await res.json();
    if(controller.signal.aborted||closed||String(data.routeId)!==id||!compile(data))throw Error('invalid route');
-   if(routes.size>=40)routes.delete(routes.keys().next().value);routes.set(id,data);return data;
+   if(routes.size>=40)routes.delete(routes.keys().next().value);routes.set(id,data);persist(id,data);return data;
   }).catch(()=>{if(!controller.signal.aborted)failed.set(id,Date.now());return null;}).then(done).finally(()=>{clearTimeout(timeout);active--;controllers.delete(id);pending.delete(id);pump();});
  }}
  function retain(ids){const wanted=new Set(ids.map(String));queue=queue.filter(item=>{if(wanted.has(item.id))return true;pending.delete(item.id);item.done(null);return false;});for(const [id,c] of controllers)if(!wanted.has(id))c.abort();}

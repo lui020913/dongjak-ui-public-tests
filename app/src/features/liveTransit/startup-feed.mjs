@@ -24,3 +24,6 @@ export const startupBusFeed=createStartupBusFeed();
 export function busStartupUrl(endpoint='/api/transport/live-vehicles'){
  return endpoint+(endpoint.includes('?')?'&':'?')+'modes=bus';
 }
+
+export const startupSnapshotFeed=createStartupBusFeed({maxAgeMs:10000,timeoutMs:5000});
+export function transitSnapshotUrl(mode,endpoint='/api/transport/live-vehicles',routeIds=[]){return endpoint+(endpoint.includes('?')?'&':'?')+'modes='+encodeURIComponent(mode)+'&snapshot=1'+(mode==='bus'&&routeIds.length?'&routeIds='+encodeURIComponent(routeIds.join(',')):'');}

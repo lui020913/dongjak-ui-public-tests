@@ -1,4 +1,4 @@
-import {sharedDatabaseScope,readSharedProfiles,reserveLiveCall,blockLiveCalls,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
+import {sharedDatabaseScope,readSharedProfiles,readRecentTransit,reserveLiveCall,blockLiveCalls,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
 /** Seoul live vehicles — Cloudflare Pages GET /api/transport/live-vehicles.
  * No public credentials, no simulated data and no dependency on existing arrival handlers.
  * Seoul metro: realtimePosition; Seoul bus: getBusPosByRtid.
@@ -284,6 +284,14 @@ export async function onRequestGet({request,env={}}){
   const lines=METRO_LINES.filter(line=>requestedLines.includes(line)&&(!selectedLine||line===selectedLine));
   const manual=asCsv(env?.LIVE_TRANSIT_BUS_ROUTE_IDS).filter(id=>/^\d{6,12}$/.test(id)).slice(0,8);
   const stopIds=asCsv(env?.LIVE_TRANSIT_BUS_STATION_IDS||DEFAULT_STATIONS.join(',')).filter(id=>/^\d{5}$/.test(id)).slice(0,4);
+  if(query.get('snapshot')==='1'){
+    try{
+      const [busScopes,metroScopes]=sharedDb?await Promise.all([wantBus?readRecentTransit(sharedDb,'bus',selectedRoute?[selectedRoute]:contextRoutes.length?contextRoutes:manual):[],wantMetro?readRecentTransit(sharedDb,'metro',lines):[]]):[[],[]];
+      const observations={bus:Object.fromEntries(busScopes.map(x=>[x.scope,x.stamp])),metro:Object.fromEntries(metroScopes.map(x=>[x.scope,x.stamp]))};
+      const profiles=sharedDb?await readSharedProfiles(sharedDb,[...busScopes.map(x=>'bus:'+x.scope),...metroScopes.map(x=>'metro:'+x.scope)]):[];
+      return new Response(JSON.stringify({ok:true,cacheOnly:true,bus:busScopes.flatMap(x=>x.rows),metro:metroScopes.flatMap(x=>x.rows),observations,learning:{mode:sharedDb?'server':'local-fallback',profiles}}),{headers:{...headers,'Cache-Control':'no-store'}});
+    }catch{return new Response(JSON.stringify({ok:false,cacheOnly:true,bus:[],metro:[]}),{status:503,headers:{...headers,'Cache-Control':'no-store'}});}
+  }
   const warningCodes=[],metro=[],bus=[],metroDiagnostics={},busDiagnostics={},observations={bus:{},metro:{}};
   let quotaUntil=wantMetro?await metroQuotaUntil(request,metroKey):0;
   if(quotaUntil&&!wantBus)return metroQuotaResponse(quotaUntil,{metro:[],bus:[],warnings:['METRO_DAILY_QUOTA'],availability:{metro:!!metroKey,bus:!!busKey,busRoutes:0},metroDiagnostics:{quota:{state:'error',code:'PROVIDER_ERROR-337'}}});

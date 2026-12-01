@@ -117,3 +117,18 @@ export async function sharedDatabaseScope(db,mode,scope,ttl,load,isGood=()=>true
  }catch(error){if(usable)return usable;throw error;}
  finally{await statement(db,'UPDATE dj_transit_scope_v1 SET lease=0,token=\'\' WHERE id=? AND token=?',id,token).run().catch(()=>{});}
 }
+
+// Read-only fast path: no provider call, no lease or quota reservation.
+export async function readRecentTransit(db,mode,scopes=[],now=Date.now()){
+ if(!['bus','metro'].includes(mode))return [];
+ await initSharedTransit(db);
+ const age=mode==='bus'?45000:60000,ids=[...new Set(scopes)].slice(0,8).map(x=>mode+':'+x);
+ const args=[now-age,mode+':%'];
+ const where=ids.length?' AND id IN ('+ids.map(()=>'?').join(',')+')':'';
+ const result=await statement(db,'SELECT id,stamp,data FROM dj_transit_scope_v1 WHERE stamp>=? AND id LIKE ?'+where+' ORDER BY stamp DESC LIMIT 8',...args,...ids).all();
+ return (result.results||[]).flatMap(r=>{try{
+  const data=JSON.parse(r.data),scope=r.id.slice(mode.length+1);
+  const rows=(data.list||[]).filter(v=>{const t=epoch(v);return Number.isFinite(t)&&t<=now+10000&&now-t<=age;});
+  return rows.length?[{scope,rows,stamp:data.snapshotAt||new Date(r.stamp).toISOString()}]:[];
+ }catch{return [];}});
+}
