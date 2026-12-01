@@ -15,8 +15,8 @@ test('both live bus overlays use shared top-view icons with a direction-neutral 
  const rects=[];const g={beginPath(){},roundRect(...args){rects.push(args)},fill(){},stroke(){},arc(){},moveTo(){},lineTo(){},getImageData(){return {data:new Uint8Array(84*168*4)}}};
  const doc={createElement(){return {getContext(){return g}}}};
  topViewBusArt('branch','',false,doc);
- assert.ok(rects.some(a=>a[0]===19&&a[1]===15&&a[2]===46&&a[3]===12));
- assert.ok(rects.some(a=>a[0]===19&&a[1]===141&&a[2]===46&&a[3]===12));
+ assert.deepEqual(rects[0].slice(0,4),[13,55,58,58]);
+ assert.ok(rects.every(a=>a[3]<=58));
  assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-branch-neutral-5511',busIconSmall:'dj-live-topbus-branch-neutral'});
  assert.match(global,/busArt\?\{id:LIVE_BUS_LAYER,type:'symbol'/);
 });

@@ -160,7 +160,7 @@ test('live vehicle buttons select only one mode, including legacy dual-enabled s
  assert.deepEqual(toggleLiveVehicleSelection({metro:false,bus:true},'bus'),{metro:false,bus:false});
 });
 test('switching from metro to bus aborts the stale request and renders only buses even from a mixed provider response',async()=>{
- const map=mockMap(),requests=[];setDisplayedRailPaths(map,rendered);
+ const map=mockMap(),requests=[];map.zoom=17;setDisplayedRailPaths(map,rendered);
  const overlay=attachLiveTransitOverlay(map,{stationLines:routes,getVehicles:({signal,modes})=>new Promise(resolve=>requests.push({signal,modes,resolve}))});
  try{
   overlay.setModes({metro:true,bus:false});overlay.start();assert.deepEqual(requests[0].modes,['metro']);

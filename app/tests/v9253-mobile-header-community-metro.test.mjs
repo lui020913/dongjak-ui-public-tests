@@ -34,14 +34,15 @@ test('history presents categorical headings and keeps exact build metadata only 
  assert(!ui.includes("const versionHeading=el('h4','',displayVersion)"));
 });
 
-test('metro trains and beams require close zoom; bus retains its own threshold',()=>{
+test('metro trains and beams retain their threshold; bus requires closer zoom',()=>{
  const source=read('src/features/liveTransit/integrate.js');
  const layer=read('src/features/liveTransit/index.js');
  assert.match(source,/METRO_LIVE_MIN_ZOOM=13\.0/);
  assert.match(source,/minZoom:13\.2,metroMinZoom:METRO_LIVE_MIN_ZOOM,intervalMs:60000/);
  assert.match(layer,/minzoom:metroMinZoom/);
  assert.match(layer,/TRAIN_BEAM_LAYER/);
- assert.match(layer,/minzoom:minimumZoom/);
+ assert.match(layer,/minzoom:busMinZoom/);
+ assert.match(layer,/busMinZoom=Math.max\(minimumZoom,LIVE_BUS_MIN_ZOOM\)/);
 });
 
 test('onboarding crossfades retained painted slides and cancels stale transitions',()=>{

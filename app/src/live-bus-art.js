@@ -22,7 +22,8 @@ export function ensureNeutralBusImage(map){
 
 import {classifyBusRoute,BUS_CATEGORY_COLOR} from './bus-route-colors.mjs';
 
-export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],11,.65,16,1.25,19,1.5];
+export const LIVE_BUS_MIN_ZOOM=16.5;
+export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],16.5,.85,18,1.05,20,1.25];
 export const BUS_ICON_EXPRESSION=['step',['zoom'],['coalesce',['get','busIconSmall'],NEUTRAL_BUS_IMAGE],16,['coalesce',['get','busIcon'],NEUTRAL_BUS_IMAGE]];
 export function busArtCategory(route,type=''){
  const c=classifyBusRoute(route,type);
@@ -44,12 +45,20 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  const short=category==='village',top=short?20:5,bottom=short?148:163;
  const rr=(x,y,w,h,r,fill,stroke=null)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();}};
  const body=busArtColor(category),glass='#26343b';
+ // Until genuine travel direction is known, show a compact front-view vehicle, never a north-facing long bus.
+ if(!known){
+  rr(13,55,58,58,13,body,'rgba(23,38,45,.38)');
+  rr(20,63,44,19,5,glass);
+  rr(20,102,10,4,2,'#fff');rr(54,102,10,4,2,'#fff');
+  if(label){g.font='bold 22px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,42,92,49);}
+  const image=g.getImageData(0,0,width,height);return {width,height,data:new Uint8Array(image.data)};
+ }
  rr(13,top,58,bottom-top,13,body,'rgba(23,38,45,.38)');
  rr(20,top+8,44,bottom-top-16,9,body,'rgba(0,0,0,.12)');
  for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
  // The unknown-heading version has matching end caps instead of implying travel direction.
  const end=(y)=>rr(19,y,46,12,4,glass);
- end(top+10);if(!known)end(bottom-22);else{
+ end(top+10);{
   rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
   rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
  }
@@ -80,8 +89,21 @@ export function busObservationHeading(previous,current){
  if(!previous||!current||!(current.at>previous.at))return prior;
  const dx=(current.coord[0]-previous.coord[0])*Math.cos(current.coord[1]*Math.PI/180),dy=current.coord[1]-previous.coord[1];
  const distance=Math.hypot(dx,dy)*111000;
- if(!Number.isFinite(distance)||distance<8||distance>=3000)return prior;
+ if(!Number.isFinite(distance)||current.at-previous.at>180000||distance>=3000||distance/((current.at-previous.at)/1000)>35)return {heading:0,headingKnown:false};
+ if(distance<15)return prior;
  return {heading:(Math.atan2(dx,dy)*180/Math.PI+360)%360,headingKnown:true};
+}
+// Keep a movement anchor across short GPS steps; duplicate or out-of-order provider timestamps never replace it.
+export function advanceBusObservation(prior,current){
+ if(!prior||prior.routeId!==current.routeId)return {...current,heading:0,headingKnown:false};
+ if(current.at<=prior.at)return prior;
+ const anchor=prior.anchor??{coord:prior.coord,at:prior.at};
+ const elapsed=current.at-anchor.at;
+ const dx=(current.coord[0]-anchor.coord[0])*Math.cos(current.coord[1]*Math.PI/180),dy=current.coord[1]-anchor.coord[1];
+ const distance=Math.hypot(dx,dy)*111000;
+ if(elapsed>180000||distance>=3000||distance/(elapsed/1000)>35)return {...current,heading:0,headingKnown:false};
+ if(distance<15)return {...current,anchor,heading:prior.heading??0,headingKnown:prior.headingKnown===true};
+ return {...current,...busObservationHeading({...anchor,heading:prior.heading,headingKnown:prior.headingKnown},current)};
 }
 export function updateBusObservations(rows,previous=new Map()){
  const next=new Map();
@@ -89,8 +111,7 @@ export function updateBusObservations(rows,previous=new Map()){
   const coord=[Number(b.longitude),Number(b.latitude)],at=Date.parse(b.observedAt||b.receivedAt||'');
   if(!b.id||!coord.every(Number.isFinite)||!Number.isFinite(at))continue;
   const id=String(b.id),prior=previous.get(id);
-  if(prior&&at<=prior.at){next.set(id,prior);continue;}
-  next.set(id,{coord,at,...busObservationHeading(prior,{coord,at})});
+  next.set(id,advanceBusObservation(prior,{coord,at,routeId:String(b.routeId??'')}));
  }
  return next;
 }
