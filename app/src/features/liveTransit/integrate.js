@@ -1,3 +1,4 @@
+import {startupBusFeed,busStartupUrl} from './startup-feed.mjs';
 import {liveArrivalSummary} from '../../transit-live-context.mjs';
 import {setAttributeIfChanged} from '../../idle-ui-work.mjs';
 import {METRO_QUOTA_NOTICE} from './quota-state.js';
@@ -114,6 +115,10 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     if(text!==item.lastText){item.update(p);item.lastText=text;}
   }
   return {open,render,close,getSelectedVehicleId:()=>active?.id,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
+}
+export function prefetchDongjakLiveBus(app){
+ if(!app||app.dataset.tab!=='map'||app.dataset.baseBus==='off'||globalThis.document?.hidden)return;
+ try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');if(normalizeLiveVehicleSelection(saved).bus)void startupBusFeed.prefetch(busStartupUrl());}catch{}
 }
 const installedLiveTransit=new WeakMap();
 export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{},renderLab={}}){

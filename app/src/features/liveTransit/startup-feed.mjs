@@ -1,0 +1,26 @@
+// One early bus request per map startup, shared with the actual overlay.
+export function createStartupBusFeed({fetcher=(...args)=>globalThis.fetch(...args),now=Date.now,maxAgeMs=15000,timeoutMs=19000}={}){
+ let entry=null;
+ function prefetch(url){
+  if(entry?.url===url&&(entry.pending||now()-entry.completedAt<=maxAgeMs))return entry.promise;
+  const controller=new AbortController(),record={url,pending:true,completedAt:0,promise:null};
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  record.promise=Promise.resolve().then(()=>fetcher(url,{signal:controller.signal,cache:'no-store'})).then(response=>{
+   if(!response.ok)throw Error('startup bus HTTP '+response.status);
+   return response;
+  }).catch(()=>null).finally(()=>{clearTimeout(timer);record.pending=false;record.completedAt=now();});
+  entry=record;return record.promise;
+ }
+ async function take(url){
+  const record=entry;
+  if(!record||record.url!==url||!record.pending&&now()-record.completedAt>maxAgeMs)return null;
+  // Only the first consumer can take the prefetched network response.
+  entry=null;
+  return record.promise;
+ }
+ return {prefetch,take};
+}
+export const startupBusFeed=createStartupBusFeed();
+export function busStartupUrl(endpoint='/api/transport/live-vehicles'){
+ return endpoint+(endpoint.includes('?')?'&':'?')+'modes=bus';
+}

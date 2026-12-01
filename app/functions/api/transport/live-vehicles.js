@@ -287,10 +287,14 @@ export async function onRequestGet({request,env={}}){
     const tag=stopIds.join(',');
     if(discoveredRoutesCache.keyTag===tag&&discoveredRoutesCache.until>Date.now())busRoutes=discoveredRoutesCache.routes;
     else {
-      const groups=await Promise.allSettled(stopIds.map(id=>busRouteAtStop(routeKey||busKey,id)));
-      for(const group of groups)if(group.status==='rejected')warningCodes.push('BUS_ROUTE_DISCOVERY_UNAVAILABLE');
-      busRoutes=selectBusRoutes(groups.filter(x=>x.status==='fulfilled').map(x=>x.value),8);
-      if(busRoutes.length)discoveredRoutesCache={until:Date.now()+15*60_000,keyTag:tag,routes:busRoutes};
+      // Persist successful discovery across cold edge workers: no repeated stop lookup before each initial vehicle request.
+      const discovery=await sharedLiveScope(store,request,'bus-discovery',tag,900,async()=>{
+        const groups=await Promise.allSettled(stopIds.map(id=>busRouteAtStop(routeKey||busKey,id)));
+        return {routes:selectBusRoutes(groups.filter(x=>x.status==='fulfilled').map(x=>x.value),8),partial:groups.some(x=>x.status==='rejected')};
+      },value=>value.routes.length>0&&!value.partial);
+      busRoutes=discovery.routes;
+      if(discovery.partial)warningCodes.push('BUS_ROUTE_DISCOVERY_UNAVAILABLE');
+      if(busRoutes.length&&!discovery.partial)discoveredRoutesCache={until:Date.now()+15*60_000,keyTag:tag,routes:busRoutes};
     }
   }
   const tasks=[...metroTasks,...(wantBus&&busKey?busRoutes.map(async route=>{
