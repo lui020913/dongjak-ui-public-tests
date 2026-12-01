@@ -12,6 +12,10 @@ export function setHiddenIfChanged(node,hidden){
  if(!node||node.hidden===Boolean(hidden))return false;
  node.hidden=Boolean(hidden);return true;
 }
+export function setClassIfChanged(node,name,on){
+ if(!node?.classList||node.classList.contains(name)===Boolean(on))return false;
+ node.classList.toggle(name,Boolean(on));return true;
+}
 // MapLibre's WebGL/vehicle canvas and internal marker DOM cannot change
 // app panel layout. Never filter popup or map-control mutations.
 export function rendererOnlyMutation(record){

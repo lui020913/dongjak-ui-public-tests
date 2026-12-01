@@ -1,5 +1,6 @@
 /** v8.4.0 - one coherent mobile shell state: home, panels, search, hints and theme consent. */
 import './v840-coordinated-ui.css';
+import {setClassIfChanged,setHiddenIfChanged} from './idle-ui-work.mjs';
 import {MAP_TIP_MESSAGES,PRIMARY_PANELS,TRANSIENT_PANELS,hasOpenMapWindow,normalizeBottomTabs} from './v840-ui-core.js';
 export {MAP_TIP_MESSAGES,hasOpenMapWindow,normalizeBottomTabs} from './v840-ui-core.js';
 export function installCoordinatedShell(doc=document,win=window){
@@ -44,19 +45,19 @@ export function installCoordinatedShell(doc=document,win=window){
    if(hideTimer){win.clearTimeout(hideTimer);hideTimer=0;}
    if(app.dataset.djUserTipDismissed==='true'||app.dataset.djPriVisible==='true')return;
    if(label.hidden){
-     label.hidden=false;label.classList.remove('is-visible');
-     (win.requestAnimationFrame||((fn)=>win.setTimeout(fn,0)))(()=>{if(!disposed&&isIdleMap()){label.classList.add('is-visible');scheduleTipDeadline();}});
-   }else label.classList.add('is-visible');
+     setHiddenIfChanged(label,false);setClassIfChanged(label,'is-visible',false);
+     (win.requestAnimationFrame||((fn)=>win.setTimeout(fn,0)))(()=>{if(!disposed&&isIdleMap()){setClassIfChanged(label,'is-visible',true);scheduleTipDeadline();}});
+   }else setClassIfChanged(label,'is-visible',true);
  };
  const hideTip=()=>{
    // A sheet owns the screen immediately; do not leave a floating hint under its edge.
    if(app.dataset.communityPicking==='true'||app.dataset.djPriVisible==='true'||hasOpenMapWindow(doc,app)){
      if(hideTimer){win.clearTimeout(hideTimer);hideTimer=0;}
-     label.classList.remove('is-visible');label.hidden=true;return;
+     setClassIfChanged(label,'is-visible',false);setHiddenIfChanged(label,true);return;
    }
    if(label.hidden||hideTimer)return;
-   label.classList.remove('is-visible');
-   hideTimer=win.setTimeout(()=>{hideTimer=0;if(!label.classList.contains('is-visible'))label.hidden=true;},240);
+   setClassIfChanged(label,'is-visible',false);
+   hideTimer=win.setTimeout(()=>{hideTimer=0;if(!label.classList.contains('is-visible'))setHiddenIfChanged(label,true);},240);
  };
  const advanceTip=()=>{
    const next=(tip+1)%MAP_TIP_MESSAGES.length;
@@ -115,7 +116,7 @@ export function installCoordinatedShell(doc=document,win=window){
  const onDocumentVisibility=()=>{scheduleTipDeadline();if(!doc.hidden)sync();};
  doc.addEventListener('visibilitychange',onDocumentVisibility);
  const selectedMap=()=>{
-   if(win.matchMedia('(max-width:699px)').matches){delete app.dataset.djUserTipDismissed;label.classList.remove('is-visible');label.hidden=true;}
+   if(win.matchMedia('(max-width:699px)').matches){delete app.dataset.djUserTipDismissed;setClassIfChanged(label,'is-visible',false);setHiddenIfChanged(label,true);}
    const picker=doc.getElementById('admin-dong-picker');if(picker)picker.hidden=true;
    const overview=doc.getElementById('overview-sheet');if(overview)overview.hidden=true;
    sync();
