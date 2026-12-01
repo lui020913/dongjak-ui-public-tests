@@ -11,11 +11,11 @@ concurrency:
   group: thermal-isolated-preview
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 05296fd89c4749a737c4c7fa22a0cd15ad025388
-  BASE_SHA: 7ffb20e55e0cbea914f269f3031a315003bf49e5
-  VERIFIED_CI_RUN: '46552232422'
-  VERIFIED_TRACE_RUN: '46552257872'
-  TRACE_SHA: 667fbcb21e59913bd4b894a3cbc78c990a2319c5
+  CANDIDATE_SHA: 67ff38f57a6af581bf32e3fdad985fefd1567a77
+  BASE_SHA: 588a54688c74109bb36d4c49289f20596738da78
+  VERIFIED_CI_RUN: '46559085915'
+  VERIFIED_TRACE_RUN: '46559118716'
+  TRACE_SHA: 6677f37956e72fb03e6e044c671291035d862ae4
 jobs:
   verify:
     if: github.actor == 'lui020913' && github.repository == 'lui020913/dongjak-ui-public-tests' && github.ref == 'refs/heads/main'
@@ -31,7 +31,7 @@ jobs:
           # Never deploy an unverified, failed, canceled, or superseded candidate.
           for n in $(seq 1 240); do
             run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_CI_RUN")"
-            printf '%s' "$run" | jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="fix/thermal-idle-render-lab-20261201" and .event=="pull_request" and .path==".github/workflows/public-app-pr.yml" and any(.pull_requests[]; .number==661 and .head.sha==$sha)' >/dev/null
+            printf '%s' "$run" | jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="fix/thermal-integrated-v6-20261201" and .event=="pull_request" and .path==".github/workflows/public-app-pr.yml" and any(.pull_requests[]; .number==667 and .head.sha==$sha)' >/dev/null
             if [ "$(printf '%s' "$run" | jq -r .status)" = completed ]; then
               printf '%s' "$run" | jq -e '.conclusion=="success"' >/dev/null
               break
@@ -53,7 +53,7 @@ jobs:
           done
           printf '%s' "$trace" | jq -e '.status=="completed" and .conclusion=="success"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/thermal-render-lab-paired.yml?ref=$TRACE_SHA" | jq -r .content | base64 -d | grep -F "ref: $CANDIDATE_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46552232384" | jq -e --arg sha "$CANDIDATE_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46559085997" | jq -e --arg sha "$CANDIDATE_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
           # A transient GitHub compare HTTP 500 previously blocked a verified
           # candidate. Retry the same allowlist check, never bypass it.
           changed=''
@@ -61,7 +61,7 @@ jobs:
             if changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$CANDIDATE_SHA")"; then break; fi
             sleep 5
           done
-          printf '%s' "$changed" | jq -e '([.files[].filename]|sort)==["app/src/base-layer-controls.js","app/src/bus-stop-dedup.js","app/src/features/liveTransit/demand-render.mjs","app/src/features/liveTransit/independent-vehicles.mjs","app/src/features/liveTransit/index.js","app/src/features/liveTransit/integrate.js","app/src/hangang-bridge-labels.js","app/src/main.js","app/src/native-building-stream.mjs","app/src/render-idle-lab.mjs","app/src/transport-map.js","app/src/ui-environment.js","app/tests/render-idle-lab.test.mjs"]' >/dev/null
+          printf '%s' "$changed" | jq -e '([.files[].filename]|sort)==["app/src/base-layer-controls.js","app/src/bus-stop-dedup.js","app/src/bus-stop-label-theme.js","app/src/features/liveTransit/demand-render.mjs","app/src/features/liveTransit/independent-vehicles.mjs","app/src/features/liveTransit/index.js","app/src/features/liveTransit/integrate.js","app/src/hangang-bridge-labels.js","app/src/main.js","app/src/native-building-stream.mjs","app/src/render-idle-lab.mjs","app/src/safety-layers.js","app/src/transport-map.js","app/src/ui-environment.js","app/tests/render-idle-lab.test.mjs"]' >/dev/null
   build:
     needs: verify
     runs-on: ubuntu-24.04
