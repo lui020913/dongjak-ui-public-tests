@@ -35,7 +35,7 @@ export function installCoordinatedShell(doc=document,win=window){
  guideToggle.addEventListener('click',onGuideToggle);
  tipGuide.append(guideToggle,guideList);
  if(guide){const body=guide.querySelector('.dj856-guide-body');const anchor=body?.querySelector('.map-gesture-guide-remember');if(anchor)anchor.before(tipGuide);else (body||guide).append(tipGuide);}
- let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,disposed=false;
+ let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,tipDeadlineTimer=0,disposed=false;
  label.hidden=true;
  const isIdleMap=()=>app.dataset.tab==='map'&&app.dataset.communityPicking!=='true'&&app.dataset.djPriVisible!=='true'&&!hasOpenMapWindow(doc,app)
    &&app.dataset.dj860AutoResolved==='true'&&app.dataset.djHudGuideHandoff!=='true'
@@ -45,7 +45,7 @@ export function installCoordinatedShell(doc=document,win=window){
    if(app.dataset.djUserTipDismissed==='true'||app.dataset.djPriVisible==='true')return;
    if(label.hidden){
      label.hidden=false;label.classList.remove('is-visible');
-     (win.requestAnimationFrame||((fn)=>win.setTimeout(fn,0)))(()=>{if(!disposed&&isIdleMap())label.classList.add('is-visible');});
+     (win.requestAnimationFrame||((fn)=>win.setTimeout(fn,0)))(()=>{if(!disposed&&isIdleMap()){label.classList.add('is-visible');scheduleTipDeadline();}});
    }else label.classList.add('is-visible');
  };
  const hideTip=()=>{
@@ -68,6 +68,7 @@ export function installCoordinatedShell(doc=document,win=window){
      tip=next;tipText.textContent=MAP_TIP_MESSAGES[tip];
      tipText.classList.remove('dj852-tip-copy-fade');
      label.dataset.djTipReadUntil=String(Date.now()+10000);
+     scheduleTipDeadline();
    };
    if(!visible){updateText();return;}
    // Keep the TIP pill itself visible; fade only its changing sentence.
@@ -82,6 +83,7 @@ export function installCoordinatedShell(doc=document,win=window){
      normalizeBottomTabs(doc,app);
      if(isIdleMap()&&app.dataset.djUserTipDismissed!=='true')showTip();
      else hideTip();
+     scheduleTipDeadline();
    });
  };
  const onCommunityPickerVisibility=()=>{if(app.dataset.communityPicking==='true')hideTip();else sync();};
@@ -97,17 +99,21 @@ export function installCoordinatedShell(doc=document,win=window){
  observers.push(panelObserver);
  app.addEventListener('transitionend',sync,true);
  app.addEventListener('animationend',sync,true);
- const interval=win.setInterval(()=>{
-   // Avoid needless layout work and compositing when the map is hidden,
-   // the tab is not Map, or the vulnerability overlay owns the viewport.
-   if(doc.hidden||app.dataset.tab!=='map'||app.dataset.djPriVisible==='true'||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer)return;
-   if(!label.dataset.djTipReadUntil){label.dataset.djTipReadUntil=String(Date.now()+10000);return;}
-   if(Date.now()<Number(label.dataset.djTipReadUntil))return;
-   // Keep the hint continuously available on an unobstructed map. Only its
-   // text cross-fades after the entire sentence has been available to read.
-   advanceTip();
-   sync();
- },500);
+ // Schedule at the actual reading deadline instead of polling twice a second.
+ function scheduleTipDeadline(){
+   if(tipDeadlineTimer){win.clearTimeout(tipDeadlineTimer);tipDeadlineTimer=0;}
+   if(disposed||doc.hidden||app.dataset.tab!=='map'||app.dataset.djPriVisible==='true'||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer)return;
+   if(!label.dataset.djTipReadUntil)label.dataset.djTipReadUntil=String(Date.now()+10000);
+   const deadline=Number(label.dataset.djTipReadUntil);
+   tipDeadlineTimer=win.setTimeout(()=>{
+     tipDeadlineTimer=0;
+     if(disposed||doc.hidden||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer)return;
+     if(Date.now()<Number(label.dataset.djTipReadUntil)){scheduleTipDeadline();return;}
+     advanceTip();sync();
+   },Math.max(0,deadline-Date.now()));
+ }
+ const onDocumentVisibility=()=>{scheduleTipDeadline();if(!doc.hidden)sync();};
+ doc.addEventListener('visibilitychange',onDocumentVisibility);
  const selectedMap=()=>{
    if(win.matchMedia('(max-width:699px)').matches){delete app.dataset.djUserTipDismissed;label.classList.remove('is-visible');label.hidden=true;}
    const picker=doc.getElementById('admin-dong-picker');if(picker)picker.hidden=true;
@@ -145,7 +151,8 @@ export function installCoordinatedShell(doc=document,win=window){
    win.removeEventListener('dongjak:community-picker-visibility',onCommunityPickerVisibility);
    app.removeEventListener('transitionend',sync,true);
    app.removeEventListener('animationend',sync,true);
-   observers.forEach(o=>o.disconnect());win.clearInterval(interval);
+   observers.forEach(o=>o.disconnect());if(tipDeadlineTimer)win.clearTimeout(tipDeadlineTimer);
+   doc.removeEventListener('visibilitychange',onDocumentVisibility);
    doc.removeEventListener('click',afterClose);
    mapNavButton?.removeEventListener('click',selectedMap);
    search?.removeEventListener('focusin',sync);

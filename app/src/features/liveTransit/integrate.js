@@ -222,7 +222,9 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
   observer.observe(app,{attributes:true,attributeFilter:['data-tab']});
   const onBase=()=>sync();document.addEventListener('dongjak-base-layer-change',onBase);
   const onVisibility=()=>sync();document.addEventListener('visibilitychange',onVisibility);
+  const onCovered=event=>overlay.setPresentationPaused(event.detail?.covered===true);
+  window.addEventListener('dongjak:composer-map-covered',onCovered);
   sync();
-  const handle={overlay,sync,destroy:()=>{observer.disconnect();document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
+  const handle={overlay,sync,destroy:()=>{observer.disconnect();window.removeEventListener('dongjak:composer-map-covered',onCovered);document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
   installedLiveTransit.set(map,handle);return handle;
 }
