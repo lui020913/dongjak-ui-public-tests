@@ -41,8 +41,8 @@ test('invisible zoom avoids repeated district checks and source writes; zooming 
  assert.equal(checks,before);assert.equal(source.writes,writes);
  map.zoom=17;map.events.get('zoom')();await wait(35);
  assert(checks>before);assert.equal(source.data.features[0].id,'b');
- map.zoom=16;map.events.get('zoom')();await wait(35);
- assert.equal(map.getLayer('dongjak-live-bus-v827').minzoom,16.5);
+ map.zoom=15;map.events.get('zoom')();await wait(35);
+ assert.equal(map.getLayer('dongjak-live-bus-v827').minzoom,15.7);
  // Below all visible thresholds the retained snapshot is deliberately not repainted.
  assert.equal(map.getLayer('dongjak-live-bus-v827').minzoom>map.zoom,true);
  }finally{overlay.destroy();}
