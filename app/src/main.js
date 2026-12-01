@@ -91,7 +91,7 @@ import {loadBuildingTileFeatures} from './building-assets.js';
 import {createBuildingCoverage,uniqueHighRiseFootprints,buildingModeVisibility,nextBuildingPitchMode} from './building-coverage.js';
 import {isDisplayBuilding,partitionDisplayBuildings} from './building-display-detail.js';
 import {greenBuildingFilterEnabled,partitionGreenReview} from './green-building-filter.js';
-import {nearestBuildingSheets} from './building-prewarm.js';
+import {nearestBuildingSheets,predictBuildingWarmSheet} from './building-prewarm.js';
 import {prepareBuildingChunks,nextBuildingStage,waitForBuildingSource,BUILDING_STAGE_GAP_MS,BUILDING_MOVING_START_MS,allowMovingBuildingLoad,createBuildingStageScheduler,yieldBuildingFrame,coalesceBuildingOwnership,createBuildingWarmCache,createBuildingOwnershipHandoff} from './progressive-building-stream.mjs';
 import {installSafetyLayers,installBridgeDeck} from './safety-layers.js';
 import {installMapOrientationControls,installNeighborDistrictLabels,installDecorativeParkTrees} from './map-polish.js';
@@ -896,17 +896,17 @@ function getVisibleBBox(){
 }
 // Bounded warm cache for parsed GIS sheets: network/worker work during motion.
 // Normal-profile phones publish one visible sheet at a time even during motion.
-const warmBuildingSheets=createBuildingWarmCache(sheet=>loadBuildingTileFeatures(sheet),{limit:4});let warmBuildingBusy=false,lastBuildingWarmAt=0,lastBuildingWarmViewport='';
+const warmBuildingSheets=createBuildingWarmCache(sheet=>loadBuildingTileFeatures(sheet),{limit:4});let warmBuildingBusy=false,lastBuildingWarmAt=0,lastBuildingWarmViewport='',lastBuildingWarmSample=null;
 function warmBuildingSheet(sheet){return warmBuildingSheets.load(sheet);}
 async function prefetchMovingBuilding(){
  if(!djPhone||document.hidden||djRenderBudget.isEconomy()||!mapReady||!boundaryGeometry||!baseBuildingsVisible||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||warmBuildingBusy||Date.now()-lastBuildingWarmAt<350)return;
  lastBuildingWarmAt=Date.now();warmBuildingBusy=true;
  try{
    const manifest=await ensureBuildingManifest();if(document.hidden)return;
-   const c=map.getCenter(),b=getVisibleBBox(),key=b.map(v=>v.toFixed(4)).join('/');
-   if(key===lastBuildingWarmViewport)return;
-   const candidates=manifest.sheets.filter(s=>intersects(s.bbox,b)&&!loadedBuildingTiles.get(s.sheet)?.complete&&!buildingLoading.has(s.sheet)&&!warmBuildingSheets.has(s.sheet));
-   const sheet=nearestBuildingSheets({sheets:candidates},[c.lng,c.lat],1)[0];
+   const c=map.getCenter(),b=getVisibleBBox(),current={lng:c.lng,lat:c.lat,zoom:map.getZoom(),at:Date.now()},prior=lastBuildingWarmSample;lastBuildingWarmSample=current;
+   const key=b.map(v=>v.toFixed(4)).join('/');
+   const candidates=manifest.sheets.filter(s=>!loadedBuildingTiles.get(s.sheet)?.complete&&!buildingLoading.has(s.sheet)&&!warmBuildingSheets.has(s.sheet));
+   const sheet=predictBuildingWarmSheet(candidates,b,[c.lng,c.lat],prior,current);
    // Memoize only an exhausted viewport; do not delay the next needed sheet.
    if(sheet)await warmBuildingSheet(sheet);else lastBuildingWarmViewport=key;
  }catch{}finally{warmBuildingBusy=false;}
@@ -1076,7 +1076,7 @@ async function loadVisibleBuildingSheets(){
 }
 map.on('movestart',()=>{if(!buildingMotionAllowed())buildingLoadScheduler.cancel();else scheduleBuildingLoad();});
 map.on('move',()=>{if(djPhone){void prefetchMovingBuilding();scheduleBuildingLoad();}});
-map.on('moveend',scheduleBuildingLoad);
+map.on('moveend',()=>{lastBuildingWarmSample=null;scheduleBuildingLoad();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){buildingLoadScheduler.cancel();clearTimeout(buildingRetryTimer);}else{lastBuildingWarmViewport='';scheduleBuildingLoad();}});
 map.on('zoomend',()=>{syncTiltWithBuildings();});
 // Preserve the loaded building representation during pan, rotation and pitch.

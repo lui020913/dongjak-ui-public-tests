@@ -36,7 +36,7 @@ export function createDataLayerFader(map, { duration=DATA_LAYER_FADE_MS, reduceM
     // An already hidden layer must stay hidden; do not schedule a fade-out
     // that could cause a fast following 'show' to miss its visibility update.
     if(!visible && state.hidden){
-      map.setLayoutProperty?.(layerId,'visibility','none');
+      if(map.getLayoutProperty?.(layerId,'visibility')!=='none')map.setLayoutProperty?.(layerId,'visibility','none');
       return;
     }
     const immediate=duration===0 || reduceMotion() || !props || typeof map.setPaintProperty!=='function';
