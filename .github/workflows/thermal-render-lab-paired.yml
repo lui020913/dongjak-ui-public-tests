@@ -1,4 +1,4 @@
-name: Integrated thermal v6 settled idle and moving train
+name: Production thermal v6 default launch and moving train
 on:
   pull_request:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - uses: actions/checkout@v4
         with:
-          ref: 67ff38f57a6af581bf32e3fdad985fefd1567a77
+          ref: 2c422678dc2a4d23b25677dc7f256d2f189d75dd
           path: candidate
           persist-credentials: false
       - name: Rebuild exact candidate with temporary QA access only
@@ -35,7 +35,7 @@ jobs:
           a='installSolidMapLines(map);'
           b='try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}'
           assert s.count(a)==1 and s.count(b)==1
-          p.write_text(s.replace(a,'globalThis.__qaMap=map;\n'+a).replace(b,b.replace('try{installDongjakLiveTransit','try{globalThis.__qaLive=installDongjakLiveTransit')))
+          p.write_text(s.replace(a,'globalThis.__qaMap=map;\n'+a).replace(b,b.replace('try{installDongjakLiveTransit','try{globalThis.__qaLive=installDongjakLiveTransit')).replace('const labDiagnostics=installRenderLabDiagnostics(map,app,djRenderLab);','globalThis.__qaActualFlags={...djRenderLab};\nconst labDiagnostics=installRenderLabDiagnostics(map,app,{...djRenderLab,enabled:true});').replace('renderLab:djRenderLab','renderLab:{...djRenderLab,enabled:true}'))
           PY
           npm ci --no-audit --no-fund
           npm run build -- --minify false
@@ -54,7 +54,7 @@ jobs:
           const origin='http://127.0.0.1:4195';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
           const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
-          const report={origin,notes:'Exact 67ff38f candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
+          const report={origin,notes:'Exact 2c42267 candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
           const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
           async function sample(mode,scenario){
             const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
@@ -68,7 +68,7 @@ jobs:
             const page=await ctx.newPage(),errors=[];
             page.on('pageerror',error=>errors.push(String(error.message).slice(0,300)));
             try{
-              await page.goto(origin+'/?render-lab='+mode,{waitUntil:'domcontentloaded',timeout:60000});
+              await page.goto(mode==='all'?origin+'/':origin+'/?render-lab='+mode,{waitUntil:'domcontentloaded',timeout:60000});
               const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});
               if(await menu.isVisible()){await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();await menu.waitFor({state:'hidden'});}
               const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
@@ -94,6 +94,9 @@ jobs:
               else await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
               const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),zoom:window.__qaMap.getZoom(),status:window.__qaLive.overlay.getStatus(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
               assert.equal(initial.diagnostic.flags.enabled,true);
+              const actual=await page.evaluate(()=>({flags:window.__qaActualFlags,query:location.search}));
+              if(mode==='all'){assert.equal(actual.query,'');assert.deepEqual(actual.flags,{enabled:false,idle:true,vehicles:true,terrain:true,buildings:true});}
+              else assert.deepEqual(actual.flags,{enabled:true,idle:false,vehicles:false,terrain:false,buildings:false});
               assert.equal(initial.diagnostic.flags.idle,mode==='all');
               assert.equal(initial.diagnostic.pitch,0);
               assert.equal(initial.diagnostic.terrain,mode==='baseline');
@@ -175,6 +178,7 @@ jobs:
             });
             report.pairs=pairs;persist();console.log('RENDER_LAB_COMPARISON',JSON.stringify(pairs));
             assert.ok(pairs.every(p=>p.comparable),'Missing or unmatched render samples');
+            assert.ok(report.samples.length===4&&report.samples.every(s=>s.result&&!s.error&&!s.pageErrors.length),'No failed or partially recorded samples');
             for(const sample of report.samples.filter(s=>s.result)){
               const c=sample.result.trace.counts;
               const bridge=(c['map.setPaintProperty:dj-hangang-bridge-geometry-labels.text-halo-width']||0)+(c['map.setPaintProperty:dj-hangang-bridge-osm-labels.text-halo-width']||0);
