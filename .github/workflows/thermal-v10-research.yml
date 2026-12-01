@@ -1,0 +1,35 @@
+name: Thermal v10 isolated worker and compositor research
+on:
+  pull_request:
+    branches: [main]
+    paths: ['app/tests/thermal-v10-*.mjs', '.github/workflows/thermal-v10-research.yml']
+permissions:
+  contents: read
+jobs:
+  road-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node app/tests/thermal-v10-worker-research.mjs
+  tip-compositor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - working-directory: app
+        run: npm ci --no-audit --no-fund
+      - working-directory: app
+        run: npx playwright install --with-deps chromium webkit
+      - working-directory: app
+        run: node tests/thermal-v10-tip-research.mjs
