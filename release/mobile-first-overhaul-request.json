@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.310",
+  "application_version": "9.2.311",
   "public_work_branch": "main",
-  "purpose": "PR #672 발열 v6 정지 지도 반복 렌더링 감소 및 독립 차량 캔버스, 기존 DPR·LOD 유지. PR #674 버스 대형 노선번호·램프·추적·연속 이동, #677·#678 작성창 입력 및 위치 선택 복귀 개선, #675 진단 로그로 확인한 레거시 탭 초기화 충돌 수정. 최종 통합 ce11441c 소스 CI 46579805391 전체 38/38, 보호 호환 46579805284 성공, 동일 실패 브라우저 테스트 46579810599 Chromium·WebKit 2/2 성공. main 병합 860340d27fdbb2ad75e24cb9398bd65beddd7303 기반. 기존 보호 Preview·phone QA·Production 검증 유지. 실제 기기 온도 미측정.",
-  "attempt": 560,
+  "purpose": "PR #680 버스 독립 Canvas에서 진행방향 미확인 시 도로 회전각 무시하는 오류 수정. 도로 축과 진행방향 확실성 분리, 정차 시 이전 방향 보존, 기존 발열 및 스트리밍 유지. 소스 CI 46582369842 38/38 및 보호 호환 46582369705 성공. main 병합 8fad7a45a2c05afa2615009a78d9ff293164b879. 보호 Preview·phone QA·Production 검증 유지. 실기기 미확인.",
+  "attempt": 561,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
