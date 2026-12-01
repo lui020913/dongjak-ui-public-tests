@@ -11,7 +11,7 @@ export async function onRequestGet({request,env}){
    if(!Number.isSafeInteger(max)||max<1||max>2000||!Number.isSafeInteger(offset)||offset<0||offset>100000)
      return reply({ok:false,message:'limit 또는 offset 값이 올바르지 않습니다.'},400,'no-store');
    const category=params.get('category')||'',q=(params.get('q')||'').trim();
-   const allowed=['','약국','동물약국','음식점','카페','휴게음식점','편의점'];
+   const allowed=['','약국','동물약국','음식점','카페','휴게음식점','편의점','병원','의원','제과점'];
    if(!allowed.includes(category)||q.length>80)return reply({ok:false,message:'검색 조건이 올바르지 않습니다.'},400,'no-store');
    const args=[],predicates=[];
    if(category){predicates.push('category=?');args.push(category);}
@@ -44,14 +44,16 @@ export async function onRequestGet({request,env}){
    // Optional evidence is bounded to the existing viewport/category query.
    // If the migration is absent, the source stale, or the set truncated, fail open.
    let closureEvidence=[];
-   if(params.get('includeClosed')==='1'&&bbox&&category&&!q&&offset===0){
+   if(params.get('includeClosed')==='1'&&((bbox&&category&&!q)||q.length>=2)&&offset===0){
      try{
-       const sources={약국:'pharmacy',동물약국:'animal_pharmacy',음식점:'restaurant',카페:'cafe',휴게음식점:'cafe',편의점:'cafe'};
-       const source=sources[category],s=(status.results||[]).find(x=>x.source_id===source);
-       const age=Date.now()-Date.parse(s?.last_success||'');
-       if(source&&s?.status==='ok'&&Number.isFinite(age)&&age>=0&&age<=72*3600000){
-         const rows=await db.prepare('SELECT name,category,lng,lat,address FROM seoul_facility_closed'+where+' ORDER BY id LIMIT 2001').bind(...args).all();
-         if((rows.results||[]).length<=2000)closureEvidence=rows.results||[];
+       const sources={약국:'pharmacy',동물약국:'animal_pharmacy',음식점:'restaurant',카페:'cafe',휴게음식점:'cafe',편의점:'cafe',병원:'hospital',의원:'clinic',제과점:'bakery'};
+       const fresh=new Set((status.results||[]).filter(s=>{
+         const age=Date.now()-Date.parse(s.last_success||'');
+         return s.status==='ok'&&Number.isFinite(age)&&age>=0&&age<=72*3600000;
+       }).map(s=>s.source_id));
+       if((category?fresh.has(sources[category]):fresh.size>0)&&(!q||(result.results||[]).length<max)){
+         const rows=await db.prepare('SELECT name,category,lng,lat,address,source_id FROM seoul_facility_closed'+where+' ORDER BY id LIMIT 2001').bind(...args).all();
+         if((rows.results||[]).length<=2000)closureEvidence=(rows.results||[]).filter(p=>fresh.has(p.source_id)).map(({source_id,...p})=>p);
        }
      }catch{/* Preserve the existing API until the D1 migration is applied. */}
    }

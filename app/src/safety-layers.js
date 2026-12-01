@@ -1,3 +1,4 @@
+import {isUnavailableFacility,facilityOsmCategory} from './facility-display-names.js';
 import {koreanOSMName} from './korean-labels.js';
 import {registerFacilityIcons,iconName} from './v912-poi-presentation.js';
 import {openPlaceDetails} from './place-details.js';
@@ -82,6 +83,7 @@ export function safetyFeatures(elements, isInside, mode) {
     const pos = e.center || e;
     const lng = Number(pos.lon), lat = Number(pos.lat);
     if (!Number.isFinite(lng) || !Number.isFinite(lat) || isInside(lng,lat) !== true) continue;
+    if(mode!=='crossing'&&isUnavailableFacility({name,category:facilityOsmCategory(tags),lng,lat,address:String(tags['addr:full']||[tags['addr:city'],tags['addr:district'],tags['addr:street'],tags['addr:housenumber']].filter(Boolean).join(' ')),source:'© OpenStreetMap 기여자'}))continue;
     const key = `${e.type}/${e.id}`;
     if (used.has(key)) continue;
     used.add(key);

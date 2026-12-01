@@ -17,3 +17,25 @@ export function closureFilter(closed=[],active=[]){
  for(const [records,map] of [[closed,index],[active,live]])for(const p of records){const k=identity(p);if(!map.has(k))map.set(k,[]);map.get(k).push(p);}
  return p=>!(live.get(identity(p))||[]).some(a=>matches(a,p))&&(index.get(identity(p))||[]).some(c=>matches(c,p));
 }
+
+// Keep only recent, bounded viewport and explicit-search snapshots. No storage,
+// network calls or map frame work here; never use search absence as evidence.
+const cache=new Map();
+const MAX_SNAPSHOTS=3,TTL=120000;
+export function rememberFacilityClosureEvidence(key,closed=[],active=[],now=Date.now()){
+ if(!['viewport','search','nearby'].includes(key))return;
+ cache.set(key,{closed:closed.slice(0,4000),active:active.slice(0,6000),expires:now+TTL});
+ while(cache.size>MAX_SNAPSHOTS)cache.delete(cache.keys().next().value);
+}
+let compiled=null,lastEntries=null;
+export function isCachedClosedFacility(p,now=Date.now()){
+ if(!p||typeof p!=='object'||!p.name||!p.address||!p.category)return false;
+ if(/^서울 열린데이터광장|^verified-local/.test(String(p.source||'')))return false;
+ for(const [key,value] of cache)if(value.expires<=now)cache.delete(key);
+ if(!cache.size){compiled=null;lastEntries=null;return false;}
+ const entries=[...cache.values()];
+ if(!lastEntries||entries.length!==lastEntries.length||entries.some((v,i)=>v!==lastEntries[i])){
+   lastEntries=entries;compiled=closureFilter(entries.flatMap(v=>v.closed),entries.flatMap(v=>v.active));
+ }
+ return compiled(p);
+}

@@ -11,8 +11,8 @@ test('EPSG:5174 -> WGS84, PROJ reference sample (<2e-6 degrees)',()=>{
  assert.ok(Math.abs(actual[1]-37.54900851413168)<2e-6);
  assert.equal(korean1985ToWgs84(null,'bad'),null);
 });
-test('four independently verified Seoul Dongjak service names',()=>{
- assert.deepEqual(SOURCES.map(x=>x.service),['LOCALDATA_010106_DJ','LOCALDATA_020302_DJ','LOCALDATA_072404_DJ','LOCALDATA_072405_DJ']);
+test('seven independently documented Seoul Dongjak service names',()=>{
+ assert.deepEqual(SOURCES.map(x=>x.service),['LOCALDATA_010106_DJ','LOCALDATA_020302_DJ','LOCALDATA_072404_DJ','LOCALDATA_072405_DJ','LOCALDATA_010101_DJ','LOCALDATA_010102_DJ','LOCALDATA_072218_DJ']);
 });
 test('closed and suspended facilities never appear',()=>{
  assert.equal(isOperating({TRDSTATEGBN:'01',TRDSTATENM:'정상영업'}),true);

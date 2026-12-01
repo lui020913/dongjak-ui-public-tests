@@ -1,4 +1,4 @@
-import {closureFilter} from './facility-closure-evidence.js';
+import {closureFilter,rememberFacilityClosureEvidence} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
 import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFacility,sameFacilityContact,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility} from './facility-display-names.js';
 /** Official Seoul-license POIs complement the existing OSM/safety overlays. */
@@ -22,7 +22,7 @@ export function officialFeatures(places,boundary){
    const candidates=accepted.get(identityKey)||[];
    if(seen.has(key)||candidates.some(p=>sameFacility(p,place)))continue;seen.add(key);candidates.push(place);accepted.set(identityKey,candidates);
    features.push({type:'Feature',id:features.length+1,geometry:{type:'Point',coordinates:[lon,lat]},properties:{
-     name,registeredName:place.registeredName||'',category:String(place.category||'시설'),kind:String(place.category||''),...facilityPresentation(place.category),
+     name,facilityId:String(place.id||''),registeredName:place.registeredName||'',category:String(place.category||'시설'),kind:String(place.category||''),...facilityPresentation(place.category),
      address:String(place.roadAddress||place.road_address||place.address||''),phone:String(place.phone||''),website:String(place.website||''),
      source:String(place.source||'서울 열린데이터광장 / 동작구'),updated:String(place.updated||'')
    }});
@@ -132,10 +132,10 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  const term=String(query||'').trim();if(term.length<2)return [];
  const cached=officialSearchPlaces(term,searchableGeneralPlaces,40);
  const u=new URL('/api/seoul-facilities',location.origin);
- u.searchParams.set('q',term);u.searchParams.set('limit','60');
+ u.searchParams.set('q',term);u.searchParams.set('limit','60');u.searchParams.set('includeClosed','1');
  let official=[];
  try{const response=await fetcher(u,{signal});if(response.ok){const json=await response.json();
-   if(Array.isArray(json.places))official=json.places;
+   if(Array.isArray(json.places)){official=json.places;rememberFacilityClosureEvidence('search',json.hasMore?[]:(json.closureEvidence||[]),official);}
  }}catch(error){if(error?.name==='AbortError')throw error;}
  const seen=new Set(),results=[];
  for(const rawPlace of [...official,...cached]){
@@ -206,7 +206,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
    status('일반시설 최신 정보 조회 중…');
    try{
      // Fetch pharmacy independently: commercial rows must never crowd out safety data.
-     const wanted=['약국',...(groups.has('convenience')?['동물약국','편의점']:[]),...(groups.has('food')?['음식점','휴게음식점']:[]),...(groups.has('cafe')?['카페']:[])];
+     const wanted=['약국','병원','의원',...(groups.has('convenience')?['동물약국','편의점']:[]),...(groups.has('food')?['음식점','휴게음식점','제과점']:[]),...(groups.has('cafe')?['카페']:[])];
      const official=await collectOfficialFacilityPages(wanted,async(category,page)=>{
        const u=new URL('/api/seoul-facilities',location.origin);
        u.searchParams.set('bbox',bbox);u.searchParams.set('category',category);u.searchParams.set('limit','1200');u.searchParams.set('offset',String(page*1200));if(page===0)u.searchParams.set('includeClosed','1');
@@ -221,7 +221,9 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      try{
        const osm=await loadOsmGeneralFacilities(bbox,{signal:AbortSignal.timeout(12000)});
        const blocked=new Set([...official.failed,...official.truncated]);
-       const isClosed=closureFilter(official.closureEvidence.filter(p=>!blocked.has(p.category)),official.places);
+       const evidence=official.closureEvidence.filter(p=>!blocked.has(p.category));
+       rememberFacilityClosureEvidence('viewport',evidence,official.places);
+       const isClosed=closureFilter(evidence,official.places);
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
        for(const p of osm){if(isClosed(p))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}

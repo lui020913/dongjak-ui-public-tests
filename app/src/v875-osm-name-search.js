@@ -20,9 +20,9 @@ export function normalizeNamedOsm(data,term,limit=20){
     if(!name||!match||!Number.isFinite(lng)||!Number.isFinite(lat))continue;
     if(lng<BOUNDS[0]||lng>BOUNDS[2]||lat<BOUNDS[1]||lat>BOUNDS[3])continue;
     const id=`${name}|${lng.toFixed(5)}|${lat.toFixed(5)}`;if(seen.has(id))continue;seen.add(id);
-    out.push({name,category,
-      lng,lat,address:String(tags['addr:full']||tags['addr:street']||'').slice(0,150),
-      source:'© OpenStreetMap 기여자 · 영업 여부 미확인'});
+    const place={name,registeredName:rawName,category,lng,lat,address:String(tags['addr:full']||[tags['addr:city'],tags['addr:district'],tags['addr:street'],tags['addr:housenumber']].filter(Boolean).join(' ')).slice(0,150),source:'© OpenStreetMap 기여자 · 영업 여부 미확인'};
+    if(isUnavailableFacility(place))continue;
+    out.push(place);
     if(out.length>=limit)break;
   }
   return out;

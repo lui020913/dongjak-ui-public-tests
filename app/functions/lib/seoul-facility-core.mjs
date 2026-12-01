@@ -4,6 +4,9 @@ export const SOURCES=Object.freeze([
   {id:'animal_pharmacy',service:'LOCALDATA_020302_DJ',label:'동물약국',category:'동물약국',priority:2},
   {id:'restaurant',service:'LOCALDATA_072404_DJ',label:'일반음식점',category:'음식점',priority:3},
   {id:'cafe',service:'LOCALDATA_072405_DJ',label:'휴게음식점',category:'카페·간식',priority:4},
+  {id:'hospital',service:'LOCALDATA_010101_DJ',label:'병원',category:'병원',priority:5},
+  {id:'clinic',service:'LOCALDATA_010102_DJ',label:'의원',category:'의원',priority:6},
+  {id:'bakery',service:'LOCALDATA_072218_DJ',label:'제과점영업',category:'제과점',priority:7},
 ]);
 export const PAGE_SIZE=1000;
 const RAD=Math.PI/180;

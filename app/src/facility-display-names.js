@@ -1,3 +1,4 @@
+import {isCachedClosedFacility} from './facility-closure-evidence.js';
 import {verifiedDisplayName,verifiedNameAliases,verifiedPlaceRecord} from './verified-place-directory.js';
 /** Shared display aliases for verified retail brands. Never overwrite source records.
  * Restrict operator-only aliases to matching business types; do not infer a branch from its address.
@@ -31,6 +32,7 @@ export function isUnverifiedPoliceFacility(name){
 export function isUnavailableFacility(place){
  const names=typeof place==='string'?[place]:[place?.name,place?.registeredName];
  if(names.some(n=>isFormerPoliceFacility(n)||isUnverifiedPoliceFacility(n)))return true;
+ if(typeof place==='object'&&place&&isCachedClosedFacility({...place,category:place.category||place.type}))return true;
  return typeof place==='object'&&[place?.category,place?.type].some(v=>['운영 종료 시설','운영 미확인 시설'].includes(String(v||'').trim()));
 }
 export function facilityDisplayType(value,name=''){

@@ -122,7 +122,7 @@ export default {
      if(!env.SEOUL_SYNC_TOKEN||supplied.length<32||supplied!==env.SEOUL_SYNC_TOKEN)return json({message:'Unauthorized'},401);
      const source=url.searchParams.get('source')||'';
      const def=SOURCES.find(x=>x.id===source);
-     if(!def)return json({message:'source 값을 pharmacy / animal_pharmacy / restaurant / cafe 중 선택하세요.'},400);
+     if(!def)return json({message:'source 값을 pharmacy / animal_pharmacy / restaurant / cafe / hospital / clinic / bakery 중 선택하세요.'},400);
      try{return json(await syncFacilitySource(env,def));}
      catch(e){return json({message:safeError(e)},502);}
    }
