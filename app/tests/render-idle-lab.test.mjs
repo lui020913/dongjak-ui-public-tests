@@ -66,3 +66,14 @@ test('native bus fallback uses valid constant-false expression and respects both
  let visibility='visible';const map={getLayer:id=>id==='dj-basemap-bus-pictogram'?{}:null,getFilter:()=>hidden,getLayoutProperty:()=>visibility,setLayoutProperty:(id,k,v)=>{visibility=v;}};
  applyBaseLayerVisibility(map,{bus:true});assert.equal(visibility,'none');
 });
+
+import {vehicleDirtyRegion,vehicleIntersects} from '../src/features/liveTransit/independent-vehicles.mjs';
+import {applyBusStopLabelTheme} from '../src/bus-stop-label-theme.js';
+test('vehicle dirty region covers old/new rotated footprint and overlapping unchanged sprites',()=>{
+ const make=(id,x,y,rot=0)=>({f:{id,properties:{}},key:id,x,y,scale:1,rot,image:{canvas:{width:60,height:30},ratio:3},beam:null});
+ const old=[make('a',40,40),make('b',60,40),make('c',250,250)];const next=[make('a',55,40,Math.PI/2),old[1],old[2]];
+ const r=vehicleDirtyRegion(old,next,390,844,3);assert.ok(r&&r.x<=28&&r.x+r.w>=62);assert.ok(vehicleIntersects(old[1],r));assert.equal(vehicleIntersects(old[2],r),false);assert.equal(vehicleDirtyRegion(next,next,390,844,3),null);assert.equal(vehicleDirtyRegion(old,[old[1],old[0],old[2]],390,844,3),null);
+});
+test('bus label style converges without repeated paint/zoom writes at the selected text scale',()=>{
+ const id='transport-bus-names',layout={},paint={};let writes=0;const layer={id,minzoom:18,maxzoom:19};const map={getLayer:key=>key===id?layer:null,getStyle:()=>({layers:[layer]}),getLayoutProperty:(_,k)=>layout[k],setLayoutProperty:(_,k,v)=>{writes++;layout[k]=v;},getPaintProperty:(_,k)=>paint[k],setPaintProperty:(_,k,v)=>{writes++;paint[k]=v;},setLayerZoomRange:()=>writes++};applyBusStopLabelTheme(map,'light','large');const count=writes;assert.ok(count>0);applyBusStopLabelTheme(map,'light','large');assert.equal(writes,count);
+});
