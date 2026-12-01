@@ -53,7 +53,7 @@ jobs:
           const routes=[];
           for(let i=0;i<700;i++){
            const original=Array.from({length:i%13===0?800:80},(_,j)=>[126.94+(i%3===0?Math.sin(j/8)*.002:j*.00004),37.5+Math.cos(j/9)*.001]);
-           const matched=original.map(p=>[p[0]+(rand()-.5)*.00035,p[1]+(rand()-.5)*.00035]);
+           const matched=original.map(p=>i%4===0?[...p]:i%4===1?[p[0]+.00002,p[1]+.00002]:[p[0]+(rand()-.5)*.00035,p[1]+(rand()-.5)*.00035]);
            if(i%7===0)matched.reverse();if(i%11===0)matched.splice(15,1);routes.push([original,matched]);
           }
           const oldDecisions=routes.map(r=>oldRoad(...r)),newDecisions=routes.map(r=>newRoad(...r));assert.deepEqual(oldDecisions,newDecisions);assert.ok(oldDecisions.some(Boolean));assert.ok(oldDecisions.some(v=>!v));
