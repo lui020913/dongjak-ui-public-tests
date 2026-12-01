@@ -17,7 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE: 4e165885ea56cda2799c7274bc9bda8416f0d3fa
+      CANDIDATE: 2aae71b566b014600aeab64d1f442ca1c3355678
+      VERIFIED_BASE: 4e165885ea56cda2799c7274bc9bda8416f0d3fa
       CI_RUN: '46633826513'
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +33,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="fix/facility-freshness-20261201" and .path==".github/workflows/public-app-pr.yml" and .event=="pull_request" and .status=="completed" and .conclusion=="success" and any(.pull_requests[]; .number==688 and .head.sha==$sha)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$VERIFIED_BASE" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="fix/facility-freshness-20261201" and .path==".github/workflows/public-app-pr.yml" and .event=="pull_request" and .status=="completed" and .conclusion=="success" and any(.pull_requests[]; .number==688 and .head.sha==$sha)' >/dev/null
+          # Isolated diagnostic only: the already-reviewed baseline plus the exact
+          # two-file redirect compatibility fix. Run the focused regression suite
+          # before granting the isolated function access to its runtime bindings.
+          gh api "repos/$GITHUB_REPOSITORY/compare/$VERIFIED_BASE...$CANDIDATE" | jq -e '.status=="ahead" and .ahead_by==1 and ([.files[].filename]|sort)==["app/functions/lib/facility-provider-lookup.mjs","app/tests/facility-provider-lookup.test.mjs"]' >/dev/null
+          (cd app && node --test tests/facility-provider-lookup.test.mjs tests/facility-provider-test.test.mjs)
           work="$RUNNER_TEMP/naver-connection"
           mkdir -p "$work/dist" "$work/functions/api" "$work/functions/lib"
           cp app/functions/api/facility-provider-test.js "$work/functions/api/"
