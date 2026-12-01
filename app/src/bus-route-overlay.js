@@ -4,7 +4,7 @@ import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRES
 import {visibleBusRoadIndex} from './bus-roadside-placement.mjs';
 import {alignBusRouteToRoads} from './bus-route-road-alignment.mjs';
 import {indexBusCells,busesInViewport} from './live-bus-stream.js';
-import {makeBusMotion,sampleBusMotion,addBusPrediction,busMotionActive} from './live-bus-motion.js';
+import {makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from './live-bus-motion.js';
 export const BUS_ROUTE_SOURCE='dj-selected-bus-route';
 const CASE=BUS_ROUTE_SOURCE+'-casing',LINE=BUS_ROUTE_SOURCE+'-line';
 export const BUS_ROUTE_STOPS=BUS_ROUTE_SOURCE+'-stops',BUS_ROUTE_STOP_NAMES=BUS_ROUTE_SOURCE+'-stop-names';
@@ -123,7 +123,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         const motion=motions.get(f.properties.id),sample=motion?sampleBusMotion(motion,now):null;
         const coords=sample?.coordinates??f.geometry.coordinates;
         const road=roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,motion?.match?24:38);
-        const p={...f.properties,tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:sample?.estimated?'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내':motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
+        const p={...f.properties,tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:sample?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
         return {...f,geometry:{...f.geometry,coordinates:road?.point??coords},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
       }):[]};
       renderedVehicles=decorated;map.getSource(VEHICLES).setData(decorated);map.fire?.('dongjak:selected-bus-frame',{collection:decorated});
@@ -136,7 +136,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       vehicles=routeVehicleFeatures(rows,id,active.route,active.color,previousVehicles);
       const route=cache.get(id),now=Date.now(),ids=new Set();
       vehicleIndex=indexBusCells(vehicles.features.map(f=>({id:f.properties.id,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})));updateVehicleScope();
-      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior&&at<=prior.observedAt)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,{...f.properties,roadIndex},now,Math.min(12000,Math.max(4000,(at-(prior?.observedAt??at))*.65)));motions.set(key,{...addBusPrediction(m,prior,at,prior?.observedAt),observedAt:at});}
+      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior&&at<=prior.observedAt)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,{...f.properties,roadIndex},now,Math.min(12000,Math.max(4000,(at-(prior?.observedAt??at))*.65)));motions.set(key,{...learnAndPredictBus(m,prior,at,prior?.observedAt,key,f.properties.observedAt),observedAt:at});}
       for(const key of motions.keys())if(!ids.has(key))motions.delete(key);
       if(mapVisible&&vehicles.features.length)selectedVehicles.set(map,id);else selectedVehicles.delete(map);
       drawVehicles();updateVehicleState(vehicles.features.length?'live':'empty');
@@ -194,7 +194,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         coordinates=data.coordinates;
         routeStops=Array.isArray(data.stops)?data.stops.filter(s=>s&&typeof s.name==='string'&&Number.isFinite(s.lng)&&Number.isFinite(s.lat)&&s.lng>=124&&s.lng<=132&&s.lat>=33&&s.lat<=39):[];
         if(cache.size>=40)cache.delete(cache.keys().next().value);
-        cache.set(id,{coordinates,stops:routeStops,at:Date.now()});
+        cache.set(id,{routeId:id,coordinates,stops:routeStops,at:Date.now()});
       }
       if(seq!==sequence)return;
       const color=busRouteColor(routeType,route);

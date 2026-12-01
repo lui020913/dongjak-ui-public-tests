@@ -1,3 +1,4 @@
+import {segmentLearning} from './transit-segment-learning.mjs';
 // Shared context, identities and observation links for station, schematic and map.
 // Never infer an identity from route name, plate suffix, ETA or proximity.
 let busRoutes=[],busInfo=new Map(),contextAt=0;
@@ -58,6 +59,7 @@ export function createLiveObservationStore({now=Date.now}={}){
  }
  function read(mode,scope){const record=scopes.get(key(mode,scope));return record&&now()-record.at<=(mode==='bus'?150000:180000)?record:null;}
  function accept(body,{origin,routeId,line}={}){
+  segmentLearning.acceptShared(body?.learning);
   if(body?.ok!==true)return {bus:body?.bus||[],metro:body?.metro||[]};
   const out={bus:[],metro:[]};
   for(const mode of ['bus','metro']){

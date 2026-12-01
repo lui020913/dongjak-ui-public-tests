@@ -1,3 +1,4 @@
+import {busSegmentKey,segmentLearning,observeBusSegment} from './transit-segment-learning.mjs';
 import {projectOnLine,linePointAtMeters,haversineMeters,lineLengthMeters} from './features/liveTransit/geometry.js';
 const finite=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
 const bearing=(a,b)=>(Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI+360)%360;
@@ -32,7 +33,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  const nextId=String(props.nextStopId||'');
  const candidates=data.stops.filter(s=>nextId&&[s.id,s.stopId,s.stationId,s.arsId].some(v=>String(v??'')===nextId));
  const current=data.stops.find(s=>Number(s.seq)===Number(props.sectionOrder));
- const next=candidates.length===1?candidates[0]:current?data.stops.find(s=>Number(s.seq)===Number(current.seq)+1&&(!candidates.length||candidates.includes(s))):null;
+ const next=candidates.length===1?(!current||Number(candidates[0].seq)===Number(current.seq)+1?candidates[0]:null):current?data.stops.find(s=>Number(s.seq)===Number(current.seq)+1&&(!candidates.length||candidates.includes(s))):null;
  const previous=next?data.stops.find(s=>Number(s.seq)===Number(next.seq)-1):null;
  let q=null,sign=0;
  if(previous&&next){
@@ -48,7 +49,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
  if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
  if(!sign&&prior?.data===data)sign=prior.sign||0;
- return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,confirmedSection:!!(previous&&next&&sign&&q.meters>=Math.min(previous.projection.meters,next.projection.meters)-15&&q.meters<=Math.max(previous.projection.meters,next.projection.meters)+15),sectionEnd:next?.projection.meters??(sign?data.stops.map(s=>s.projection.meters).filter(v=>(v-q.meters)*sign>3).sort((a,b)=>(a-b)*sign)[0]:undefined)};
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,confirmedSection:!!(previous&&next&&sign&&q.meters>=Math.min(previous.projection.meters,next.projection.meters)-15&&q.meters<=Math.max(previous.projection.meters,next.projection.meters)+15),sectionStart:previous?.projection.meters,segmentKey:previous&&next&&route.routeId?busSegmentKey(route.routeId,previous.seq,next.seq):null,sectionEnd:next?.projection.meters??(sign?data.stops.map(s=>s.projection.meters).filter(v=>(v-q.meters)*sign>3).sort((a,b)=>(a-b)*sign)[0]:undefined)};
 }
 export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const match=matchBusObservation(coord,route,props,prior?.match);
@@ -70,7 +71,7 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.headingKnown?match.heading:visualHeading,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
-export function addBusPrediction(m,prior,at,previousAt){
+export function addBusPrediction(m,prior,at,previousAt,learning=null){
  const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
  if(m.atStop)return m;
  // Prefer the provider's next-stop ETA when the adjacent section is identified.
@@ -92,6 +93,17 @@ export function addBusPrediction(m,prior,at,previousAt){
   }
  }
  if(eta===0)return m;
+ // Learned duration is a fallback when no usable official ETA exists.
+ // Remain within the last confirmed section; never cross an unobserved stop.
+ const learned=match?.confirmedSection&&match.segmentKey?learning?.estimate(match.segmentKey):null;
+ if(learned&&match.sign&&Number.isFinite(at)){
+  const remaining=(match.sectionEnd-match.meters)*match.sign,length=Math.abs(match.sectionEnd-match.sectionStart),speed=length/learned.seconds,age=Math.max(0,(m.started-at)/1000);
+  if(remaining>=3&&speed>=.15&&speed<=22&&age<=45){
+   const initial=match.meters+match.sign*Math.min(remaining,speed*age),left=(match.sectionEnd-initial)*match.sign;
+   const duration=Math.min(45,left/speed);
+   if(duration>0)return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+match.sign*speed*duration,duration:duration*1000,source:'learned-section',samples:learned.samples}};
+  }
+ }
  if(dt<3||dt>120||!prior?.observedCoord)return m;
  // Before a verified route arrives, use only the same connected road edge,
  // measured velocity and a short time bound; never predict through a junction.
@@ -158,4 +170,10 @@ export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/tran
  }}
  function retain(ids){const wanted=new Set(ids.map(String));queue=queue.filter(item=>{if(wanted.has(item.id))return true;pending.delete(item.id);item.done(null);return false;});for(const [id,c] of controllers)if(!wanted.has(id))c.abort();}
  return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
+}
+
+export function learnAndPredictBus(m,prior,at,previousAt,vehicleId,sourceAt,model=segmentLearning){
+ const genuine=Date.parse(sourceAt||'');
+ if(Number.isFinite(genuine))observeBusSegment(model,vehicleId,m.match,genuine,m.atStop);
+ return addBusPrediction(m,prior,at,previousAt,model);
 }

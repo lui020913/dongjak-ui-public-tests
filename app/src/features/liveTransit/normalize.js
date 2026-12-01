@@ -1,3 +1,4 @@
+import {metroSegmentKey,segmentLearning,observeMetroSegment} from '../../transit-segment-learning.mjs';
 import {busArtCategory,busArtColor} from '../../live-bus-art.js';
 import { validLngLat, pointBetweenStations, projectOnLine, pointBetweenDisplayedStations, snapToDisplayedRail } from './geometry.js';
 import {resolveRailDirection} from './train-lanes.js';
@@ -27,10 +28,10 @@ function lineConfig(lines,line,direction,station,destination){
 /** Build estimated train positions from arrival/departure events and actual track geometry.
  * Never infer a position if route geometry, station order, or observation time is absent.
  */
-export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,renderedRailPaths=null){
+export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,renderedRailPaths=null,learning=null){
   const features=[];
   for(const item of metro){
-    if(!isFresh(item.observedAt,now,maxAgeMs))continue;
+    if(!isFresh(item.observedAt,now,item.resumedObservation?Math.min(maxAgeMs,60000):maxAgeMs))continue;
     const conf=lineConfig(lines,item.line,item.direction,item.station,item.destination);
     if(!conf||!Array.isArray(conf.stations)||!conf.stations.length||!conf.geometry)continue;
     const idx=findStationIndex(conf.stations,item.station);
@@ -44,7 +45,9 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
     let pos=null,description='역 위치 기준 추정',nextStation='',travelFrom=null,travelTo=null,travelFraction=0;
     const selectTravel=(a,b,f)=>{travelFrom=a;travelTo=b;travelFraction=f;return a&&b?between(a,b,f):null;};
     const eventTime=asTime(item.eventAt || item.observedAt);
-    const time=Number.isFinite(conf.segmentTimeSeconds)&&conf.segmentTimeSeconds>0?conf.segmentTimeSeconds:120;
+    const segmentFrom=status==='2'?conf.stations[idx]?.name:conf.stations[idx-1]?.name,segmentTo=status==='2'?conf.stations[idx+1]?.name:conf.stations[idx]?.name;
+    const learned=conf.directionKnown&&segmentFrom&&segmentTo?learning?.estimate(metroSegmentKey(item.line,conf.travelDirection,segmentFrom,segmentTo)):null;
+    const time=learned?.seconds??(Number.isFinite(conf.segmentTimeSeconds)&&conf.segmentTimeSeconds>0?conf.segmentTimeSeconds:120);
     const fraction=Math.max(0,Number.isFinite(eventTime)?(now-eventTime)/1000/time:0);
     if(conf.directionKnown&&status==='2'&&idx<conf.stations.length-1){
       const next=stationCoord(conf.stations[idx+1]);
@@ -59,6 +62,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
     // No displayed path or disconnected interval: do not synthesize a chord or place the marker off the line.
     if(!validLngLat(pos))continue;
     if(item.positionSource==='arrival')description='실시간 도착정보의 실제 역 상태 기반 추정 (GPS 아님)';
+    if(learned&&travelFrom&&travelTo)description+=' · 학습된 역간 소요시간';
     // Sample the same connected rail path, oriented in the inferred travel direction.
     // At a stop, prefer the outgoing path; at the last station use the incoming path.
     if(conf.directionKnown&&!travelFrom&&!travelTo){
@@ -75,7 +79,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
         headingKnown=true;[headingFromLng,headingFromLat]=a;[headingToLng,headingToLat]=b;
       }
     }
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'metro',line:String(item.line),name:String(item.line),vehicleLabel:String(item.trainNo??''),station:String(item.station),destination:String(item.destination??''),direction:String(item.direction??''),travelDirection:conf.travelDirection,nextStation,status,headingKnown,headingFromLng,headingFromLat,headingToLng,headingToLat,accuracy:'estimated',accuracyText:description,positionSource:item.positionSource||'position',color:LINE_COLORS[item.line]??'#64748b',observedAt:item.observedAt}});
+    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'metro',line:String(item.line),name:String(item.line),vehicleLabel:String(item.trainNo??''),station:String(item.station),destination:String(item.destination??''),direction:String(item.direction??''),travelDirection:conf.travelDirection,nextStation,status,headingKnown,headingFromLng,headingFromLat,headingToLng,headingToLat,accuracy:'estimated',accuracyText:description,positionSource:item.positionSource||'position',...(item.resumedObservation?{resumedObservation:true}:{}),color:LINE_COLORS[item.line]??'#64748b',observedAt:item.observedAt}});
   }
   return features;
 }
@@ -84,7 +88,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
 export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
   const features=[];
   for(const item of bus){
-    if(!isFresh(item.observedAt||item.receivedAt,now,Math.min(maxAgeMs,150000)))continue;
+    if(!isFresh(item.observedAt||item.receivedAt,now,Math.min(maxAgeMs,item.resumedObservation?45000:150000)))continue;
     const lng=Number(item.longitude), lat=Number(item.latitude);
     if(!validLngLat([lng,lat])||lng<124||lng>132||lat<32||lat>40)continue;
     const line=routes?.[String(item.routeId)];
@@ -94,14 +98,28 @@ export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
       const snapped=projectOnLine(geom,pos);
       if(snapped&&snapped.errorMeters<=60){pos=snapped.point;accuracy='map-matched';description='버스 위치 API 좌표를 노선에 보정';}
     }
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:String(item.routeName??item.routeId??''),vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),accuracy,accuracyText:description,routeType:String(item.routeType??line?.routeType??''),color:busArtColor(busArtCategory(item.routeName??'',item.routeType??line?.routeType??'')),observedAt:item.observedAt,receivedAt:item.receivedAt}});
+    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:String(item.routeName??item.routeId??''),vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),accuracy,accuracyText:description,routeType:String(item.routeType??line?.routeType??''),color:busArtColor(busArtCategory(item.routeName??'',item.routeType??line?.routeType??'')),observedAt:item.observedAt,receivedAt:item.receivedAt,...(item.resumedObservation?{resumedObservation:true}:{})}});
   }
   return features;
 }
 export function payloadToCollection(payload,opts={},now=Date.now()){
-  const raw=[...metroToFeatures(payload?.metro??[],opts.stationLines??{},now,opts.maxAgeMs??90000,opts.renderedRailPaths),...busToFeatures(payload?.bus??[],opts.busRoutes??{},now,opts.maxAgeMs??90000)];
+  const raw=[...metroToFeatures(payload?.metro??[],opts.stationLines??{},now,opts.maxAgeMs??90000,opts.renderedRailPaths,opts.segmentLearning),...busToFeatures(payload?.bus??[],opts.busRoutes??{},now,opts.maxAgeMs??90000)];
   const within=typeof opts.withinDistrict==='function'?opts.withinDistrict:()=>true;
   const seen=new Set();const features=[];
   for(const f of raw){if(!within(f.geometry.coordinates,f.properties)||seen.has(f.properties.id))continue;seen.add(f.properties.id);features.push(f);}
   return {type:'FeatureCollection',features};
+}
+
+// Run once per received feed, never inside the render loop.
+export function learnMetroObservations(rows,lines,model=segmentLearning){
+ for(const item of rows||[]){
+  if(!item.id||!item.trainNo||!['1','2'].includes(String(item.status)))continue;
+  const conf=lineConfig(lines,item.line,item.direction,item.station,item.destination);
+  if(!conf?.directionKnown)continue;
+  const idx=findStationIndex(conf.stations,item.station);
+  if(idx<0)continue;
+  const at=asTime(item.observedAt),eventAt=asTime(item.eventAt||item.observedAt);
+  if(!Number.isFinite(at)||!Number.isFinite(eventAt)||eventAt>at||at-eventAt>180000)continue;
+  observeMetroSegment(model,item.id,{at,eventAt,line:item.line,direction:conf.travelDirection,station:conf.stations[idx].name,next:conf.stations[idx+1]?.name,status:String(item.status)});
+ }
 }
