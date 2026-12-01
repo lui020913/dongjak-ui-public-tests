@@ -1,5 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {dismissOnboarding,clickRealPointer} from './helpers.js';
+// This fixture-driven test must intercept network requests, not service-worker cache responses.
+// Keep service-worker coverage in its own tests; no production behavior changes here.
+test.use({serviceWorkers:'block'});
 test('real transit detail buttons navigate to the visible route editor, including immediate reopen',async({page})=>{
  test.setTimeout(180000);
  await page.setViewportSize({width:390,height:844});
@@ -82,15 +85,26 @@ test('real transit detail buttons navigate to the visible route editor, includin
     {seq:2,arsId:'20002',name:'검증 하차 정류장',lng:126.9481,lat:37.5027}
    ];
    const fixture={source:'서울시 버스정류소 위치정보',sourceDate:'2026-11-26',stops:[...stops,...Array.from({length:1000},(_,i)=>({arsId:String(30000+i),name:'검증 외부 '+i,lng:127.1,lat:37.6}))]};
-   await page.route('**/data/transport/seoul-bus-stops.json',r=>r.fulfill({json:fixture}));
-   await page.route('**/api/transport/bus?*',r=>r.fulfill({json:{items:[{routeId:'100000001',route:'검증버스',routeType:'2'}]}}));
-   await page.route('**/api/transport/bus/route-path?*',r=>r.fulfill({json:{routeId:'100000001',coordinates:stops.map(p=>[p.lng,p.lat]),stops}}));
+   const fixtureHits={stops:0,arrivals:[],paths:[]},pageErrors=[];
+   const onPageError=error=>pageErrors.push(error.message);
+   page.on('pageerror',onPageError);
+   await page.route('**/data/transport/seoul-bus-stops.json',r=>{fixtureHits.stops++;return r.fulfill({json:fixture});});
+   await page.route('**/api/transport/bus?*',r=>{fixtureHits.arrivals.push(new URL(r.request().url()).searchParams.get('arsId'));return r.fulfill({json:{items:[{routeId:'100000001',route:'검증버스',routeType:'2'}]}});});
+   await page.route('**/api/transport/bus/route-path?*',r=>{fixtureHits.paths.push(new URL(r.request().url()).searchParams.get('routeId'));return r.fulfill({json:{routeId:'100000001',coordinates:stops.map(p=>[p.lng,p.lat]),stops}});});
    await route.locator('[data-transit-mode="transit"]').click();
    await expect(route.locator('[data-v3="calculate"]')).toContainText('대중교통 경로 찾기');
    await route.locator('[data-v3="calculate"]').click();
    const results=route.locator('.transit-results');
    await expect(results).toBeVisible();
+   try{
    await expect(results.locator('.tr-card').filter({hasText:'검증버스'}).first()).toBeVisible({timeout:40000});
+    expect(fixtureHits.stops).toBeGreaterThan(0);
+    expect(fixtureHits.arrivals).toEqual(expect.arrayContaining(['20001','20002']));
+    expect(fixtureHits.paths).toContain('100000001');
+   }catch(error){
+    console.error('Transit fixture diagnostics:',JSON.stringify({fixtureHits,pageErrors,results:await results.innerText().catch(()=>'' )}));
+    throw error;
+   }finally{page.off('pageerror',onPageError);}
    await expect(results.locator('.tr-review')).toHaveCount(0);
    const cards=results.locator('.tr-card');
    await expect(results.locator('.tr-review-result')).toHaveCount(await cards.count());
