@@ -9,7 +9,7 @@ test('incremental vehicle changes preserve identity and only send changed geomet
  assert.deepEqual(vehicleSourceDiff(fc(a,b),fc(next,f('c',126.96))),{remove:['b'],add:[f('c',126.96)],update:[{id:'a',newGeometry:next.geometry,removeProperties:['expired'],addOrUpdateProperties:[{key:'label',value:'new'}]}]});
  assert.deepEqual(vehicleSourceDiff(fc(a),fc(f('a',126.94,{label:'old',expired:true,offset:[0,12]}))),{remove:[],add:[],update:[]});
 });
-function mockMap(){return {sources:new Map(),layers:new Map(),events:new Map(),zoom:15,
+function mockMap(){return {sources:new Map(),layers:new Map(),events:new Map(),zoom:17,
  getZoom(){return this.zoom},isStyleLoaded(){return true},getSource(id){return this.sources.get(id)},
  addSource(id,v){this.sources.set(id,{...v,writes:0,setData(data){this.data=data;this.writes++}})},
  removeSource(id){this.sources.delete(id)},getLayer(id){return this.layers.get(id)},addLayer(v){this.layers.set(v.id,v)},removeLayer(id){this.layers.delete(id)},on(n,fn){this.events.set(n,fn)},off(n){this.events.delete(n)}};}
@@ -37,10 +37,14 @@ test('invisible zoom avoids repeated district checks and source writes; zooming 
  const overlay=attachLiveTransitOverlay(map,{renderIntervalMs:16,minZoom:13.2,withinDistrict:()=>{checks++;return true;},getVehicles:async()=>({bus:[{id:'b',longitude:126.95,latitude:37.5,observedAt:new Date().toISOString()}],metro:[]})});
  try{overlay.setModes({metro:false,bus:true});overlay.start();await wait(35);
  const source=map.getSource(LIVE_SOURCE),before=checks,writes=source.writes;
- assert.equal(source.data.features[0].id,'b');await wait(550);
+ assert.equal(source.data.features.length,0);await wait(550);
  assert.equal(checks,before);assert.equal(source.writes,writes);
- map.zoom=15;map.events.get('zoom')();await wait(35);
+ map.zoom=17;map.events.get('zoom')();await wait(35);
  assert(checks>before);assert.equal(source.data.features[0].id,'b');
+ map.zoom=16;map.events.get('zoom')();await wait(35);
+ assert.equal(map.getLayer('dongjak-live-bus-v827').minzoom,16.5);
+ // Below all visible thresholds the retained snapshot is deliberately not repainted.
+ assert.equal(map.getLayer('dongjak-live-bus-v827').minzoom>map.zoom,true);
  }finally{overlay.destroy();}
 });
 test('incremental updates fall back to full source on rejection',async()=>{
