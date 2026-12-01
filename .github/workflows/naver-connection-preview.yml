@@ -68,7 +68,7 @@ jobs:
           target.write_text(source.replace(old,replacement))
           PY
           node --check "$work/functions/api/facility-provider-test.js"
-          jq -n --arg sha "$CANDIDATE" '{source_commit:$sha,release_status:"ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"}' > "$work/dist/manifest.json"
+          jq -n --arg sha "$CANDIDATE" --arg run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" '{source_commit:$sha,probe_run:$run,release_status:"ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"}' > "$work/dist/manifest.json"
           printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Isolated Naver connection test</title><p>Operator-only diagnostic. No map app or production promotion.</p>' > "$work/dist/index.html"
       - name: Deploy isolated diagnostic only and verify no Production change
         env:
@@ -88,7 +88,7 @@ jobs:
           if ! npx --yes wrangler@4 pages deploy dist --project-name="$project" --branch="$branch" --commit-hash="$CANDIDATE" >"$RUNNER_TEMP/naver-deploy.log" 2>&1; then echo "::error::Isolated Preview deployment failed"; exit 1; fi
           verified=0
           for n in $(seq 1 12); do
-            if curl -fsS --max-time 15 "$url/manifest.json?run=$GITHUB_RUN_ID-$n" | jq -e --arg sha "$CANDIDATE" '.source_commit==$sha and .release_status=="ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"' >/dev/null &&
+            if curl -fsS --max-time 15 "$url/manifest.json?run=$GITHUB_RUN_ID-$n" | jq -e --arg sha "$CANDIDATE" --arg run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" '.source_commit==$sha and .probe_run==$run and .release_status=="ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"' >/dev/null &&
               test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$url/api/facility-provider-test")" = 401; then verified=1; break; fi
             sleep 5
           done
