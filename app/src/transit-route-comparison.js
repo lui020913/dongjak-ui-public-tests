@@ -1,4 +1,5 @@
 import {findTransitOptions} from './transit-route-planner.mjs';
+import {getSeoulBoundary,loadSeoulBoundary} from './seoul-transit-boundary.mjs';
 import {busRouteColor} from './bus-route-overlay.js';
 import {subwayLineColor} from './transport-map.js';
 import {revealSurface,cancelSurfaceMotion} from './surface-motion-fallback.js';
@@ -134,14 +135,33 @@ export function mountTransitComparison({doc,win,shadow,host,view,app}){
  async function search(){
   close();const ps=points();show(ps);filter='all';
   if(ps.length!==2){for(const b of filters.children)b.disabled=true;note('대중교통은 경유지 없는 출발지와 도착지 두 곳을 지원합니다. 경유지를 삭제한 후 다시 조회하세요.');return;}
-  let policy='boundary-unavailable';win.dispatchEvent(new CustomEvent('dongjak:transit-scope-check',{detail:{accept:value=>{policy=value;}}}));
-  if(policy!=='allowed'){for(const b of filters.children)b.disabled=true;note(policy==='both-outside'?'출발지 또는 목적지 중 한 곳은 동작구 안이어야 합니다.':policy==='outside-service-area'?'현재 지원하는 서울 검색 범위 밖입니다.':'동작구 경계정보를 확인하지 못했습니다.');return;}
   pointKey=key(ps);const seq=generation;const requestController=new AbortController();controller=requestController;
-  const timer=win.setTimeout(()=>requestController.abort(),35000);
+  const signal=requestController.signal;
+  let timer=0;
   for(const b of filters.children){b.disabled=true;b.setAttribute('aria-pressed',String(b.dataset.filter==='all'));}
-  setBusy(true);note('공식 정류장·노선 정보를 조회하는 중입니다.');
-  try{const result=await findTransitOptions(ps[0],ps[1],{signal:requestController.signal,apiBase:String(import.meta.env?.VITE_TRANSPORT_API_BASE||'/api/transport').replace(/\/$/,'')});if(seq!==generation||disposed)return;options=result;setBusy(false);render(true);void reviewCandidates();}
-  catch(e){if(seq===generation&&!disposed){setBusy(false);note('교통정보를 불러오지 못했습니다. 다시 시도해 주세요.',true);}}
+  setBusy(true);
+  try{
+   // Entering transit starts a shared asynchronous boundary load. A fast tap
+   // must wait for that verified geometry instead of rejecting valid endpoints.
+   if(!getSeoulBoundary()){
+    note('서울시 경계정보를 확인하는 중입니다.');
+    let abort;
+    try{
+     timer=win.setTimeout(()=>requestController.abort(),15000);
+     await Promise.race([loadSeoulBoundary(),new Promise((_,reject)=>{abort=()=>reject(new DOMException('취소','AbortError'));signal.addEventListener('abort',abort,{once:true});})]);
+    }catch(error){
+     if(seq===generation&&!disposed){console.warn('[대중교통 경계 확인]',error?.message);setBusy(false);for(const b of filters.children)b.disabled=true;note('서울시 경계정보를 확인하지 못했습니다. 다시 시도해 주세요.',true);}
+     return;
+    }finally{win.clearTimeout(timer);if(abort)signal.removeEventListener('abort',abort);}
+   }
+   if(seq!==generation||disposed||signal.aborted)return;
+   let policy='boundary-unavailable';win.dispatchEvent(new CustomEvent('dongjak:transit-scope-check',{detail:{accept:value=>{policy=value;}}}));
+   if(policy!=='allowed'){setBusy(false);for(const b of filters.children)b.disabled=true;note(policy==='both-outside'?'출발지 또는 목적지 중 한 곳은 동작구 안이어야 합니다.':policy==='outside-service-area'?'현재 지원하는 서울 검색 범위 밖입니다.':'동작구 경계정보를 확인하지 못했습니다.',policy==='boundary-unavailable');return;}
+   timer=win.setTimeout(()=>requestController.abort(),35000);
+   note('공식 정류장·노선 정보를 조회하는 중입니다.');
+   const result=await findTransitOptions(ps[0],ps[1],{signal,apiBase:String(import.meta.env?.VITE_TRANSPORT_API_BASE||'/api/transport').replace(/\/$/,'')});
+   if(seq!==generation||disposed)return;options=result;setBusy(false);render(true);void reviewCandidates();
+  }catch(e){if(seq===generation&&!disposed){setBusy(false);note('교통정보를 불러오지 못했습니다. 다시 시도해 주세요.',true);}}
   finally{win.clearTimeout(timer);}
  }
  const back=event=>{if(panel.hidden)return;event.preventDefault();event.stopImmediatePropagation();close({animate:true});};

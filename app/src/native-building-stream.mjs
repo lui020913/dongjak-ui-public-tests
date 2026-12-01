@@ -85,12 +85,12 @@ export function registerNativeBuildingProtocol(maplibre,{fetcher=fetch,partition
  },{concurrency:1,gap:NATIVE_BUILDING_STAGE_MS});
  maplibre.addProtocol('dj-building',(request,controller)=>queue(request.url,controller?.signal));
 }
-export function isolateNativeBuildingTiles(map){
+export function isolateNativeBuildingTiles(map,{visibleGeometryOnly=false}={}){
  const style=map.getStyle?.(),source=map.getSource?.('openmaptiles');
  if(!style||!source||map.getSource?.(NATIVE_BUILDING_SOURCE))return false;
  const templates=source.tiles||style.sources?.openmaptiles?.tiles;
  if(!Array.isArray(templates)||!templates.length||!templates.every(t=>typeof t==='string'&&t.startsWith('https://tiles.openfreemap.org/')))return false;
- const original=style.layers.filter(nativeBuildingLayer);
+ const original=style.layers.filter(l=>nativeBuildingLayer(l)&&(!visibleGeometryOnly||l.type==='fill'));
  if(!original.length)return false;
  const ids=new Set(original.map(l=>l.id)),installed=[];
  try{

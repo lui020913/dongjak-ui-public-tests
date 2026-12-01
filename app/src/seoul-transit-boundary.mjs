@@ -7,10 +7,13 @@ export function setSeoulBoundary(g){
 export const getSeoulBoundary=()=>geometry;
 export function loadSeoulBoundary(){
  if(geometry)return Promise.resolve(geometry);
- if(!promise)promise=import('admdongkor').then(pkg=>pkg.get('20261001','sido')).then(data=>{
-  const f=data.features?.find(x=>x.properties?.sidonm==='서울특별시'||String(x.properties?.sidocd)==='11');
-  return setSeoulBoundary(f?.geometry);
- }).catch(e=>{promise=null;throw e;});
+ if(!promise){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  promise=import('admdongkor').then(pkg=>pkg.get('20261001','sido',{signal:controller.signal})).then(data=>{
+   const f=data.features?.find(x=>x.properties?.sidonm==='서울특별시'||String(x.properties?.sidocd)==='11');
+   return setSeoulBoundary(f?.geometry);
+  }).catch(e=>{promise=null;throw e;}).finally(()=>clearTimeout(timer));
+ }
  return promise;
 }
 function inRing(x,y,r){

@@ -1,3 +1,4 @@
+import {isNativeBusBlockedFilter} from './bus-stop-dedup.js';
 import {installDongjakLiveTransit} from './features/liveTransit/integrate.js';
 import {insideBoundary} from './fixed-rail-lines.js';
 import {LOCAL_RAIL_LINE_IDS,cityRailOwnsBackground} from './city-transit-rail.mjs';
@@ -34,7 +35,7 @@ export function applyBaseLayerVisibility(map,settings,{manageBoundary=true,trans
         if(!map.getLayer(id))continue;
         // Startup calls this before transport layers are created. MapLibre's
         // getFilter may throw for an absent layer; never interrupt map setup.
-        const fallbackBlocked=id==='dj-basemap-bus-pictogram'&&JSON.stringify(map.getFilter?.(id))===JSON.stringify(['==',1,0]);
+        const fallbackBlocked=id==='dj-basemap-bus-pictogram'&&isNativeBusBlockedFilter(map.getFilter?.(id));
         const desired=fallbackBlocked?'none':key==='metro'&&transitActive?(LOCAL_RAIL_LINE_IDS.includes(id)&&cityRailOwnsBackground(map,true)?'none':'visible'):(normalized[key]?'visible':'none');
         const current=map.getLayoutProperty(id,'visibility')||'visible';
         if(current!==desired)map.setLayoutProperty(id,'visibility',desired);

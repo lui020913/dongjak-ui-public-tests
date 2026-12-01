@@ -114,7 +114,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
   return {open,render,close,getSelectedVehicleId:()=>active?.id,destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
 }
 const installedLiveTransit=new WeakMap();
-export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{}}){
+export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{},renderLab={}}){
   if(installedLiveTransit.has(map))return installedLiveTransit.get(map);
   // Preserve the official/fallback subway source, but render only one
   // colored corridor. The secondary overview's geometry remains queryable.
@@ -167,6 +167,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
   const selectedFrame=e=>popupTracker.render(e.collection,true);
   map.on?.('dongjak:selected-bus-click',selectedClick);map.on?.('dongjak:selected-bus-frame',selectedFrame);
   const overlay=attachLiveTransitOverlay(map,{
+    demandRender:renderLab.idle,independentRender:renderLab.vehicles,renderDiagnostics:renderLab.enabled,
     stationLines:buildDongjakMetroLines(),minZoom:13.2,metroMinZoom:METRO_LIVE_MIN_ZOOM,intervalMs:60000,maxAgeMs:180000,
     // Rebuilding a live GeoJSON source every 8ms can keep iPhone GPU/CPU awake.
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
