@@ -103,3 +103,17 @@ test('the shared visible-sheet flag prevents stale TIP display',()=>{
  const state=docState('map',false);state.app.dataset.dj910SheetOpen='true';
  assert.equal(hasOpenMapWindow(state.doc,state.app),true);
 });
+
+
+test('body-level community editor keeps committed destination even when every legacy page is hidden',()=>{
+ const state=docState('participate',false);
+ const get=state.doc.getElementById;
+ const portal={hidden:false};
+ state.doc.getElementById=id=>id==='dj-community-editor-portal'?portal:get(id);
+ assert.equal(hasOpenMapWindow(state.doc,state.app),true);
+ assert.equal(normalizeBottomTabs(state.doc,state.app),'participate');
+ assert.equal(state.app.dataset.tab,'participate');
+ assert.equal(state.tabs[2].classList.active,true);
+ portal.hidden=true;
+ assert.equal(normalizeBottomTabs(state.doc,state.app),'map');
+});
