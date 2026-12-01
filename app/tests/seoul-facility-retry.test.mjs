@@ -92,3 +92,12 @@ test('failed sync records a safe stage-specific diagnostic without deleting old 
   assert.match(calls[0].args[2],/fetch page 1/);
   assert.ok(!calls[0].sql.includes('DELETE FROM'));
 });
+
+test('explicit closure is staged separately and published with the active snapshot',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ const closed={...validRow,MGTNO:'closed-1',TRDSTATEGBN:'03',TRDSTATENM:'폐업'};
+ await withFetch(async()=>jsonResponse([validRow,closed]),()=>syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source));
+ assert.ok(batches[1][0].sql.includes('INSERT INTO seoul_facility_closed_stage'));
+ assert.ok(batches.at(-1).some(s=>s.sql.includes('INSERT INTO seoul_facility_closed ')));
+ assert.ok(batches.at(-1).some(s=>s.sql.includes('DELETE FROM seoul_facility_closed WHERE')));
+});

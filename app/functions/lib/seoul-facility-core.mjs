@@ -63,6 +63,16 @@ export function isOperating(row){
 }
 export function normalizeSeoulPlace(row,def){
  if(!row||!isOperating(row))return null;
+ return normalizeLicenseLocation(row,def);
+}
+// A missing record, temporary suspension or unknown status is NOT a closure.
+export function normalizeClosedSeoulPlace(row,def){
+ if(!row||isOperating(row)||!/폐업/.test(String(row.TRDSTATENM||'')+' '+String(row.DTLSTATENM||'')))return null;
+ const p=normalizeLicenseLocation(row,def);
+ if(!p||!p.address)return null;
+ return {id:p.id,name:p.name,category:p.category,lng:p.lng,lat:p.lat,address:p.address};
+}
+function normalizeLicenseLocation(row,def){
  const name=tidy(row.BPLCNM,90),ref=tidy(row.MGTNO,130);
  if(!name||!ref)return null;
  const coords=korean1985ToWgs84(row.X,row.Y);

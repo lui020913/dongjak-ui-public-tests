@@ -41,6 +41,20 @@ export async function onRequestGet({request,env}){
    const stmt=db.prepare('SELECT id,name,category,lng,lat,address,phone,website,source,updated FROM seoul_facilities'+where+' ORDER BY category,name,id LIMIT ? OFFSET ?');
    const result=await stmt.bind(...args,max,offset).all();
    const status=await db.prepare('SELECT source_id,last_success,row_count,received_count,status FROM seoul_facility_sync ORDER BY source_id').all();
-   return reply({ok:true,configured:true,places:(result.results||[]).map(normalizeFacilityRecord),sync:status.results||[],hasMore:(result.results?.length||0)===max});
+   // Optional evidence is bounded to the existing viewport/category query.
+   // If the migration is absent, the source stale, or the set truncated, fail open.
+   let closureEvidence=[];
+   if(params.get('includeClosed')==='1'&&bbox&&category&&!q&&offset===0){
+     try{
+       const sources={약국:'pharmacy',동물약국:'animal_pharmacy',음식점:'restaurant',카페:'cafe',휴게음식점:'cafe',편의점:'cafe'};
+       const source=sources[category],s=(status.results||[]).find(x=>x.source_id===source);
+       const age=Date.now()-Date.parse(s?.last_success||'');
+       if(source&&s?.status==='ok'&&Number.isFinite(age)&&age>=0&&age<=72*3600000){
+         const rows=await db.prepare('SELECT name,category,lng,lat,address FROM seoul_facility_closed'+where+' ORDER BY id LIMIT 2001').bind(...args).all();
+         if((rows.results||[]).length<=2000)closureEvidence=rows.results||[];
+       }
+     }catch{/* Preserve the existing API until the D1 migration is applied. */}
+   }
+   return reply({ok:true,configured:true,places:(result.results||[]).map(normalizeFacilityRecord),sync:status.results||[],hasMore:(result.results?.length||0)===max,...(params.get('includeClosed')==='1'?{closureEvidence}:{})});
  }catch(error){console.error('[서울시 시설 조회]',String(error?.message||error).slice(0,160));return reply({ok:false,message:'저장된 서울시 시설 데이터를 읽지 못했습니다.',places:[]},503,'no-store');}
 }

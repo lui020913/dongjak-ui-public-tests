@@ -1,3 +1,4 @@
+import {closureFilter} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
 import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFacility,sameFacilityContact,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility} from './facility-display-names.js';
 /** Official Seoul-license POIs complement the existing OSM/safety overlays. */
@@ -152,7 +153,7 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
 }
 /** A failed category must not suppress the remaining official categories. */
 export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4}={}){
- const places=[],ids=new Set(),failed=[],empty=[],truncated=[];
+ const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[];
  for(const category of categories){
    let count=0;
    try{
@@ -160,6 +161,7 @@ export async function collectOfficialFacilityPages(categories,fetchPage,{maxPage
        const json=await fetchPage(category,page);
        if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
        count+=json.places.length;
+       if(page===0&&Array.isArray(json.closureEvidence))closureEvidence.push(...json.closureEvidence);
        for(const p of json.places){if(!ids.has(p.id)){ids.add(p.id);places.push(p);}}
        if(!json.hasMore)break;
        if(page===maxPages-1)truncated.push(category);
@@ -167,7 +169,7 @@ export async function collectOfficialFacilityPages(categories,fetchPage,{maxPage
      if(!count)empty.push(category);
    }catch{failed.push(category);}
  }
- return {places,failed,empty,truncated};
+ return {places,failed,empty,truncated,closureEvidence};
 }
 export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOpen=()=>true,app}={}){
  if(!map||!getBoundary)return {ok:false};
@@ -207,7 +209,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      const wanted=['약국',...(groups.has('convenience')?['동물약국','편의점']:[]),...(groups.has('food')?['음식점','휴게음식점']:[]),...(groups.has('cafe')?['카페']:[])];
      const official=await collectOfficialFacilityPages(wanted,async(category,page)=>{
        const u=new URL('/api/seoul-facilities',location.origin);
-       u.searchParams.set('bbox',bbox);u.searchParams.set('category',category);u.searchParams.set('limit','1200');u.searchParams.set('offset',String(page*1200));
+       u.searchParams.set('bbox',bbox);u.searchParams.set('category',category);u.searchParams.set('limit','1200');u.searchParams.set('offset',String(page*1200));if(page===0)u.searchParams.set('includeClosed','1');
        const response=await fetch(u.toString(),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});
        if(!response.ok)throw new Error('facility page unavailable');
        return response.json();
@@ -218,9 +220,11 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      // A failed complementary feed must not discard valid official rows.
      try{
        const osm=await loadOsmGeneralFacilities(bbox,{signal:AbortSignal.timeout(12000)});
+       const blocked=new Set([...official.failed,...official.truncated]);
+       const isClosed=closureFilter(official.closureEvidence.filter(p=>!blocked.has(p.category)),official.places);
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
-       for(const p of osm){const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
+       for(const p of osm){if(isClosed(p))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
        if(osm.length)source=official.places.length?'서울시·OSM 시설':'OSM 공개지도 시설';
      }catch{osmFailed=true;}
      if(!merged.length&&osmFailed&&official.failed.length)throw new Error('facility sources unavailable');

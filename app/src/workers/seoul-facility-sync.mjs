@@ -1,4 +1,4 @@
-import {SOURCES,PAGE_SIZE,parseSeoulResponse,normalizeSeoulPlace} from '../../functions/lib/seoul-facility-core.mjs';
+import {SOURCES,PAGE_SIZE,parseSeoulResponse,normalizeSeoulPlace,normalizeClosedSeoulPlace} from '../../functions/lib/seoul-facility-core.mjs';
 
 const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 const utc=()=>new Date().toISOString();
@@ -33,7 +33,7 @@ export async function onePage(key,def,start,limit=PAGE_SIZE){
 }
 export async function syncFacilitySource(env,def){
  if(!env.SEOUL_OPEN_API_KEY||!env.SEOUL_FACILITIES_DB)throw new Error('SEOUL_OPEN_API_KEY 또는 SEOUL_FACILITIES_DB 설정이 없습니다.');
- const db=env.SEOUL_FACILITIES_DB,run=crypto.randomUUID(),time=utc();let received=0,saved=0,total=null;const savedIds=new Set(), rawIds=new Set();let stage='initialization';
+ const db=env.SEOUL_FACILITIES_DB,run=crypto.randomUUID(),time=utc();let received=0,saved=0,closedSaved=0,total=null;const savedIds=new Set(), rawIds=new Set();let stage='initialization';
  try{
    // Entire dataset: do not publish an incomplete snapshot as if it were complete.
    // Sequential paging respects upstream rate limits and Worker subrequest budgets.
@@ -59,13 +59,19 @@ export async function syncFacilitySource(env,def){
        saved+=group.length;
        for(const place of group)savedIds.add(place.id);
      }
+     for(const group of chunk(page.rows.map(row=>normalizeClosedSeoulPlace(row,def)).filter(Boolean),40)){
+       await db.batch(group.map(p=>db.prepare(`INSERT INTO seoul_facility_closed_stage
+         (run_id,id,source_id,name,category,lng,lat,address) VALUES(?,?,?,?,?,?,?,?)`)
+         .bind(run,p.id,def.id,p.name,p.category,p.lng,p.lat,p.address)));
+       closedSaved+=group.length;
+     }
      if(page.rows.length===0 && start<=total)throw new Error('불완전한 서울시 API 페이지: '+start);
      if(total>100000)throw new Error('데이터셋 크기 제한 초과');
    }
    if(received!==total||rawIds.size!==total)throw new Error(`부분 수집 방지: ${received}/${total}`);
    stage='finalize D1';
    // D1 batch is atomic. A newer successful run must never be overwritten.
-   const eligible='NOT EXISTS (SELECT 1 FROM seoul_facility_sync WHERE source_id=? AND last_attempt>? AND status=\'ok\')';
+   const eligible='NOT EXISTS (SELECT 1 FROM seoul_facility_sync WHERE source_id=? AND last_attempt>?)';
    await db.batch([
      db.prepare(`INSERT INTO seoul_facilities (id,source_id,name,category,lng,lat,address,phone,website,source,updated,run_id)
        SELECT id,source_id,name,category,lng,lat,address,phone,website,source,updated,run_id FROM seoul_facility_stage
@@ -77,12 +83,21 @@ export async function syncFacilitySource(env,def){
        last_success=excluded.last_success,last_attempt=excluded.last_attempt,
        row_count=excluded.row_count,received_count=excluded.received_count,status='ok',detail=''`)
        .bind(def.id,utc(),time,savedIds.size,received,def.id,time),
-     db.prepare('DELETE FROM seoul_facility_stage WHERE run_id=? AND source_id=?').bind(run,def.id)
+     db.prepare(`INSERT INTO seoul_facility_closed (id,source_id,name,category,lng,lat,address,run_id)
+       SELECT id,source_id,name,category,lng,lat,address,run_id FROM seoul_facility_closed_stage
+       WHERE run_id=? AND source_id=? AND EXISTS(SELECT 1 FROM seoul_facility_sync WHERE source_id=? AND last_attempt=? AND status='ok')
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,lng=excluded.lng,lat=excluded.lat,address=excluded.address,run_id=excluded.run_id`).bind(run,def.id,def.id,time),
+     db.prepare(`DELETE FROM seoul_facility_closed WHERE source_id=? AND run_id<>? AND EXISTS(SELECT 1 FROM seoul_facility_sync WHERE source_id=? AND last_attempt=? AND status='ok')`).bind(def.id,run,def.id,time),
+     db.prepare('DELETE FROM seoul_facility_stage WHERE run_id=? AND source_id=?').bind(run,def.id),
+     db.prepare('DELETE FROM seoul_facility_closed_stage WHERE run_id=? AND source_id=?').bind(run,def.id)
    ]);
    return {source:def.id,received,upserted:saved,stored:savedIds.size,expected:total,status:'ok'};
  }catch(e){
    // Staged rows are never read by Pages. The published snapshot remains intact.
-   if(saved>0){try{await db.prepare('DELETE FROM seoul_facility_stage WHERE run_id=? AND source_id=?').bind(run,def.id).run();}catch{ /* orphan staging remains invisible */ }}
+   if(saved>0||closedSaved>0){try{await db.batch([
+     db.prepare('DELETE FROM seoul_facility_stage WHERE run_id=? AND source_id=?').bind(run,def.id),
+     db.prepare('DELETE FROM seoul_facility_closed_stage WHERE run_id=? AND source_id=?').bind(run,def.id)
+   ]);}catch{ /* orphan staging remains invisible */ }}
    const detail=(stage+': '+safeError(e)).slice(0,200);
    await db.prepare(`INSERT INTO seoul_facility_sync(source_id,last_attempt,status,detail)
      VALUES(?,?,'error',?) ON CONFLICT(source_id) DO UPDATE SET last_attempt=excluded.last_attempt,status='error',detail=excluded.detail WHERE seoul_facility_sync.last_attempt IS NULL OR seoul_facility_sync.last_attempt<=excluded.last_attempt`)
