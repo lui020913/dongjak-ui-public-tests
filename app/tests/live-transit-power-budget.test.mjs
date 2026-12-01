@@ -56,3 +56,5 @@ test('incremental updates fall back to full source on rejection',async()=>{
  assert.equal(attempted,1);assert(source.writes>writes);assert.equal(source.data.features[0].id,'b');
  }finally{overlay.destroy();}
 });
+
+test('road-snap prefilter retains viewport edge margin and tracked vehicles',()=>{const bounds={getWest:()=>126.94,getEast:()=>126.95,getSouth:()=>37.5,getNorth:()=>37.51};assert.equal(vehicleViewportContains(bounds,[126.9542,37.505]),false);assert.equal(vehicleViewportContains(bounds,[126.9542,37.505],false,.001),true);assert.equal(vehicleViewportContains(bounds,[126.957,37.505],false,.001),false);assert.equal(vehicleViewportContains(bounds,[127.1,37.6],true,.001),true);});
