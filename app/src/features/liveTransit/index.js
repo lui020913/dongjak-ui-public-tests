@@ -141,7 +141,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   if(!map||typeof map.addSource!=='function'||typeof map.getSource!=='function')throw new TypeError('MapLibre instance needed');
   let payload=null,display=empty(),previous=new Map(),busObservations=new Map(),lastUpdate=0;
   const busMotions=new Map(),routeCache=createBusRouteCache(opts.routeFetcher??(typeof window!=='undefined'?globalThis.fetch:null),opts.busRouteEndpoint);
-  let busIndex=null,streamRows=[],roadIndex=null,busPoll=0;
+  let busIndex=null,streamRows=[],roadIndex=null,busPoll=0,lastRoadIndexAt=0;
   let rendering=0,poll=0,started=false,destroyed=false,request=null,renderPending=false,renderGeneration=0;
   let wasBelowVisibleZoom=false,incrementalDisabled=false;
   let visible={metro:true,bus:true},metroQuotaUntil=0;
@@ -224,7 +224,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   }
   function updateBusStream(reindex=false){
     if(!opts.streamBuses)return;
-    if(reindex)roadIndex=visibleBusRoadIndex(map);
+    if(reindex&&(!roadIndex||Date.now()-lastRoadIndexAt>=1200)){roadIndex=visibleBusRoadIndex(map);lastRoadIndexAt=Date.now();}
     streamRows=visible.bus&&busZoomReady()?busesInViewport(busIndex,map.getBounds?.(),opts.getSelectedVehicleId?.()):[];
     updateBusMotion(streamRows,Date.now());
   }
@@ -383,7 +383,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(current&&!lastMetroZoomReady&&visible.metro)void refresh();
     lastMetroZoomReady=current;onZoom();
   };
-  const onBusMoveEnd=()=>{if(opts.streamBuses&&visible.bus&&busZoomReady()){updateBusStream(true);wakeRender();}};
+  const onBusMoveEnd=e=>{if(opts.streamBuses&&visible.bus&&busZoomReady()&&(e?.originalEvent||Date.now()-lastRoadIndexAt>=1200)){updateBusStream(true);wakeRender();}};
   function start(){
     if(started||destroyed)return;started=true;
     onStyle();lastMetroZoomReady=metroZoomReady();lastBusZoomReady=busZoomReady();map.on?.('style.load',onStyleReload);map.on?.('idle',onIdle);map.on?.('render',measureRenderedTrains);map.on?.('click',handleMapClick);map.on?.('zoom',onZoom);map.on?.('zoomend',onZoomEnd);if(opts.streamBuses)map.on?.('moveend',onBusMoveEnd);
