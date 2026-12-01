@@ -1,8 +1,8 @@
 import {installRenderWorkProbe} from './render-work-probe.mjs';
 // Phone release defaults to the verified optimized modes; explicit query overrides allow comparison.
 export function renderLabFlags(search='',{production=false}={}){
- const requested=new URLSearchParams(search).get('render-lab');
- if(requested===null&&production)return {enabled:false,idle:true,vehicles:true,terrain:true,buildings:true};
+ const params=new URLSearchParams(search),requested=params.get('render-lab'),observe=params.get('render-work')==='1';
+ if(requested===null)return {enabled:observe,idle:production,vehicles:production,terrain:production,buildings:production};
  const modes=new Set((requested||'').split(','));
  const on=key=>modes.has('all')||modes.has(key);
  return {enabled:['idle','vehicles','terrain','buildings'].some(on)||modes.has('baseline'),idle:on('idle'),vehicles:on('vehicles'),terrain:on('terrain'),buildings:on('buildings')};
@@ -28,8 +28,13 @@ export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>
  for(const b of [refresh,clear,close]){b.type='button';b.style.margin='7px 4px 0 0';}
  const show=()=>{const v=snapshot();details.textContent='측정 '+v.seconds+'초\n지도 전체 '+v.frames+'프레임 · 정지 '+v.still+' · 이동 '+v.moving+'\n차량 계산 '+v.vehicleCalculations+' · 별도 캔버스 '+v.vehicleFrames+'\n차량 지도 소스 갱신 '+v.vehicleSourceWrites+'\n지형 '+(v.terrain?'ON':'OFF')+' · DPR '+v.dpr+' · 기울기 '+v.pitch+'\n건물 '+(v.buildingMode||'-')+'\nWebGL draw '+((v.work.counts['gl.drawArrays']||0)+(v.work.counts['gl.drawElements']||0)+(v.work.counts['gl.drawArraysInstanced']||0)+(v.work.counts['gl.drawElementsInstanced']||0))+' · context '+(v.work.glObserved?'ON':'unavailable')+'\n'+JSON.stringify(v.work.counts)+'\n'+JSON.stringify(v.work.sources);};
  refresh.onclick=show;clear.onclick=()=>{reset();panel.hidden=true;};close.onclick=()=>{panel.hidden=true;};button.onclick=()=>{show();panel.hidden=!panel.hidden;};
- panel.append(details,refresh,clear,close);doc.body.append(button,panel);
- return {snapshot,reset};
+ const checkpoints=[];
+ const checkpoint=()=>{const v=snapshot();checkpoints.push(v);if(checkpoints.length>32)checkpoints.shift();return v;};
+ const save=doc.createElement('button');save.type='button';save.textContent='측정 기록';save.style.margin='7px 4px 0 0';save.onclick=()=>{checkpoint();show();details.textContent+='\n기록 '+checkpoints.length+'개 (최대 32개)';};
+ const exportButton=doc.createElement('button');exportButton.type='button';exportButton.textContent='기록 복사';exportButton.onclick=async()=>{const report=JSON.stringify({checkpoints,current:snapshot()},null,2);try{await globalThis.navigator.clipboard.writeText(report);exportButton.textContent='복사 완료';}catch{const area=doc.createElement('textarea');area.value=report;area.readOnly=true;area.style.width='100%';panel.append(area);area.select();}};
+ panel.style.maxHeight='min(60vh, 460px)';panel.style.overflow='auto';
+ panel.append(details,refresh,clear,close,save,exportButton);doc.body.append(button,panel);
+ return {snapshot,reset,checkpoint,history:()=>checkpoints.slice()};
 }
 
 // Detach terrain only in the enabled flat-map mode; pitched views restore it.

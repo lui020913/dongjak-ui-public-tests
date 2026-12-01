@@ -1,3 +1,4 @@
+import {createIdleResourceRelease,exactOwnedBuffer} from './idle-resource-release.mjs';
 import {partitionBuildingTile} from '../server/district-road-tile.mjs';
 import {createBuildingBundleLoader} from './native-building-bundle.mjs';
 const PREFIX='dj-building://';
@@ -6,21 +7,23 @@ export const NATIVE_BUILDING_STAGE_MS=32;
 export const NATIVE_BUILDING_STAGES=5;
 export const NATIVE_BUILDING_CACHE_BYTES=32*1024*1024;
 const abortError=()=>new DOMException('Aborted','AbortError');
-const splitLocally=(bytes,count)=>partitionBuildingTile(bytes,count).map(p=>p.buffer.slice(p.byteOffset,p.byteOffset+p.byteLength));
+const splitLocally=(bytes,count)=>partitionBuildingTile(bytes,count).map(exactOwnedBuffer);
 // This partitioner is called by the single active native-tile queue. Transfer a
 // copy to the worker so the original remains available for exact fallback.
-export function createNativeBuildingPartitioner({makeWorker=()=>new Worker(new URL('./native-building-partition.worker.js',import.meta.url),{type:'module'}),local=splitLocally,timeoutMs=15000}={}){
+export function createNativeBuildingPartitioner({makeWorker=()=>new Worker(new URL('./native-building-partition.worker.js',import.meta.url),{type:'module'}),local=splitLocally,timeoutMs=15000,idleReleaseMs=180000,scheduleIdle=setTimeout,cancelIdle=clearTimeout}={}){
  let worker=null,disabled=false,sequence=0;
- const stop=()=>{try{worker?.terminate();}catch{}worker=null;};
+ const stop=()=>{const old=worker;worker=null;try{old?.terminate();}catch{}};
+ const idle=createIdleResourceRelease(stop,{delayMs:idleReleaseMs,schedule:scheduleIdle,cancel:cancelIdle});
  return async(bytes,count,signal)=>{
   if(signal?.aborted)throw abortError();
   if(disabled)return local(bytes,count);
+  idle.clear();
   if(!worker){try{worker=makeWorker();}catch{disabled=true;return local(bytes,count);}}
   const active=worker,id=++sequence;
   try{
    return await new Promise((resolve,reject)=>{
     let done=false,timer;
-    const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',onAbort);active.onmessage=null;active.onerror=null;active.onmessageerror=null;fn(value);};
+    const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',onAbort);active.onmessage=null;active.onerror=null;active.onmessageerror=null;if(worker===active)idle.arm();fn(value);};
     const onAbort=()=>{stop();finish(reject,abortError());};
     const failed=()=>{stop();disabled=true;finish(reject,Error('Native building worker unavailable'));};
     active.onmessage=({data})=>{if(data?.id!==id)return;if(data.error||!Array.isArray(data.parts)||data.parts.length!==count||!data.parts.every(p=>p instanceof ArrayBuffer)){failed();return;}finish(resolve,data.parts);};
