@@ -15,7 +15,7 @@ export function markStreamArrivals(collection,previous=new Set(),identify=id=>id
 export function streamFeatureDiff(previous,next){
  const old=new Map(previous.map(f=>[f.id,f])),current=new Map(next.map(f=>[f.id,f])),remove=[],add=[],update=[];
  for(const id of old.keys())if(!current.has(id))remove.push(id);
- for(const [id,f] of current){const before=old.get(id);if(!before){add.push(f);continue;}const delta={id};if(JSON.stringify(before.geometry)!==JSON.stringify(f.geometry))delta.newGeometry=f.geometry;if(JSON.stringify(before.properties)!==JSON.stringify(f.properties)){delta.removeAllProperties=true;delta.addOrUpdateProperties=Object.entries(f.properties).map(([key,value])=>({key,value}));}if(Object.keys(delta).length>1)update.push(delta);}
+ for(const [id,f] of current){const before=old.get(id);if(!before){add.push(f);continue;}const delta={id};if(before.geometry!==f.geometry&&JSON.stringify(before.geometry)!==JSON.stringify(f.geometry))delta.newGeometry=f.geometry;if(before.properties!==f.properties&&JSON.stringify(before.properties)!==JSON.stringify(f.properties)){delta.removeAllProperties=true;delta.addOrUpdateProperties=Object.entries(f.properties).map(([key,value])=>({key,value}));}if(Object.keys(delta).length>1)update.push(delta);}
  return {remove,add,update};
 }
 export function createStreamArrivalFade(map,source,{now=Date.now,schedule=setTimeout,cancel=clearTimeout,incremental=true,fade=true}={}){

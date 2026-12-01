@@ -1,5 +1,5 @@
 import {openPlaceDetails} from './place-details.js';
-import {isMarkerOccluded} from './map-marker-occlusion.js';
+import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation} from './map-marker-occlusion.js';
 // 동작구 대표시설: 주소·좌표가 확인된 두 장소는 기본 제공,
 // 다른 장소는 공개 OSM 조회에 있을 때만 추가합니다.
 export const VERIFIED_LANDMARKS = [
@@ -58,17 +58,18 @@ export function installLandmarks({map,maplibregl,isDongjak}) {
   }
   for(const place of VERIFIED_LANDMARKS)add(place); // universities are provided by education-layer.js
   function syncZoom(){
-    const zoom=map.getZoom();
+    const zoom=map.getZoom(),moving=map.isMoving?.()===true;
+    const nativeLabels=Boolean(map.getLayer?.('dongjak-featured-place-names'));
+    let context;
+    const occluded=(place,el)=>{if(context===undefined)context=markerOcclusionContext(map);return isMarkerOccluded(map,place.lng,place.lat,el,context);};
     for(const [id,marker] of mounted){
       const el=marker.getElement(),place=positions.get(id);
       // Keep large official logo tiles out of district/city-wide views and away from clipped map edges.
       const minZoom=12.7; // key civic facilities remain discoverable at district zoom
       // The five fixed place names are native map symbols; suppress duplicate HTML pins.
-      const usesNativePlaceLabel=VERIFIED_LANDMARKS.some(p=>p.id===id)&&Boolean(map.getLayer?.('dongjak-featured-place-names'));
-      const visible=!usesNativePlaceLabel&&map.isMoving?.()!==true && zoom>=minZoom&&!isMarkerOccluded(map,place.lng,place.lat,el);
-      el.style.display=visible?'flex':'none';
-      el.style.visibility=visible?'visible':'hidden';
-      el.classList.toggle('landmark-compact',zoom<13.4);
+      const usesNativePlaceLabel=VERIFIED_LANDMARKS.some(p=>p.id===id)&&nativeLabels;
+      const visible=!usesNativePlaceLabel&&!moving&&zoom>=minZoom&&!occluded(place,el);
+      applyMarkerPresentation(el,visible,{'landmark-compact':zoom<13.4});
     }
   }
   let lastMoveCheck=0;
