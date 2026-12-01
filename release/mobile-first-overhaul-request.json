@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.320",
+  "application_version": "9.2.321",
   "public_work_branch": "main",
-  "purpose": "PR #695 instant bus and metro resume, independent layers, quota fallback and zoom continuity",
-  "attempt": 570,
+  "purpose": "PR #700 district border bus coverage, faster tracking corrections, unified bus and metro cards with vehicle number and calculated ETA",
+  "attempt": 571,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
