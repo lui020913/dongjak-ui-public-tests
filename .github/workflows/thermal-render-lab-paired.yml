@@ -1,0 +1,104 @@
+name: Render lab paired idle measurement
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-render-lab-paired.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-render-lab-paired-20261201'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install browser test dependencies
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Measure identical deployed preview with baseline and all flags
+        working-directory: app
+        run: |
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const origin='https://e299477d.dongjak-walk-safety-preview.pages.dev';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const out='../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
+          const report={origin,notes:'Software-rendered Chromium with iPhone-shaped viewport. Synthetic subway events only; no physical device temperature, battery or GPU-power measurement. Compare actual MapLibre render events; no claim of iOS FPS.',samples:[]};
+          const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
+          async function sample(mode,scenario){
+            const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
+            await ctx.addInitScript(()=>{localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:true,bus:false}));});
+            let calls=0;
+            await ctx.route('**/api/transport/live-vehicles*',route=>{
+              calls++;const observedAt=new Date().toISOString();
+              const metro=scenario==='empty'?[]:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:scenario==='moving'?'2':'1',observedAt,eventAt:observedAt}];
+              return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,metro,bus:[],warnings:[],availability:{metro:true}})});
+            });
+            const page=await ctx.newPage(),errors=[];
+            page.on('pageerror',error=>errors.push(String(error.message).slice(0,300)));
+            try{
+              await page.goto(origin+'/?render-lab='+mode,{waitUntil:'domcontentloaded',timeout:60000});
+              const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});
+              if(await menu.isVisible()){await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();await menu.waitFor({state:'hidden'});}
+              const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+              await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+              if(await startup.isVisible()&&await next.isVisible())await next.click();
+              await startup.waitFor({state:'hidden',timeout:45000});
+              const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();
+              await onboarding.waitFor({state:'hidden',timeout:45000});
+              await page.waitForFunction(()=>window.__djRenderLab&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+              // Use the same physical camera interaction in all samples.
+              await page.waitForTimeout(5000);
+              const canvas=page.locator('#map canvas.maplibregl-canvas');await canvas.waitFor({state:'visible'});
+              const box=await canvas.boundingBox();assert.ok(box);
+              const x=box.x+box.width*.5,y=box.y+box.height*.5;
+              await page.mouse.dblclick(x,y);await page.waitForTimeout(2000);
+              if(calls===0){await page.mouse.move(x,y);await page.mouse.wheel(0,-350);await page.waitForTimeout(3000);}
+              await page.waitForTimeout(12000);
+              const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
+              assert.equal(initial.diagnostic.flags.enabled,true);
+              assert.equal(initial.diagnostic.flags.idle,mode==='all');
+              assert.equal(initial.diagnostic.pitch,0);
+              assert.equal(initial.diagnostic.terrain,mode==='baseline');
+              assert.equal(initial.basemap,'openfreemap-bright');
+              await page.evaluate(()=>window.__djRenderLab.reset());
+              await page.waitForTimeout(25000);
+              const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
+              const item={mode,scenario,feedRequests:calls,initial,result,pageErrors:errors};
+              report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify(item));
+              await page.screenshot({path:out+'/'+scenario+'-'+mode+'.png'});
+              assert.ok(result.diagnostic.seconds>=24);
+              assert.ok(calls>0,'The subway feed must actually be requested');
+            }finally{await ctx.close();}
+          }
+          try{
+            for(const scenario of ['empty','stationary','moving'])for(const mode of ['baseline','all']){
+              try{await sample(mode,scenario);}catch(error){report.samples.push({mode,scenario,error:String(error.message)});persist();console.log('RENDER_LAB_ERROR',mode,scenario,String(error.message));}
+            }
+            const pairs=['empty','stationary','moving'].map(scenario=>{
+              const a=report.samples.find(x=>x.mode==='baseline'&&x.scenario===scenario&&x.result),b=report.samples.find(x=>x.mode==='all'&&x.scenario===scenario&&x.result);
+              if(!a||!b)return {scenario,comparable:false,reason:'missing sample'};
+              const ad=a.result.diagnostic,bd=b.result.diagnostic;
+              let az,bz;try{az=JSON.parse(a.initial.train||'{}').zoom;bz=JSON.parse(b.initial.train||'{}').zoom;}catch{}
+              const matched=Number.isFinite(az)&&Number.isFinite(bz)&&Math.abs(az-bz)<.02&&Math.abs(ad.dpr-bd.dpr)<.01&&ad.pitch===bd.pitch&&a.feedRequests>0&&b.feedRequests>0;
+              return {scenario,comparable:matched,zoom:[az,bz],dpr:[ad.dpr,bd.dpr],baseline:{stillFrames:ad.still,calculations:ad.vehicleCalculations,writes:ad.vehicleSourceWrites,canvas:ad.vehicleFrames,rendered:a.result.rendered},all:{stillFrames:bd.still,calculations:bd.vehicleCalculations,writes:bd.vehicleSourceWrites,canvas:bd.vehicleFrames,rendered:b.result.rendered},note:scenario==='moving'&&bd.vehicleFrames===0?'Independent vehicle motion not demonstrated; do not infer improvement.':''};
+            });
+            report.pairs=pairs;persist();console.log('RENDER_LAB_COMPARISON',JSON.stringify(pairs));
+            assert.ok(pairs.every(p=>p.comparable),'Missing or unmatched render samples');
+          }finally{persist();await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-render-lab-evidence
+          path: thermal-render-lab-evidence/
+          retention-days: 7
