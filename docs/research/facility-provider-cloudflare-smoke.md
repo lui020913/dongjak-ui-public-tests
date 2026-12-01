@@ -1,0 +1,4 @@
+# Cloudflare Pages Naver single-request smoke test
+Register NAVER_HUB_CLIENT_ID, NAVER_HUB_CLIENT_SECRET, and a separate randomly generated FACILITY_PROVIDER_TEST_TOKEN (at least 32 characters) as encrypted runtime secrets in the desired environment. Preview and production are separate. Keep all values private. No frontend exposure, no scheduled/bulk queries.
+After approved preview deployment, POST /api/facility-provider-test using Authorization: Bearer <test token>. It runs one fixed query, returns only authentication/response status, never provider items or credentials. No storage/caching. Missing config returns 503; unauthenticated returns 401; upstream rejection returns 502 with status. Set Cloudflare rate limits for the path if needed; remove the temporary test token after verification.
+No automatic data comparison or permanent provider-data reuse is authorized by this test.
