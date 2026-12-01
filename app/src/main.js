@@ -2031,7 +2031,7 @@ map.on('load',()=>{
     if(app.dataset.djTransitExterior==='true')syncTransitExterior(true);
     accessibilityLayer.bringToFront();
     startupLoader.transportReady();
-    try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}catch(error){console.warn('실시간 차량 레이어 초기화 실패:',error);}
+    try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBoundary:isNearDongjakBoundary,onNotice:toast,renderLab:djRenderLab});}catch(error){console.warn('실시간 차량 레이어 초기화 실패:',error);}
   }).catch(error=>{console.warn('교통 지도 초기화 실패:',error);});
 });
 

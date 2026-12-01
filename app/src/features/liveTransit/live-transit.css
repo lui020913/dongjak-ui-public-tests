@@ -48,3 +48,7 @@ html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-t
 html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-train-row dd{font-weight:690!important;}
 html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-train-foot{display:grid!important;gap:3px!important;padding-top:7px!important;border-top:1px solid #829b8e48!important;font-size:11px!important;color:inherit!important;opacity:.88!important;}
 html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-train-note{font-weight:620!important;}
+
+/* Shared compact vehicle passenger card. */
+html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-train-row{grid-template-columns:75px minmax(0,1fr)!important;}
+html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-bus-follow{display:block!important;width:100%!important;min-height:40px!important;margin:0!important;padding:9px 12px!important;border:1px solid #bed8cc!important;border-radius:10px!important;background:#eaf4ef!important;color:#176b58!important;font:inherit!important;font-weight:700!important;}

@@ -1,3 +1,4 @@
+import {etaMinuteBucket} from '../../tracked-bus-continuity.mjs';
 import {seoulServiceClock} from '../../metro-planned-arrivals.js';
 import {verifiedKorailLine1Timetable} from '../../metro-korail-line1.js';
 import {loadTimetable,saveTimetable} from '../../transport-timetable-cache.js';
@@ -44,7 +45,7 @@ export function plannedBusFeatures(routes,learning,now=Date.now()){
     if(!point||!ahead||!behind)continue;
     const heading=(Math.atan2((ahead[0]-behind[0])*Math.cos(point[1]*Math.PI/180),ahead[1]-behind[1])*180/Math.PI+360)%360;
     const routeName=schedule.routeName||route.routeId,routeType=schedule.routeType||'';
-    slots.set(id,{departure,feature:{type:'Feature',id,geometry:{type:'Point',coordinates:point},properties:{id,mode:'bus',routeId:route.routeId,name:routeName,routeType,heading,headingKnown:true,color:busArtColor(busArtCategory(routeName,routeType)),planned:true,accuracy:'estimated',accuracyText:PLAN_NOTICE,nextStation:b.name||'',planSource:learned?'학습 소요시간·공식 배차간격':'공식 첫차 간격·배차간격'}}});
+    slots.set(id,{departure,feature:{type:'Feature',id,geometry:{type:'Point',coordinates:point},properties:{id,mode:'bus',routeId:route.routeId,name:routeName,routeType,heading,headingKnown:true,color:busArtColor(busArtCategory(routeName,routeType)),planned:true,accuracy:'estimated',accuracyText:PLAN_NOTICE,nextStation:b.name||'',etaMinutes:etaMinuteBucket(duration-elapsed),planSource:learned?'학습 소요시간·공식 배차간격':'공식 첫차 간격·배차간격'}}});
    }
   }
  }

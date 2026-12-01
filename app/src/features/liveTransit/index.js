@@ -1,3 +1,4 @@
+import {prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails,busEtaMinutes} from '../../tracked-bus-continuity.mjs';
 import {plannedBusFeatures,plannedMetroRows,createPlannedMetroLoader,PLAN_NOTICE} from './planned-transit.mjs';
 import {metroToFeatures} from './normalize.js';
 import {segmentLearning,transitResumeCache} from '../../transit-segment-learning.mjs';
@@ -162,7 +163,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   let trainAtlas=null,atlasState=typeof map.addImage==='function'&&typeof map.hasImage==='function'?'pending':'unavailable',atlasRequested=false,atlasApplied=false,lastAttachAttempt=0;
   const minimumZoom=Number(opts.minZoom??13.2),metroMinZoom=Number(opts.metroMinZoom??minimumZoom),busMinZoom=Math.max(minimumZoom,LIVE_BUS_MIN_ZOOM);
   const busZoomReady=()=>typeof map.getZoom!=='function'||map.getZoom()>=busMinZoom;
-  const trackedBusId=()=>{const id=opts.getSelectedVehicleId?.();return id&&(busIndex?.byId.has(String(id))||busMotions.has(String(id)))?String(id):null;};
+  const trackedBusId=()=>{const id=opts.getSelectedVehicleId?.();return id&&(opts.getTrackedBusRoute?.()||busIndex?.byId.has(String(id))||busMotions.has(String(id)))?String(id):null;};
   const trackedZoomReady=()=>!!trackedBusId()&&(typeof map.getZoom!=='function'||map.getZoom()>=TRACKED_BUS_MIN_ZOOM);
   const busFeedReady=()=>busZoomReady()||trackedZoomReady();
   // Avoid spending the limited public metro quota on invisible trains.
@@ -304,6 +305,7 @@ export function attachLiveTransitOverlay(map,opts={}){
          f.properties.heading=road&&!road.headingKnown&&Number.isFinite(reference)&&Math.abs(((axis-reference+540)%360)-180)>90?(axis+180)%360:axis;
         f.properties.headingKnown=Boolean(sampled?.headingKnown||observation?.headingKnown||road?.headingKnown||f.properties.headingKnown);
         f.properties.tracked=f.properties.id===trackedBusId();
+        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
         Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }
@@ -314,6 +316,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       }
       if(f.properties.planned){f.properties.accuracy='estimated';f.properties.accuracyText=PLAN_NOTICE;}
       if(f.properties.resumedObservation)f.properties.accuracyText='최근 관측값 기반 추정 · 새 위치 조회 중';
+      if(f.properties.trackingMissing)f.properties.accuracyText='실시간 위치 갱신 대기 · 마지막 관측 기반';
       if(!safeWithin(coords,f.properties))continue;
       filtered.push({...f,id:f.properties.id,geometry:{...f.geometry,coordinates:coords}});
     }
@@ -381,7 +384,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(typeof opts.getVehicles==='function')next=await opts.getVehicles({signal:ac.signal,modes});
       else {const path=opts.endpoint??'/api/transport/live-vehicles';
         const separator=path.includes('?')?'&':'?';
-        const context=modes.includes('bus')?liveBusContext():[];
+        const context=modes.includes('bus')?prioritizeTrackedRoute(liveBusContext(),opts.getTrackedBusRoute?.(),[...scopes.bus]):[];
         const target=path+separator+'modes='+encodeURIComponent(modes.join(','))+(context.length?'&routeIds='+encodeURIComponent(context.join(',')):'');
         const prefetched=initialBus&&modes.length===1&&modes[0]==='bus'&&!context.length&&!opts.endpoint?await startupBusFeed.take(target):null;
         if(!started||destroyed||request!==ac||ac.signal.aborted)return;
@@ -404,6 +407,8 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(!modes.includes('bus')&&(onlyMode||typeof opts.getVehicles!=='function'))next.bus=payload?.bus||[];
       if(modes.includes('metro'))learnMetroObservations(next.metro,opts.stationLines);
       if(typeof opts.getVehicles!=='function')for(const mode of modes)transitResumeCache.save(mode,next[mode]||[]);
+      if(modes.includes('metro')&&!quotaActive())next.metro=retainTrackedMetroRows(next.metro||[],payload?.metro||[],opts.getSelectedVehicleId?.(),opts.getTrackedMetroLine?.());
+      if(modes.includes('bus'))next.bus=retainTrackedBusRows(next.bus||[],payload?.bus||[],opts.getSelectedVehicleId?.(),opts.getTrackedBusRoute?.());
       previous=new Map(display.features.map(f=>[f.properties.id,f.geometry.coordinates]));
       busObservations=updateBusObservations(next.bus,busObservations);
       payload=next;for(const mode of modes)liveFeedGeneration[mode]++;lastUpdate=Date.now();if(modes.includes('bus'))lastBusFetchAt=lastUpdate;if(modes.includes('metro'))lastMetroFetchAt=lastUpdate;if(opts.streamBuses){busIndex=indexBusCells(next.bus||[]);updateBusStream(true);}else updateBusMotion(next.bus,lastUpdate);render(true);clearTimeout(rendering);rendering=0;scheduleRender();
@@ -460,7 +465,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   const onBusMoveEnd=e=>{if(opts.streamBuses&&visible.bus&&busZoomReady()&&(e?.originalEvent||Date.now()-lastRoadIndexAt>=1200)){updateBusStream(true);wakeRender();}};
   let lastFeedReady=busFeedReady();
   const onZoom=()=>{const ready=busZoomReady(),feedReady=busFeedReady(),changed=ready!==lastBusZoomReady||feedReady!==lastFeedReady;lastBusZoomReady=ready;lastFeedReady=feedReady;if(opts.streamBuses&&changed){updateBusStream(ready);if(independentActive)independent?.draw(display);if(feedReady&&visible.bus&&(!lastBusFetchAt||Date.now()-lastBusFetchAt>=20000)&&(!payload?.bus?.some(b=>{const at=Date.parse(b.observedAt||b.receivedAt||'');return Number.isFinite(at)&&Date.now()-at<=35000;})||!lastBusFetchAt))void refresh('bus');}if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
-  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();};
+  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();if(visible.bus&&opts.getTrackedBusRoute?.()&&Date.now()-lastBusFetchAt>=10000)void refresh('bus');};
   const onZoomEnd=()=>{
     const current=metroZoomReady();
     if(current&&!lastMetroZoomReady&&visible.metro&&(!lastMetroFetchAt||Date.now()-lastMetroFetchAt>=pollMs)&&!payload?.metro?.some(r=>{const at=Date.parse(r.observedAt||'');return Number.isFinite(at)&&Date.now()-at<=pollMs;}))void refresh('metro');
@@ -473,8 +478,8 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(!scopes[mode].has(record.scope)&&!(mode==='bus'&&liveBusContext().includes(record.scope)))return;
     scopes[mode].add(record.scope);
     const rows=[...(payload[mode]||[]).filter(r=>String(r[field])!==record.scope),...record.rows];
-    if(mode==='metro'){payload={...payload,metro:preserveMetroEvents(rows,payload.metro||[])};learnMetroObservations(payload.metro,opts.stationLines);}
-    else {const bus=rows.map(decorateContextBus);payload={...payload,bus};busObservations=updateBusObservations(bus,busObservations);if(opts.streamBuses){busIndex=indexBusCells(bus);updateBusStream(false);}else updateBusMotion(bus,Date.now());}
+    if(mode==='metro'){payload={...payload,metro:retainTrackedMetroRows(preserveMetroEvents(rows,payload.metro||[]),payload.metro||[],opts.getSelectedVehicleId?.(),opts.getTrackedMetroLine?.())};learnMetroObservations(payload.metro,opts.stationLines);}
+    else {const bus=retainTrackedBusRows(rows.map(decorateContextBus),payload.bus||[],opts.getSelectedVehicleId?.(),opts.getTrackedBusRoute?.());payload={...payload,bus};busObservations=updateBusObservations(bus,busObservations);if(opts.streamBuses){busIndex=indexBusCells(bus);updateBusStream(false);}else updateBusMotion(bus,Date.now());}
     if(typeof opts.getVehicles!=='function')transitResumeCache.save(mode,payload[mode]||[]);
     lastUpdate=Date.now();wakeRender();
   }
