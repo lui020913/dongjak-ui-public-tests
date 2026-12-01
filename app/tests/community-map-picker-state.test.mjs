@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
 const main=read('main.js'),tabs=read('bottom-tab-navigation.js');
 const section=(start,end)=>main.slice(main.indexOf(start),main.indexOf(end,main.indexOf(start)+start.length));
@@ -8,8 +9,8 @@ test('location picker cancel and selection share a draft resume path preserving 
  const resume=section('function resumeCommunityLocationDraft()', 'function selectCommunityLocation(');
  assert.match(resume,/clearCommunityLocationPick\(\)/);
  assert.match(resume,/cancelCommunityTabMotion\(\)/);
- assert.match(resume,/navigate\('participate',\{resumeCommunityDraft:true\}\)/);
- assert.ok(resume.includes('if(!communityComposerFromMap||'));
+ assert.match(resume,/navigate\(communityComposerFromMap&&window\.matchMedia/);
+ assert.match(resume,/communityComposerFromMap=destination==='map'/);
  assert.match(resume,/resumeCommunityDraft:true/);
  assert.match(resume,/openCommunityComposer\(true\)/);
  const pick=section('function selectCommunityLocation(', "document.getElementById('community-map-pick')");
@@ -64,11 +65,13 @@ test('map tap stages a marker and road address; only explicit confirmation commi
 
 test('location picker snapshots the actual destination and ignores late duplicate report opens',()=>{
  const start=section("document.getElementById('community-map-pick').addEventListener","document.getElementById('community-map-cancel').addEventListener");
- assert.match(start,/communityPickerReturnTab=app\.dataset\.tab==='participate'/);
- assert.ok(start.indexOf('communityPickerReturnTab=')<start.indexOf("navigate('map'"));
+ assert.match(start,/const returnTab=communityComposerFromMap\?'map':'participate'/);
+ assert.ok(start.indexOf('const returnTab=')<start.indexOf("navigate('map'"));
+ assert.ok(start.indexOf('communityPickerReturnTab=returnTab')>start.indexOf("navigate('map'"));
+ assert.match(start,/if\(communityPickMode\)return/);
  const resume=section('function resumeCommunityLocationDraft()', 'function selectCommunityLocation(');
  assert.ok(resume.indexOf('const returnTab=communityPickerReturnTab')<resume.indexOf('clearCommunityLocationPick()'));
- assert.match(resume,/if\(returnTab\)communityComposerFromMap=returnTab==='map'/);
+ assert.match(resume,/communityComposerFromMap=destination==='map'/);
  const report=section('onReport:()=>{','function makeCEl(');
  assert.ok(report.indexOf('if(communityComposerPortal?.isOpen()||communityPickMode)return')<report.indexOf('communityComposerFromMap='));
  const toggle=section("document.getElementById('community-compose-toggle').addEventListener","document.getElementById('community-compose-close').addEventListener");
@@ -81,4 +84,14 @@ test('draft picker establishes the paint gate before navigation and removes stal
  assert.ok(start.indexOf("app.dataset.communityPicking='true'")<start.indexOf("navigate('map'"));
  assert.match(start,/panel\.hidden=true;delete panel\.dataset\.djTabOutgoing;delete panel\.dataset\.djPrimaryTransition/);
  const css=read('community-composer-portal.css');assert.match(css,/\[data-community-picking="true"\] #participation-panel\{display:none!important;visibility:hidden!important/);
+});
+
+// Execute the actual resume function, not a duplicate of its implementation.
+test('picker restores explicit origin even when underlying tab is stale and cleanup clears the saved target',()=>{
+ const source=section('function resumeCommunityLocationDraft()', 'function selectCommunityLocation(');
+ for(const [origin,phone,previousOrigin,expected] of [['participate',true,true,'participate'],['map',true,false,'map'],['map',false,true,'participate']]){
+  const calls=[];const context={communityPickerReturnTab:origin,communityComposerFromMap:previousOrigin,window:{matchMedia:()=>({matches:phone})},clearCommunityLocationPick(){context.communityPickerReturnTab=null;calls.push('clear');},cancelCommunityTabMotion(){calls.push('cancel');},navigate(tab,options){calls.push(tab);assert.equal(options.resumeCommunityDraft,true);},openCommunityComposer(open){assert.equal(open,true);calls.push('open');}};
+  runInNewContext(source+'\\nresumeCommunityLocationDraft();'.replace('\\n','\n'),context);
+  assert.deepEqual(calls,['clear','cancel',expected,'open']);
+ }
 });

@@ -47,3 +47,14 @@ test('official next-stop ETA supports continuous first-observation movement and 
  const stopped=makeBusMotion(null,[126.9502,37.5],route,{...props,atStop:true},1000);
  assert.equal(addBusPrediction(stopped,null,1000,undefined).prediction,undefined);
 });
+
+test('unmatched official path uses measured velocity along a verified road edge only',()=>{
+ const edge={a:A,b:B,oneway:1};const roadIndex={matchVehicle:()=>({edge,heading:90})};
+ const first=makeBusMotion(null,[126.9501,37.5],null,{heading:90,headingKnown:true,roadIndex},1000);
+ const next=makeBusMotion(first,[126.9504,37.5],null,{heading:90,headingKnown:true,roadIndex},11000,8000);
+ const motion=addBusPrediction(next,first,11000,1000);
+ assert.ok(motion.roadPrediction);
+ assert.ok(sampleBusMotion(motion,16000).coordinates[0]>sampleBusMotion(motion,11000).coordinates[0]);
+ assert.ok(sampleBusMotion(motion,90000).coordinates[0]<=B[0]+1e-9);
+ assert.equal(busMotionActive(motion,90000),false);
+});
