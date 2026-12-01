@@ -1,0 +1,83 @@
+import {projectOnLine,linePointAtMeters,haversineMeters,lineLengthMeters} from './features/liveTransit/geometry.js';
+const finite=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+const bearing=(a,b)=>(Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI+360)%360;
+const delta=(a,b)=>((b-a+540)%360)-180;
+const compiled=new WeakMap();
+function compile(route){
+ if(!route||!Array.isArray(route.coordinates)||route.coordinates.length<2||!route.coordinates.every(finite))return null;
+ if(compiled.has(route))return compiled.get(route);
+ const coords=route.coordinates,length=lineLengthMeters(coords);
+ const stops=(route.stops||[]).filter(s=>Number.isFinite(s.lng)&&Number.isFinite(s.lat)).map(s=>({...s,projection:projectOnLine(coords,[s.lng,s.lat])})).filter(s=>s.projection?.errorMeters<=40);
+ const data={coords,length,stops};compiled.set(route,data);return data;
+}
+function projectRange(coords,p,start,end){
+ let best=null,progress=0;
+ for(let i=1;i<coords.length;i++){
+  const length=haversineMeters(coords[i-1],coords[i]),next=progress+length;
+  if(next>=start&&progress<=end){
+   const q=projectOnLine([coords[i-1],coords[i]],p);
+   if(q&&progress+q.meters>=start-1&&progress+q.meters<=end+1&&(!best||q.errorMeters<best.errorMeters))best={...q,meters:progress+q.meters};
+  }
+  progress=next;
+ }
+ return best;
+}
+function tangent(data,m,sign=1){
+ const a=linePointAtMeters(data.coords,Math.max(0,m-5)),b=linePointAtMeters(data.coords,Math.min(data.length,m+5));
+ return a&&b&&haversineMeters(a,b)>0.2?bearing(sign<0?b:a,sign<0?a:b):0;
+}
+export function matchBusObservation(coord,route,props={},prior=null){
+ const data=compile(route);if(!data||!finite(coord))return null;
+ // Use the official consecutive stop sequence when it uniquely identifies a section.
+ const nextId=String(props.nextStopId||'');
+ const candidates=data.stops.filter(s=>nextId&&[s.id,s.stopId,s.stationId,s.arsId].some(v=>String(v??'')===nextId));
+ const current=data.stops.find(s=>Number(s.seq)===Number(props.sectionOrder));
+ const next=candidates.length===1?candidates[0]:current?data.stops.find(s=>Number(s.seq)===Number(current.seq)+1&&(!candidates.length||candidates.includes(s))):null;
+ const previous=next?data.stops.find(s=>Number(s.seq)===Number(next.seq)-1):null;
+ let q=null,sign=0;
+ if(previous&&next){
+  const a=previous.projection.meters,b=next.projection.meters;
+  if(Math.abs(b-a)>5&&Math.abs(b-a)<2500){q=projectRange(data.coords,coord,Math.max(0,Math.min(a,b)-15),Math.min(data.length,Math.max(a,b)+15));if(q?.errorMeters<=25)sign=Math.sign(b-a);else q=null;}
+ }
+ if(!q&&prior?.data===data){
+  q=projectRange(data.coords,coord,Math.max(0,prior.meters-500),Math.min(data.length,prior.meters+500));
+  if(q?.errorMeters>25)q=null;
+ }
+ q=q||projectOnLine(data.coords,coord);
+ if(!q||q.errorMeters>25)return null;
+ if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
+ if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
+ if(!sign&&prior?.data===data)sign=prior.sign||0;
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign};
+}
+export function makeBusMotion(prior,coord,route,props,now,duration=4000){
+ const match=matchBusObservation(coord,route,props,prior?.match);
+ const target=match?.point||coord;
+ const from=prior?sampleBusMotion(prior,now):null;
+ const distance=from?haversineMeters(from.coordinates,target):0;
+ const along=match&&prior?.match?.data===match.data&&from?.meters!=null&&Math.abs(match.meters-from.meters)<=1500;
+ const animate=from&&distance>=1&&distance<=1000&&(along||(!match&&!prior.match&&distance<=150));
+ return {match,target,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
+}
+export function sampleBusMotion(m,now){
+ const f=m.duration>0?Math.max(0,Math.min(1,(now-m.started)/m.duration)):1;
+ if(m.along&&m.from&&m.match){
+  const meters=m.from.meters+(m.match.meters-m.from.meters)*f;
+  const sign=Math.sign(m.match.meters-m.from.meters)||m.match.sign||1;
+  return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,sign),headingKnown:m.headingKnown};
+ }
+ if(m.from&&f<1){const a=m.from.coordinates,b=m.target;return {coordinates:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],heading:(m.from.heading+delta(m.from.heading,m.heading)*f+360)%360,headingKnown:m.headingKnown};}
+ return {coordinates:m.target,meters:m.match?.meters,heading:m.heading,headingKnown:m.headingKnown};
+}
+// One bounded route cache per overlay; never fetch on animation frames.
+export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path'){
+ const routes=new Map(),pending=new Map(),failed=new Map();let queue=[],active=0,closed=false;
+ function pump(){while(!closed&&active<2&&queue.length){const {id,done}=queue.shift();active++;
+  Promise.resolve().then(()=>fetcher(endpoint+'?'+new URLSearchParams({routeId:id}),{signal:AbortSignal.timeout(12000)})).then(async res=>{
+   if(!res.ok)throw Error('route unavailable');const data=await res.json();
+   if(String(data.routeId)!==id||!compile(data))throw Error('invalid route');
+   if(routes.size>=40)routes.delete(routes.keys().next().value);routes.set(id,data);return data;
+  }).catch(()=>{failed.set(id,Date.now());return null;}).then(done).finally(()=>{active--;pending.delete(id);pump();});
+ }}
+ return {get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},destroy(){closed=true;for(const item of queue)item.done(null);queue=[];}};
+}
