@@ -217,7 +217,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       busMotions.set(id,{...(opts.streamBuses?addBusPrediction(m,prior,at,prior?.observedAt):m),observedAt:at,route});
       if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))void routeCache.load(b.routeId).then(loaded=>{
         if(!loaded||!started||destroyed||!payload?.bus?.includes(b)||opts.streamBuses&&!streamRows.includes(b))return;
-        const old=busMotions.get(id);if(old)busMotions.set(id,{...makeBusMotion(old,target,loaded,props,Date.now(),4000),observedAt:at,route:loaded});wakeRender();
+        const old=busMotions.get(id);if(old){const m=makeBusMotion(old,target,loaded,props,Date.now(),4000);busMotions.set(id,{...addBusPrediction(m,old,at,old.observedAt),observedAt:at,route:loaded});}wakeRender();
       });
     }
     for(const id of busMotions.keys())if(!ids.has(id))busMotions.delete(id);

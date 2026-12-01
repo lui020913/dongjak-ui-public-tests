@@ -65,6 +65,10 @@ export function parseBusResponse(xml,routeId,now=new Date(),routeName=''){
     return {id:id?`bus:${id}`:'',routeId:String(field('routeId')||field('busRouteId')||routeId),routeName:routeName||String(routeId),
       vehicleNumber:field('plainNo'),longitude:lng,latitude:lat,observedAt:normalizeKST(field('dataTm')||field('gpsTime')||field('tm'),now),receivedAt:now.toISOString(),
       ...(field('nextStId')?{nextStopId:field('nextStId')}:{}),
+      ...(/^\d+$/.test(field('nextStTm'))&&Number(field('nextStTm'))<=1800?{nextStopEtaSeconds:Number(field('nextStTm'))}:{}),
+      ...(['0','1'].includes(field('stopFlag'))?{atStop:field('stopFlag')==='1'}:{}),
+      ...(/^\d+(?:\.\d+)?$/.test(field('sectDist'))?{sectionDistanceRaw:Number(field('sectDist'))}:{}),
+      ...(/^\d+(?:\.\d+)?$/.test(field('fullSectDist'))&&Number(field('fullSectDist'))>0?{fullSectionDistanceRaw:Number(field('fullSectDist'))}:{}),
       ...(/^\d+$/.test(field('sectOrd'))&&Number(field('sectOrd'))>0?{sectionOrder:Number(field('sectOrd'))}:{}),
       ...(['0','1'].includes(field('busType'))?{busType:field('busType')}:{}),
       ...(['3','4','5','6'].includes(field('congetion'))?{congestion:field('congetion')}:{})};

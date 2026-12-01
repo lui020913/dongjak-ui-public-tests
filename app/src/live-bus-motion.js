@@ -48,7 +48,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
  if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
  if(!sign&&prior?.data===data)sign=prior.sign||0;
- return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,sectionEnd:next?.projection.meters??(sign?data.stops.map(s=>s.projection.meters).filter(v=>(v-q.meters)*sign>3).sort((a,b)=>(a-b)*sign)[0]:undefined)};
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,confirmedSection:!!(previous&&next&&sign&&q.meters>=Math.min(previous.projection.meters,next.projection.meters)-15&&q.meters<=Math.max(previous.projection.meters,next.projection.meters)+15),sectionEnd:next?.projection.meters??(sign?data.stops.map(s=>s.projection.meters).filter(v=>(v-q.meters)*sign>3).sort((a,b)=>(a-b)*sign)[0]:undefined)};
 }
 export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const match=matchBusObservation(coord,route,props,prior?.match);
@@ -57,11 +57,31 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const distance=from?haversineMeters(from.coordinates,target):0;
  const along=match&&prior?.match?.data===match.data&&from?.meters!=null&&Math.abs(match.meters-from.meters)<=1500;
  const animate=from&&distance>=1&&distance<=1000&&(along||(!match&&!prior.match&&distance<=150));
- return {match,target,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
+ return {match,target,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
 export function addBusPrediction(m,prior,at,previousAt){
  const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
+ if(m.atStop)return m;
+ // Prefer the provider's next-stop ETA when the adjacent section is identified.
+ const eta=m.nextStopEtaSeconds;
+ if(match?.confirmedSection&&match.sign&&Number.isFinite(eta)&&eta>0&&eta<=1800&&Number.isFinite(at)){
+  const remaining=(match.sectionEnd-match.meters)*match.sign;
+  const speed=remaining/eta,age=Math.max(0,(m.started-at)/1000);
+  if(remaining>=3&&speed>=.15&&speed<=22&&age<=60&&age<eta){
+   const sampled=old?.data===match.data?sampleBusMotion(prior,m.started):null;
+   const initial=sampled?.meters!=null&&Math.abs(sampled.meters-match.meters)<=150?sampled.meters:match.meters;
+   const toStop=(match.sectionEnd-initial)*match.sign;
+   if(toStop>0){
+    const seconds=Math.max(1,eta-age);
+    const velocity=Math.min(22,Math.max(.15,toStop/seconds));
+    const duration=Math.min(60,seconds,toStop/velocity);
+    const distance=Math.min(toStop,velocity*duration);
+    if(distance>.1)return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+distance*match.sign,duration:duration*1000,source:'next-stop-eta'}};
+   }
+  }
+ }
+ if(eta===0)return m;
  if(!match||!old||old.data!==match.data||!match.sign||!Number.isFinite(match.sectionEnd)||dt<3||dt>120)return m;
  const travel=(match.meters-old.meters)*match.sign,speed=travel/dt;
  const remaining=(match.sectionEnd-match.meters)*match.sign;

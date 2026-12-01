@@ -34,3 +34,16 @@ test('moving bus predicts continuously from last rendered position, stays on rou
  assert.ok(sampleBusMotion(motion,90000).meters<=motion.match.sectionEnd+.01);
  assert.equal(busMotionActive(motion,90000),false);
 });
+
+test('official next-stop ETA supports continuous first-observation movement and respects stop status',()=>{
+ const props={sectionOrder:1,nextStopId:'2',nextStopEtaSeconds:40};
+ const initial=makeBusMotion(null,[126.9502,37.5],route,props,1000);
+ const moving=addBusPrediction(initial,null,1000,undefined);
+ assert.equal(moving.prediction.source,'next-stop-eta');
+ const halfway=sampleBusMotion(moving,21000);
+ assert.ok(Math.abs(halfway.coordinates[0]-126.9506)<.00001);
+ assert.ok(Math.abs(sampleBusMotion(moving,41000).coordinates[0]-B[0])<.00001);
+ assert.equal(busMotionActive(moving,42000),false);
+ const stopped=makeBusMotion(null,[126.9502,37.5],route,{...props,atStop:true},1000);
+ assert.equal(addBusPrediction(stopped,null,1000,undefined).prediction,undefined);
+});

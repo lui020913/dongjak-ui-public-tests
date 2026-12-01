@@ -28,7 +28,7 @@ export function routeVehicleFeatures(rows,routeId,route,color,previous=new Map()
   const {heading,headingKnown}=observation;
   previous.set(b.id,observation);
   features.push({type:'Feature',properties:{id:String(b.id),routeId,route,color,heading,headingKnown,observedAt:b.observedAt||'',receivedAt:b.receivedAt||'',
-    ...(b.vehicleNumber?{vehicleNumber:b.vehicleNumber}:{}),...(b.nextStopId?{nextStopId:b.nextStopId}:{}),...(Number.isInteger(b.sectionOrder)&&b.sectionOrder>0?{sectionOrder:b.sectionOrder}:{}),...(b.busType?{busType:b.busType}:{}),...(b.congestion?{congestion:b.congestion}:{})},geometry:{type:'Point',coordinates:coord}});
+    ...(b.vehicleNumber?{vehicleNumber:b.vehicleNumber}:{}),...(b.nextStopId?{nextStopId:b.nextStopId}:{}),...(Number.isFinite(b.nextStopEtaSeconds)?{nextStopEtaSeconds:b.nextStopEtaSeconds}:{}),...(typeof b.atStop==='boolean'?{atStop:b.atStop}:{}),...(Number.isInteger(b.sectionOrder)&&b.sectionOrder>0?{sectionOrder:b.sectionOrder}:{}),...(b.busType?{busType:b.busType}:{}),...(b.congestion?{congestion:b.congestion}:{})},geometry:{type:'Point',coordinates:coord}});
  }
  for(const id of previous.keys())if(!seen.has(id))previous.delete(id);
  return {type:'FeatureCollection',features};
