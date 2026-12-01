@@ -29,7 +29,7 @@ jobs:
           node-version: '24'
       - name: Build exact unmodified candidate
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund --prefer-offline
           cd app
           npm ci --no-audit --no-fund
           npm run build
@@ -40,7 +40,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do curl -fsS "$DONGJAK_TARGET_URL/" >/dev/null && break; sleep 1; done
           curl -fsS "$DONGJAK_TARGET_URL/" >/dev/null
-          npx playwright test --config=playwright.v911-remote.config.mjs --project=mobile390-webkit-header --grep 'map report fades out over its real destination'
+          npx playwright test --config=playwright.v911-remote.config.mjs --project=mobile390 --project=mobile390-webkit-header --grep 'map report fades out over its real destination'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
