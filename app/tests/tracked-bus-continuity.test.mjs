@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {liveBusWithinScope,prioritizeTrackedRoute,retainTrackedBusRows} from '../src/tracked-bus-continuity.mjs';
+import {liveBusWithinScope,prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails} from '../src/tracked-bus-continuity.mjs';
 import {makeBusMotion,sampleBusMotion} from '../src/live-bus-motion.js';
 test('only buses gain a 350m border buffer; exact tracked bus stays eligible outside',()=>{
  const inside=()=>false,near=(x,y,m)=>m===350&&x===126.95;
@@ -27,4 +27,15 @@ test('new GPS fix closes accumulated smoothing lag in under two seconds',()=>{
  const next=makeBusMotion(old,[126.951,37.5],null,{},21000,25000);
  assert.equal(next.duration,1800);
  assert.deepEqual(sampleBusMotion(next,22800).coordinates,[126.951,37.5]);
+});
+
+test('bus passenger details resolve exact official sequence, reject conflicting stop ID',()=>{
+ const route={stops:[{seq:1,name:'대방역',stationId:'1'},{seq:2,name:'공군호텔',stationId:'2'},{seq:3,name:'다음 정류장',stationId:'3'}]};
+ assert.deepEqual(busPassengerDetails({sectionOrder:1,nextStopId:'2'},route),{nextStation:'공군호텔',destination:'',directionName:'다음 정류장'});
+ assert.equal(busPassengerDetails({sectionOrder:1,nextStopId:'3'},route).nextStation,'');
+});
+test('selected train continuity uses exact identity and original observation time',()=>{
+ const now=Date.parse('2026-12-01T12:00:00Z'),row={id:'metro:7:7374:0',line:'7호선',observedAt:new Date(now-30000).toISOString()};
+ assert.deepEqual(retainTrackedMetroRows([], [row],row.id,row.line,now),[{...row,trackingMissing:true}]);
+ assert.deepEqual(retainTrackedMetroRows([], [row],row.id,row.line,now+180000),[]);
 });
