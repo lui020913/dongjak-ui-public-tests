@@ -1,4 +1,4 @@
-import {sharedDatabaseScope,readSharedProfiles,reserveLiveCall,blockLiveCalls,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
+import {sharedDatabaseScope,readSharedProfiles,readRecentTransit,reserveLiveCall,blockLiveCalls,dailyLiveLimit,liveBudgetExhausted,readBusPlanRoutes} from '../../../server/shared-transit-learning.mjs';
 /** Seoul live vehicles — Cloudflare Pages GET /api/transport/live-vehicles.
  * No public credentials, no simulated data and no dependency on existing arrival handlers.
  * Seoul metro: realtimePosition; Seoul bus: getBusPosByRtid.
@@ -284,6 +284,17 @@ export async function onRequestGet({request,env={}}){
   const lines=METRO_LINES.filter(line=>requestedLines.includes(line)&&(!selectedLine||line===selectedLine));
   const manual=asCsv(env?.LIVE_TRANSIT_BUS_ROUTE_IDS).filter(id=>/^\d{6,12}$/.test(id)).slice(0,8);
   const stopIds=asCsv(env?.LIVE_TRANSIT_BUS_STATION_IDS||DEFAULT_STATIONS.join(',')).filter(id=>/^\d{5}$/.test(id)).slice(0,4);
+  if(query.get('snapshot')==='1'){
+    try{
+      const [busScopes,metroScopes]=sharedDb?await Promise.all([wantBus?readRecentTransit(sharedDb,'bus',selectedRoute?[selectedRoute]:contextRoutes.length?contextRoutes:manual):[],wantMetro?readRecentTransit(sharedDb,'metro',lines):[]]):[[],[]];
+      const observations={bus:Object.fromEntries(busScopes.map(x=>[x.scope,x.stamp])),metro:Object.fromEntries(metroScopes.map(x=>[x.scope,x.stamp]))};
+      const now=Date.now(),tomorrow=(Math.floor((now+9*3600000)/86400000)+1)*86400000-9*3600000,retryAfterSeconds=Math.max(1,Math.ceil((tomorrow-now)/1000));
+      const busLimited=Boolean(sharedDb&&wantBus&&await liveBudgetExhausted(sharedDb,'bus',limits.bus)),metroLimited=Boolean(wantMetro&&(sharedDb&&await liveBudgetExhausted(sharedDb,'metro',limits.metro)||await metroQuotaUntil(request,metroKey)));
+      const routePlans=busLimited?await readBusPlanRoutes(sharedDb,selectedRoute?[selectedRoute]:contextRoutes.length?contextRoutes:manual):[];
+      const profiles=sharedDb?await readSharedProfiles(sharedDb,[...busScopes.map(x=>'bus:'+x.scope),...routePlans.map(x=>'bus:'+x.routeId),...(wantMetro?lines.map(x=>'metro:'+x):[])]):[];
+      return new Response(JSON.stringify({ok:true,cacheOnly:true,bus:busScopes.flatMap(x=>x.rows),metro:metroScopes.flatMap(x=>x.rows),observations,routePlans,...(busLimited?{busQuota:{retryAfterSeconds}}:{}),...(metroLimited?{metroQuota:{code:'ERROR-337',retryAfterSeconds}}:{}),learning:{mode:sharedDb?'server':'local-fallback',profiles}}),{headers:{...headers,'Cache-Control':'no-store'}});
+    }catch{return new Response(JSON.stringify({ok:false,cacheOnly:true,bus:[],metro:[]}),{status:503,headers:{...headers,'Cache-Control':'no-store'}});}
+  }
   const warningCodes=[],metro=[],bus=[],metroDiagnostics={},busDiagnostics={},observations={bus:{},metro:{}};
   let quotaUntil=wantMetro?await metroQuotaUntil(request,metroKey):0;
   if(quotaUntil&&!wantBus)return metroQuotaResponse(quotaUntil,{metro:[],bus:[],warnings:['METRO_DAILY_QUOTA'],availability:{metro:!!metroKey,bus:!!busKey,busRoutes:0},metroDiagnostics:{quota:{state:'error',code:'PROVIDER_ERROR-337'}}});
@@ -329,12 +340,20 @@ export async function onRequestGet({request,env={}}){
       metroDiagnostics.arrivalFallback={state:fallback.length?'ok':'empty',rows:fallback.length,...details};
     }catch(e){const code=safeMetroError(e);metroDiagnostics.arrivalFallback={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337'){const until=await markMetroQuota(request,arrivalKey);quotaUntil=Math.max(quotaUntil,until);}}
   }
+  let busQuotaUntil=0;
+  if(sharedDb){try{const tomorrow=(Math.floor((Date.now()+9*3600000)/86400000)+1)*86400000-9*3600000;
+    if(wantBus&&await liveBudgetExhausted(sharedDb,'bus',limits.bus))busQuotaUntil=tomorrow;
+    if(wantMetro&&await liveBudgetExhausted(sharedDb,'metro',limits.metro))quotaUntil=Math.max(quotaUntil,tomorrow);
+  }catch{}}
+  if(wantBus&&warningCodes.includes('BUS_POSITION_RATE_LIMIT'))busQuotaUntil=(Math.floor((Date.now()+9*3600000)/86400000)+1)*86400000-9*3600000;
+  if(busQuotaUntil)warningCodes.unshift('BUS_DAILY_QUOTA');
   if(quotaUntil)warningCodes.unshift('METRO_DAILY_QUOTA');
   let learnedProfiles=[];
   if(sharedDb)try{learnedProfiles=await readSharedProfiles(sharedDb,[...busRoutes.map(r=>'bus:'+r.id),...lines.filter(()=>wantMetro).map(l=>'metro:'+l)]);}catch{warningCodes.push('SHARED_LEARNING_UNAVAILABLE');}
   const errors=[...new Set(warningCodes)].slice(0,5);
   const data={ok:fulfilled>0,updatedAt:new Date().toISOString(),metro,bus,observations,learning:{mode:sharedDb?'server':'local-fallback',profiles:learnedProfiles},
     availability:{metro:!!metroKey,bus:!!busKey,busRoutes:wantBus?busRoutes.length:0},warnings:errors,metroDiagnostics,busDiagnostics,
+    ...(busQuotaUntil?{busQuota:{code:'BUS_DAILY_QUOTA',retryAfterSeconds:Math.max(1,Math.ceil((busQuotaUntil-Date.now())/1000))}}:{}),
     ...(quotaUntil?{metroQuota:{code:'ERROR-337',retryAfterSeconds:Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))}}:{ }),
     source:{metro:'서울시 realtimePosition / 실패 시 realtimeStationArrival 실제 역 상태 (추정)',bus:'서울시 getBusPosByRtid (실측 좌표)'}};
   if(quotaUntil&&!metro.length&&!wantBus)return metroQuotaResponse(quotaUntil,data);

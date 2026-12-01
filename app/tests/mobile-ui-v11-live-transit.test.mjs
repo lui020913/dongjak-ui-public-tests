@@ -151,12 +151,12 @@ test('delayed atlas never hides train layer; stationary train recovers and new a
  test('official quota stops repeated metro calls but leaves bus polling enabled',async()=>{const map=mockMap(),statuses=[],calls=[];const original=globalThis.fetch;globalThis.fetch=async url=>{calls.push(String(url));return String(url).includes('modes=metro')?new Response(JSON.stringify({ok:false,code:'ERROR-337',retryAfterSeconds:3600}),{status:429}):new Response(JSON.stringify({ok:true,metro:[],bus:[],availability:{bus:true,busRoutes:1}}));};const o=attachLiveTransitOverlay(map,{stationLines:routes,onStatus:s=>statuses.push(s)});try{o.setVisible('bus',false);o.start();await waitUntil(()=>statuses.some(s=>s.status==='quota'));await o.refresh();assert.equal(calls.length,1);assert(o.getStatus().metroQuotaUntil>Date.now());o.setVisible('bus',true);await o.refresh();assert.equal(calls.length,2);assert(calls[1].endsWith('modes=bus'));assert.equal(statuses.at(-1).status,'ok');assert(statuses.at(-1).quotaUntil>Date.now());}finally{o.destroy();globalThis.fetch=original;}});
 
 
-test('live vehicle buttons select only one mode, including legacy dual-enabled settings',async()=>{
+test('live vehicle buttons are independent and preserve dual-enabled settings',async()=>{
  const {normalizeLiveVehicleSelection,toggleLiveVehicleSelection}=await import('../src/features/liveTransit/integrate.js');
  assert.deepEqual(normalizeLiveVehicleSelection(null),{metro:true,bus:false});
- assert.deepEqual(normalizeLiveVehicleSelection({metro:true,bus:true}),{metro:false,bus:true});
- assert.deepEqual(toggleLiveVehicleSelection({metro:true,bus:false},'bus'),{metro:false,bus:true});
- assert.deepEqual(toggleLiveVehicleSelection({metro:false,bus:true},'metro'),{metro:true,bus:false});
+ assert.deepEqual(normalizeLiveVehicleSelection({metro:true,bus:true}),{metro:true,bus:true});
+ assert.deepEqual(toggleLiveVehicleSelection({metro:true,bus:false},'bus'),{metro:true,bus:true});
+ assert.deepEqual(toggleLiveVehicleSelection({metro:false,bus:true},'metro'),{metro:true,bus:true});
  assert.deepEqual(toggleLiveVehicleSelection({metro:false,bus:true},'bus'),{metro:false,bus:false});
 });
 test('switching from metro to bus aborts the stale request and renders only buses even from a mixed provider response',async()=>{
@@ -172,4 +172,15 @@ test('switching from metro to bus aborts the stale request and renders only buse
   assert.deepEqual(map.getSource(LIVE_SOURCE).data.features.map(f=>f.properties.mode),['bus']);
   overlay.setModes({metro:false,bus:false});assert.equal(map.getSource(LIVE_SOURCE).data.features.length,0);
  }finally{overlay.destroy()}
+});
+
+test('metro zoom out and back preserves event clock and avoids a duplicate provider request',async()=>{
+ const map=mockMap();map.zoom=17;setDisplayedRailPaths(map,rendered);let calls=0;
+ const observedAt=new Date(Date.now()-20000).toISOString();
+ const overlay=attachLiveTransitOverlay(map,{streamBuses:true,stationLines:routes,metroMinZoom:13,renderIntervalMs:16,getVehicles:async()=>{calls++;return {metro:[metro({observedAt})],bus:[]};}});
+ try{overlay.setModes({metro:true,bus:false});overlay.start();await waitUntil(()=>map.getSource(LIVE_SOURCE)?.data?.features?.length===1);const first=map.getSource(LIVE_SOURCE).data.features[0].geometry.coordinates;
+ map.zoom=11;map.events.get('zoom')();map.events.get('zoomend')();await wait(100);
+ map.zoom=17;map.events.get('zoom')();map.events.get('zoomend')();await wait(50);
+ assert.equal(calls,1);assert(haversineMeters(first,map.getSource(LIVE_SOURCE).data.features[0].geometry.coordinates)>0);
+ }finally{overlay.destroy();}
 });

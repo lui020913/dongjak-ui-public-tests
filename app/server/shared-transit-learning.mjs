@@ -90,18 +90,18 @@ export async function sharedDatabaseScope(db,mode,scope,ttl,load,isGood=()=>true
  const parse=r=>{try{return JSON.parse(r?.data||'null');}catch{return null;}};
  const cached=parse(row);
  if(cached&&at-row.stamp<ttl*1000)return cached;
- const usable=cached&&at-row.stamp<=(mode==='bus'?120000:mode==='metro'?150000:900000)?cached:null;
+ const usable=cached&&at-row.stamp<=(mode==='bus'?120000:mode==='metro'?150000:mode==='bus-geometry'?86400000:900000)?cached:null;
  const lease=await statement(db,'INSERT INTO dj_transit_scope_v1(id,lease,token) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET lease=excluded.lease,token=excluded.token WHERE lease<=? AND stamp<=? RETURNING token',id,at+45000,token,at,at-ttl*1000).first();
  if(!lease){
   const latest=await statement(db,'SELECT stamp,data FROM dj_transit_scope_v1 WHERE id=?',id).first();
-  if(latest&&now()-latest.stamp<=(mode==='bus'?120000:mode==='metro'?150000:900000)){const value=parse(latest);if(value)return value;}
+  if(latest&&now()-latest.stamp<=(mode==='bus'?120000:mode==='metro'?150000:mode==='bus-geometry'?86400000:900000)){const value=parse(latest);if(value)return value;}
   throw Error('LIVE_SCOPE_PENDING');
  }
  try{
   let value={...await load(),snapshotAt:new Date(now()).toISOString()};
   if(!isGood(value)){if(usable)return usable;return value;}
   if(mode==='metro'&&Array.isArray(value.list))value={...value,list:retainMetroEventTimes(cached?.list||[],value.list)};
-  const raw=boundedSnapshot(value);if(!raw)throw Error('LIVE_SCOPE_TOO_LARGE');
+  const raw=boundedSnapshot(value);if(!raw){if(mode==='bus-geometry')return value;throw Error('LIVE_SCOPE_TOO_LARGE');}
   const stored=JSON.parse(raw),stamp=now();
   const samples=deriveSharedSamples(mode,scope,cached?.list||[],stored.list||[],stamp);
   const writes=samples.map(({key,seconds})=>statement(db,`INSERT INTO dj_transit_profile_v1(id,scope,mean,n,stamp)
@@ -116,4 +116,33 @@ export async function sharedDatabaseScope(db,mode,scope,ttl,load,isGood=()=>true
   return stored;
  }catch(error){if(usable)return usable;throw error;}
  finally{await statement(db,'UPDATE dj_transit_scope_v1 SET lease=0,token=\'\' WHERE id=? AND token=?',id,token).run().catch(()=>{});}
+}
+
+// Read-only fast path: no provider call, no lease or quota reservation.
+export async function readRecentTransit(db,mode,scopes=[],now=Date.now()){
+ if(!['bus','metro'].includes(mode))return [];
+ await initSharedTransit(db);
+ const age=mode==='bus'?45000:60000,ids=[...new Set(scopes)].slice(0,8).map(x=>mode+':'+x);
+ const args=[now-age,mode+':%'];
+ const where=ids.length?' AND id IN ('+ids.map(()=>'?').join(',')+')':'';
+ const result=await statement(db,'SELECT id,stamp,data FROM dj_transit_scope_v1 WHERE stamp>=? AND id LIKE ?'+where+' ORDER BY stamp DESC LIMIT 8',...args,...ids).all();
+ return (result.results||[]).flatMap(r=>{try{
+  const data=JSON.parse(r.data),scope=r.id.slice(mode.length+1);
+  const rows=(data.list||[]).filter(v=>{const t=epoch(v);return Number.isFinite(t)&&t<=now+10000&&now-t<=age;});
+  return rows.length?[{scope,rows,stamp:data.snapshotAt||new Date(r.stamp).toISOString()}]:[];
+ }catch{return [];}});
+}
+
+export async function liveBudgetExhausted(db,mode,limit,now=Date.now()){
+ if(limit<=0)return true;
+ await initSharedTransit(db);const row=await statement(db,'SELECT used FROM dj_transit_budget_v1 WHERE mode=? AND day=?',mode,dayKey(now)).first();return Number(row?.used||0)>=limit;
+}
+
+export async function readBusPlanRoutes(db,scopes=[],now=Date.now()){
+ await initSharedTransit(db);
+ const ids=[...new Set(scopes)].slice(0,8).map(x=>'bus-geometry:'+x),args=[now-86400000,'bus-geometry:%'];
+ const rows=await statement(db,'SELECT data FROM dj_transit_scope_v1 WHERE stamp>=? AND id LIKE ?'+(ids.length?' AND id IN ('+ids.map(()=>'?').join(',')+')':'')+' ORDER BY stamp DESC LIMIT 8',...args,...ids).all();
+ const routes=[];let bytes=0;
+ for(const row of rows.results||[])try{const route=JSON.parse(row.data);if(!route?.schedule||!Array.isArray(route.coordinates)||route.coordinates.length<2||!Array.isArray(route.stops))continue;const size=row.data.length;if(bytes+size>400000)continue;bytes+=size;routes.push(route);}catch{}
+ return routes;
 }
