@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.309",
+  "application_version": "9.2.310",
   "public_work_branch": "main",
-  "purpose": "PR #672: 6차 발열 최적화, 정지 지도 반복 렌더링 제거, 화면 범위 기반 차량 계산과 독립 2D 캔버스, 불필요한 스타일 갱신 제거, 평면 지형 해제 및 3D 복원, 기존 DPR·LOD·도로 추종·버스 헤드라이트·ETA 연속 이동 유지. 서울시 경계정보 로딩 경쟁 수정. 소스 CI 46571309496 38/38 성공, 보호 호환 46571309515, 실제 경로 46571309487, 시설 46571309649 성공, 동일 DPR 3 발열 비교 QA 46572237841 성공. main 병합 1e8a4e652426c02a114d58c47d974e14cd270a5a 기반. 기존 보호 Preview·phone QA·Production 검증 유지. 실제 기기 온도는 미측정.",
-  "attempt": 556,
+  "purpose": "PR #674: 버스 에어컨 도형 삭제 및 대형 노선번호, 방향 미확정 차량 램프 표시, 선택 차량 줌 12.5부터 확대 표시, 정류장 ETA 및 검증된 도로 구간 기반 연속 이동 보완, GPS 위치 보정 완화. 발열 v6 독립 렌더러와 화면 범위 스트리밍 유지. 소스 CI 46574999400 전체 38/38 성공, 보호 모바일 호환성 46574999291 성공. main 병합 897ccf31aaf40fe64d66240f6997989b148fe04f 기반. 기존 보호 Preview·phone QA·Production 검증 유지. 실제 기기 운행 표현은 미검증.",
+  "attempt": 557,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
