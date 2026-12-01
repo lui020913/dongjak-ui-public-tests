@@ -76,3 +76,16 @@ test('unmatched official path uses measured velocity along a verified road edge 
  assert.ok(src.includes('(Number.isFinite(p.heading)?p.heading:0)-bearing'));
  assert.ok(!src.includes('p.headingKnown?p.heading:0'));
  });
+
+ test('verified route without stop metadata predicts measured motion through a corner',()=>{
+ const path={coordinates:[A,B,C]};
+ const first=makeBusMotion(null,[126.9504,37.5],path,{heading:90,headingKnown:true},1000);
+ const next=makeBusMotion(first,[126.9508,37.5],path,{heading:90,headingKnown:true},11000);
+ const moving=addBusPrediction(next,first,11000,1000);
+ assert.ok(moving.prediction);
+ const a=sampleBusMotion(moving,15000),b=sampleBusMotion(moving,30000);
+ assert.ok(b.meters>a.meters);
+ assert.ok(projectOnLine(path.coordinates,b.coordinates).errorMeters<.01);
+ assert.ok(sampleBusMotion(moving,90000).meters<=moving.match.data.length+.01);
+ assert.equal(addBusPrediction({...next,atStop:true},first,11000,1000).prediction,undefined);
+ });
