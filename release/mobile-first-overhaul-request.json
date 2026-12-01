@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.318",
+  "application_version": "9.2.319",
   "public_work_branch": "main",
-  "purpose": "PR #689 initial bus feed prefetch and shared route discovery cache",
-  "attempt": 568,
+  "purpose": "PR #691 central transit segment learning, shared snapshots and daily request budgets",
+  "attempt": 569,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
