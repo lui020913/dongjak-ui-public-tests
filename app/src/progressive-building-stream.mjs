@@ -1,6 +1,17 @@
 // Bound main-thread preparation, keep original geometry and full-sheet ownership.
 export const BUILDING_PREP_BATCH=384;
 export const BUILDING_STAGE_GAP_MS=120;
+export const BUILDING_MOVING_START_MS=32;
+// Keep one bounded detailed-sheet pass in flight. Only the low-performance
+// profile defers detail publication while moving; native tiles still stream.
+export function allowMovingBuildingLoad({phone,moving,economy}={}){return !phone||!moving||!economy;}
+// Leading deadline rather than trailing debounce: frequent move/pitch events
+// cannot postpone the first building pass indefinitely. No interval or polling.
+export function createBuildingStageScheduler(run,{schedule=setTimeout,cancel=clearTimeout}={}){
+ let timer=null,generation=0;
+ function clear(){generation++;if(timer!==null){cancel(timer);timer=null;}}
+ return {request(delay=BUILDING_STAGE_GAP_MS){if(timer!==null)return false;const id=++generation;timer=schedule(()=>{if(id!==generation)return;timer=null;run();},delay);return true;},cancel:clear};
+}
 export function yieldBuildingFrame(){return new Promise(resolve=>setTimeout(resolve,0));}
 export async function prepareBuildingChunks(input,visit,{batch=BUILDING_PREP_BATCH,yieldFrame=yieldBuildingFrame,canContinue=()=>true}={}){
  const result=[];

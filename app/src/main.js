@@ -92,7 +92,7 @@ import {createBuildingCoverage,uniqueHighRiseFootprints,buildingModeVisibility,n
 import {isDisplayBuilding,partitionDisplayBuildings} from './building-display-detail.js';
 import {greenBuildingFilterEnabled,partitionGreenReview} from './green-building-filter.js';
 import {nearestBuildingSheets} from './building-prewarm.js';
-import {prepareBuildingChunks,nextBuildingStage,waitForBuildingSource,BUILDING_STAGE_GAP_MS,yieldBuildingFrame,coalesceBuildingOwnership,createBuildingWarmCache,createBuildingOwnershipHandoff} from './progressive-building-stream.mjs';
+import {prepareBuildingChunks,nextBuildingStage,waitForBuildingSource,BUILDING_STAGE_GAP_MS,BUILDING_MOVING_START_MS,allowMovingBuildingLoad,createBuildingStageScheduler,yieldBuildingFrame,coalesceBuildingOwnership,createBuildingWarmCache,createBuildingOwnershipHandoff} from './progressive-building-stream.mjs';
 import {installSafetyLayers,installBridgeDeck} from './safety-layers.js';
 import {installMapOrientationControls,installNeighborDistrictLabels,installDecorativeParkTrees} from './map-polish.js';
 import {installGrassTexture,installForestShade,installBaseBuildingPalette,buildingExtrusionAppearance,buildingFootprintPaint,buildingFootprintOutlinePaint,buildingPlanVisibility,buildingZoomOpacityExpression,BUILDING_ZOOM_FADE_START,BUILDING_ZOOM_FADE_END} from './map-appearance.js';
@@ -265,7 +265,7 @@ const BUILDING_MANIFEST_URL = '/buildings/manifest.json';
 let buildingManifest = null,buildingManifestPending=null;
 const loadedBuildingTiles = new Map();
 const buildingLoading = new Set();
-let buildingLoadTimer = null;
+const buildingLoadScheduler=createBuildingStageScheduler(()=>{loadVisibleBuildingSheets().catch(err=>console.warn('건물 타일 표시 오류:',err));});
 let buildingRetryTimer=null;
 const buildingRetryAfter=new Map();
 let building3DLastOpacity = -1;
@@ -894,8 +894,8 @@ function getVisibleBBox(){
   const dx=Math.min(0.012,(maxX-minX)*0.15),dy=Math.min(0.009,(maxY-minY)*0.15);
   return [minX-dx,minY-dy,maxX+dx,maxY+dy];
 }
-// Bounded warm cache for parsed GIS sheets: network/worker work during motion,
-// source ownership and map writes remain deferred until the camera settles.
+// Bounded warm cache for parsed GIS sheets: network/worker work during motion.
+// Normal-profile phones publish one visible sheet at a time even during motion.
 const warmBuildingSheets=createBuildingWarmCache(sheet=>loadBuildingTileFeatures(sheet),{limit:4});let warmBuildingBusy=false,lastBuildingWarmAt=0,lastBuildingWarmViewport='';
 function warmBuildingSheet(sheet){return warmBuildingSheets.load(sheet);}
 async function prefetchMovingBuilding(){
@@ -911,10 +911,10 @@ async function prefetchMovingBuilding(){
    if(sheet)await warmBuildingSheet(sheet);else lastBuildingWarmViewport=key;
  }catch{}finally{warmBuildingBusy=false;}
 }
+const buildingMotionAllowed=()=>allowMovingBuildingLoad({phone:djPhone,moving:map.isMoving?.(),economy:djRenderBudget.isEconomy()});
 function scheduleBuildingLoad(){
-  if (document.hidden || !visibleBuilding2D() || map.getZoom()<BUILDING_ZOOM_MIN || djBuildingBatchBusy || (djPhone&&map.isMoving?.())) return;
-  clearTimeout(buildingLoadTimer);
-  buildingLoadTimer=setTimeout(()=>{loadVisibleBuildingSheets().catch(err=>console.warn('건물 타일 표시 오류:',err));},BUILDING_STAGE_GAP_MS);
+  if (document.hidden || !visibleBuilding2D() || map.getZoom()<BUILDING_ZOOM_MIN || djBuildingBatchBusy || !buildingMotionAllowed()) return;
+  buildingLoadScheduler.request(map.isMoving?.()?BUILDING_MOVING_START_MS:BUILDING_STAGE_GAP_MS);
 }
 async function ensureBuildingManifest(){
   if(buildingManifest)return buildingManifest;
@@ -940,13 +940,13 @@ async function loadOneBuildingSheet(sheet){
     const {features, reviewCandidates, apartmentExcluded=[], displayGeometries, successfulSources, totalSources, errors}=await warmBuildingSheet(sheet);
     // Keep a parsed sheet cached if camera movement interrupts preparation.
     for(const problem of errors) console.warn(`[동작하는 안전지도] ${sheet.sheet}번 ${problem.label} 로딩 실패:`,problem.error);
-    // Defer geometry filtering and indexing until the phone camera is settled.
-    while(djPhone&&map.isMoving?.())await new Promise(resolve=>map.once('moveend',resolve));
-    if(!boundaryGeometry)return;
+    // Do not hold the single sheet slot waiting for moveend. If the viewport
+    // has passed this sheet, retain its parsed cache and select the new view.
+    if(!boundaryGeometry||!buildingMotionAllowed()||document.hidden)return;
     if(djPhone&&!intersects(sheet.bbox,getVisibleBBox()))return;
     // Tile-native buildings are incomplete in parts of Sangdo 1-dong. The
     // supplied base+supplement GIS footprints must also be available overhead.
-    const current=()=>!document.hidden&&visibleBuilding2D()&&map.getZoom()>=BUILDING_ZOOM_MIN&&(!djPhone||(!map.isMoving?.()&&intersects(sheet.bbox,getVisibleBBox())));
+    const current=()=>!document.hidden&&visibleBuilding2D()&&map.getZoom()>=BUILDING_ZOOM_MIN&&buildingMotionAllowed()&&(!djPhone||intersects(sheet.bbox,getVisibleBBox()));
     const districtBuildings=await prepareBuildingChunks(features,f=>Number.isFinite(f.properties?.x)&&Number.isFinite(f.properties?.y)&&isDongjak(f.properties.x,f.properties.y)===true&&['Polygon','MultiPolygon'].includes(f.geometry?.type)&&!confirmedDevelopmentDisplay?.contains(f.properties.x,f.properties.y)?f:null,{canContinue:current});
     if(!districtBuildings)return;
     const eligible=[],excluded=[];
@@ -1048,12 +1048,12 @@ function djTrimOffscreenBuildings(sheets){
   lastBuildingCount=[...loadedBuildingTiles.values()].reduce((sum,t)=>sum+t.count,0);
 }
 async function loadVisibleBuildingSheets(){
-  if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||(djPhone&&map.isMoving?.()))return;
+  if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN||djBuildingBatchBusy||!buildingMotionAllowed())return;
   djBuildingBatchBusy=true;
   let interrupted=false;
   try{
     const manifest=await ensureBuildingManifest();
-    if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN)return;
+    if(document.hidden||!visibleBuilding2D()||map.getZoom()<BUILDING_ZOOM_MIN||!buildingMotionAllowed())return;
     const bbox=getVisibleBBox();
     const nearby=manifest.sheets.filter(s=>intersects(s.bbox,bbox));
     const center=map.getCenter();const sheets=nearestBuildingSheets({sheets:nearby},[center.lng,center.lat],nearby.length);
@@ -1074,13 +1074,13 @@ async function loadVisibleBuildingSheets(){
     if(buildingRetryAfter.size&&visibleBuilding2D()&&map.getZoom()>=BUILDING_ZOOM_MIN){buildingRetryTimer=setTimeout(()=>scheduleBuildingLoad(),16000);}
   }
 }
-map.on('movestart',()=>{if(djPhone)clearTimeout(buildingLoadTimer);});
-map.on('move',()=>{void prefetchMovingBuilding();});
+map.on('movestart',()=>{if(!buildingMotionAllowed())buildingLoadScheduler.cancel();else scheduleBuildingLoad();});
+map.on('move',()=>{if(djPhone){void prefetchMovingBuilding();scheduleBuildingLoad();}});
 map.on('moveend',scheduleBuildingLoad);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(buildingLoadTimer);clearTimeout(buildingRetryTimer);}else{lastBuildingWarmViewport='';scheduleBuildingLoad();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){buildingLoadScheduler.cancel();clearTimeout(buildingRetryTimer);}else{lastBuildingWarmViewport='';scheduleBuildingLoad();}});
 map.on('zoomend',()=>{syncTiltWithBuildings();});
 // Preserve the loaded building representation during pan, rotation and pitch.
-// The phone render budget may adapt resolution and defer new tile work, but it
+// The economy phone profile may defer new detailed tile work, but it
 // never replaces existing 3D layers with flat footprints during a gesture.
 // 우클릭/Control+드래그 및 두 손가락 기울이기 조작을 명시적으로 활성화합니다.
 map.dragRotate.enable();
