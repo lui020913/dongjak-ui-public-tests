@@ -641,7 +641,7 @@ new MutationObserver(()=>{
 
 // 이전에 실제 3D 렌더링이 성공했던 OpenFreeMap Bright 스타일을 사용합니다.
 const djPhone=window.matchMedia?.('(max-width:699px)')?.matches===true;
-const djRenderLab=renderLabFlags(location.search);
+const djRenderLab=renderLabFlags(location.search,{production: djPhone});
 const djInitialBudget=phoneProfile({phone:djPhone,ua:navigator.userAgent,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,saveData:Boolean(navigator.connection?.saveData)});
 const djNormalPixelRatio=normalMapPixelRatio({phone:djPhone,ua:navigator.userAgent,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,deviceRatio:globalThis.devicePixelRatio});
 const themeReloadState=readManualThemeReload(window.sessionStorage);
