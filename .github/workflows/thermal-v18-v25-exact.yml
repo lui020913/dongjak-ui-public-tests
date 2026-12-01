@@ -1,0 +1,79 @@
+name: Thermal v18-v25 paired exact computation and tile QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-v18-v25-exact.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-v18-v25-exact-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3dc3b2a0c15a3dd646add4278f20324bde619150
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ae0e09da23924fdba12a9018536a3f86324205b5
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compare byte-identical building stages and ordered road decisions
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {performance} from 'node:perf_hooks';
+          import {writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {partitionBuildingTile as oldTile} from './baseline/app/server/district-road-tile.mjs';
+          import {partitionBuildingTile as newTile} from './candidate/app/server/district-road-tile.mjs';
+          import {validateMatchedRoad as oldRoad} from './baseline/app/src/transit-road-match.mjs';
+          import {validateMatchedRoad as newRoad} from './candidate/app/src/transit-road-match.mjs';
+          import {createStreamArrivalFade as oldStream} from './baseline/app/src/map-stream-arrivals.mjs';
+          import {createStreamArrivalFade as newStream} from './candidate/app/src/map-stream-arrivals.mjs';
+          function varint(n){const a=[];while(n>127){a.push((n&127)|128);n=Math.floor(n/128);}a.push(n);return a;}
+          const field=(id,bytes)=>[id*8+2,...varint(bytes.length),...bytes];
+          let seed=617;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+          const features=[];let coordinateValues=0;
+          for(let i=0;i<12000;i++){
+           const x=i%4096,y=(i*17)%4096,geometry=[9,...varint(x*2),...varint(y*2),26,20,0,0,20,19,0,15];
+           if(i%211===0)geometry.push(128); // malformed tail must retain baseline order
+           coordinateValues+=11;
+           features.push(...field(2,[8,...varint(i+1),24,3,...field(4,geometry)]));
+          }
+          const payload=[...field(1,new TextEncoder().encode('building')),...features,40,128,32,120,2];
+          const tile=Uint8Array.from(field(3,payload)),a=oldTile(tile,5),b=newTile(tile,5);
+          assert.deepEqual(a,b);const hash=createHash('sha256').update(Buffer.concat(b)).digest('hex');
+          const routes=[];
+          for(let i=0;i<700;i++){
+           const original=Array.from({length:i%13===0?800:80},(_,j)=>[126.94+(i%3===0?Math.sin(j/8)*.002:j*.00004),37.5+Math.cos(j/9)*.001]);
+           const matched=original.map(p=>i%4===0?[...p]:i%4===1?[p[0]+.00002,p[1]+.00002]:[p[0]+(rand()-.5)*.00035,p[1]+(rand()-.5)*.00035]);
+           if(i%7===0)matched.reverse();if(i%11===0)matched.splice(15,1);routes.push([original,matched]);
+          }
+          const oldDecisions=routes.map(r=>oldRoad(...r)),newDecisions=routes.map(r=>newRoad(...r));assert.deepEqual(oldDecisions,newDecisions);assert.ok(oldDecisions.some(Boolean));assert.ok(oldDecisions.some(v=>!v));
+          function runStream(factory){let data;const source={setData:v=>data=v},map={getSource:()=>source,on(){},isSourceLoaded:()=>true,setFeatureState:()=>assert.fail('nonfading')};
+           const owner=factory(map,'bus',{incremental:false,fade:false});const fc=ids=>({type:'FeatureCollection',features:ids.map(osmId=>({type:'Feature',properties:{osmId},geometry:{type:'Point',coordinates:[126.94,37.5]}}))});
+           owner.publish(fc(['keep','0']));const id=data.features[0].id;
+           for(let i=1;i<=10000;i++){owner.publish(fc(['keep',String(i)]));assert.equal(data.features[0].id,id);}
+           return {properties:data.features.map(f=>f.properties),stats:owner.stats?.()??null};
+          }
+          const x=runStream(oldStream),y=runStream(newStream);assert.deepEqual(x.properties,y.properties);assert.deepEqual(y.stats,{retainedIds:2,seen:0,active:2});
+          const rounds=[];
+          for(let i=0;i<6;i++)for(const [name,part,road] of i%2?[['candidate',newTile,newRoad],['baseline',oldTile,oldRoad]]:[['baseline',oldTile,oldRoad],['candidate',newTile,newRoad]]){
+           let t=performance.now();for(let j=0;j<3;j++)assert.deepEqual(part(tile,5),a);const tileMs=performance.now()-t;
+           t=performance.now();assert.deepEqual(routes.map(r=>road(...r)),oldDecisions);const roadMs=performance.now()-t;rounds.push({name,round:i,tileMs,roadMs});
+          }
+          const report={inputBytes:tile.byteLength,stageBytes:b.reduce((n,p)=>n+p.byteLength,0),hash,buildingFeatures:12000,routeCases:routes.length,accepted:oldDecisions.filter(Boolean).length,rejected:oldDecisions.filter(x=>!x).length,candidateIdHistory:y.stats,rounds};
+          console.log('THERMAL_V18_V25_EXACT',JSON.stringify(report));writeFileSync('thermal-exact-evidence.json',JSON.stringify(report,null,2));
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-v18-v25-exact-evidence
+          path: thermal-exact-evidence.json
