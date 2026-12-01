@@ -18,6 +18,11 @@ const visible=(el)=>{
 };
 export function hasOpenMapWindow(doc=document,app=doc.getElementById('app')){
   if(!app)return false;
+  // The composer is mounted under body, outside the legacy app page panels.
+  // Its active destination remains valid even if those panels are temporarily
+  // hidden by an independent surface transition.
+  const composer=doc.getElementById('dj-community-editor-portal');
+  if(composer&&!composer.hidden)return true;
   if(app.classList.contains('map-safety-open')||app.classList.contains('map-controls-open')||app.dataset.searchOpen==='true'||app.dataset.dj910SheetOpen==='true')return true;
   for(const id of [...PRIMARY_PANELS,...TRANSIENT_PANELS]){
     const n=doc.getElementById(id);
