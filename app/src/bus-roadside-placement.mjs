@@ -33,7 +33,8 @@ export function createBusRoadIndex(features=[]){
    const angle=(Math.atan2(e.dx,e.dy)*180/Math.PI+360)%360;
    const diff=Number.isFinite(heading)?Math.abs(((angle-heading+540)%360)-180):0;
    const axis=Math.min(diff,180-diff);if(Number.isFinite(heading)&&axis>70)continue;
-   const cost=d+axis*.22+(e.cls==='service'?12:0)+(t===0||t===1?2:0);
+   const reverse=Number.isFinite(heading)&&e.oneway&&(e.oneway===1?diff>90:diff<90);if(reverse)continue;
+   const cost=d+axis*.22+(e.cls==='service'?22:major.has(e.cls)?0:5)+(t===0||t===1?2:0);
    out.push({point:q,t,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e,cost});
   }return out.sort((a,b)=>a.cost-b.cost).slice(0,limit);
  }

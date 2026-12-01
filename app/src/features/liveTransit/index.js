@@ -260,7 +260,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       const motion=f.properties.mode==='bus'?busMotions.get(f.properties.id):null;
       const sampled=motion?sampleBusMotion(motion,now):null;
       let coords=sampled?.coordinates??f.geometry.coordinates;
-      const road=f.properties.mode==='bus'&&opts.streamBuses&&!includeOffscreen&&!motion?.match&&!motion?.roadPrediction?roadIndex?.matchVehicle(coords,sampled?.headingKnown?sampled.heading:null,motion?.match?24:38):null;
+      const road=f.properties.mode==='bus'&&opts.streamBuses&&!includeOffscreen?roadIndex?.matchVehicle(coords,sampled?.headingKnown?sampled.heading:null,38):null;
       if(road)coords=road.point;
       const earlier=previous.get(f.properties.id);
       if(!vehicleViewportContains(bounds,coords,f.properties.id===selected)&&!(f.properties.mode==='bus'&&earlier&&now-lastUpdate<transitionMs&&vehicleViewportContains(bounds,earlier)))continue;
