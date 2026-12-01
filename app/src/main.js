@@ -2459,8 +2459,11 @@ function resumeCommunityLocationDraft(){
   const returnTab=communityPickerReturnTab;
   clearCommunityLocationPick();
   cancelCommunityTabMotion();
-  if(returnTab)communityComposerFromMap=returnTab==='map';
-  if(!communityComposerFromMap||!window.matchMedia('(max-width:699px)').matches)navigate('participate',{resumeCommunityDraft:true});
+  const destination=returnTab|| (communityComposerFromMap?'map':'participate');
+  communityComposerFromMap=destination==='map';
+  // Restore the explicitly recorded composer origin, not a transient tab
+  // written by an outgoing sheet or map-pick presentation observer.
+  navigate(communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate',{resumeCommunityDraft:true,suppressOverview:communityComposerFromMap});
   openCommunityComposer(true);
 }
 function selectCommunityLocation(lngLat) {
@@ -2495,8 +2498,10 @@ function confirmCommunityLocation(){
 }
 document.getElementById('community-map-accept').addEventListener('click',confirmCommunityLocation);
 document.getElementById('community-map-pick').addEventListener('click',()=>{
-  // Capture the actual editor destination before the tab is changed to map.
-  communityPickerReturnTab=app.dataset.tab==='participate'?'participate':communityComposerFromMap?'map':'participate';
+  // The editor's entry action owns its origin for the lifetime of the draft.
+  // The underlying tab may be transient during Safari surface transitions.
+  if(communityPickMode)return;
+  const returnTab=communityComposerFromMap?'map':'participate';
   if(routePickMode){routePickMode=null;closeTransitRouteConfirmation();syncRoutePresentation();}
   // Keep the draft but return the live form to its original parent before
   // switching tabs. It will be portaled again after the map pick finishes.
@@ -2509,6 +2514,8 @@ document.getElementById('community-map-pick').addEventListener('click',()=>{
   // becomes eligible for legacy sheet-enter observers.
   app.dataset.communityPicking='true';
   navigate('map',{suppressOverview:true});
+  // Commit the return target after synchronous tab cleanup has completed.
+  communityPickerReturnTab=returnTab;
   const panel=document.getElementById('participation-panel');
   if(panel){window.DongjakWindowMotion?.cancel(panel);panel.hidden=true;delete panel.dataset.djTabOutgoing;delete panel.dataset.djPrimaryTransition;for(const key of ['display','visibility','opacity','pointer-events','animation','transition','will-change','z-index'])panel.style.removeProperty(key);}
   toastEl.classList.remove('show');
