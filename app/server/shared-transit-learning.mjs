@@ -132,3 +132,8 @@ export async function readRecentTransit(db,mode,scopes=[],now=Date.now()){
   return rows.length?[{scope,rows,stamp:data.snapshotAt||new Date(r.stamp).toISOString()}]:[];
  }catch{return [];}});
 }
+
+export async function liveBudgetExhausted(db,mode,limit,now=Date.now()){
+ if(limit<=0)return true;
+ await initSharedTransit(db);const row=await statement(db,'SELECT used FROM dj_transit_budget_v1 WHERE mode=? AND day=?',mode,dayKey(now)).first();return Number(row?.used||0)>=limit;
+}

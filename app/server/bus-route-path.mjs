@@ -100,3 +100,22 @@ export async function fetchBusRouteStops(key,id,{fetcher=globalThis.fetch}={}){
   if(!res.ok)return [];const text=await res.text();return text.length<=3000000?decodeBusRouteStops(text,id):[];
  }catch{return [];}finally{clearTimeout(timer);}
 }
+
+export function parseBusRouteSchedule(body,id,now=Date.now()){
+ const root=body?.ServiceResult??body,raw=root?.msgBody?.itemList??root?.msgBody?.item??[],rows=Array.isArray(raw)?raw:[raw];
+ const r=rows.find(v=>String(v.busRouteId||'')===String(id));
+ if(!r||root?.msgHeader?.headerCd!=null&&Number(root.msgHeader.headerCd)!==0)return null;
+ const headwayMinutes=Number(r.term),clock=v=>{const m=/^(?:\d{8})?([01]\d|2[0-3]):?([0-5]\d)(?:[0-5]\d)?$/.exec(String(v??'').trim());return m?m[1]+':'+m[2]:null;};
+ const firstTime=clock(r.firstBusTm),lastTime=clock(r.lastBusTm);
+ if(!Number.isFinite(headwayMinutes)||headwayMinutes<1||headwayMinutes>120||!firstTime||!lastTime)return null;
+ const reportedDate=/^(\d{4})(\d{2})(\d{2})\d{6}$/.exec(String(r.firstBusTm||''));
+ const serviceDate=reportedDate?reportedDate.slice(1,4).join('-'):new Date(now+9*3600000).toISOString().slice(0,10);
+ return {serviceDate,headwayMinutes,firstTime,lastTime,routeName:String(r.busRouteNm||id),routeType:String(r.routeType||'')};
+}
+export async function fetchBusRouteSchedule(key,id,{fetcher=globalThis.fetch}={}){
+ try{
+  const url='http://ws.bus.go.kr/api/rest/busRouteInfo/getRouteInfo?'+new URLSearchParams({ServiceKey:key,busRouteId:id,resultType:'json'});
+  const res=await fetcher(url,{signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
+  if(!res.ok)return null;return parseBusRouteSchedule(await res.json(),id);
+ }catch{return null;}
+}
