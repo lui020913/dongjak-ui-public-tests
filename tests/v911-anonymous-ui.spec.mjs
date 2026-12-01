@@ -965,8 +965,11 @@ test('map report fades out over its real destination without reparenting or resi
  await expect(page.locator('#app')).not.toHaveAttribute('data-community-picking','true');
  await tap(page,portal.locator('#community-compose-close'));await expect(portal).toBeHidden();
  await tap(page,tab(page,'participate'));
+ await expect(page.locator('#app')).toHaveAttribute('data-tab','participate');
  await tap(page,page.locator('#community-compose-toggle'));
  await expect(portal).toBeVisible();
+ await expect(portal).toHaveAttribute('data-community-origin','participate');
+ await expect(page.locator('#app')).toHaveAttribute('data-tab','participate');
  const title=portal.locator('#community-title');await title.fill('위치 선택 테스트');
  await portal.locator('#community-map-pick').click();
  await expect(portal).toBeHidden();await expect(page.locator('#app')).toHaveAttribute('data-tab','map');

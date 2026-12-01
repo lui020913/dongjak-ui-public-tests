@@ -236,6 +236,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+      # Reproduce both engines of the exact release-blocking report journey before merge.
+      - name: Verify community picker return on both browser engines
+        if: ${{ github.head_ref == 'fix/community-picker-interaction-20261201' }}
+        working-directory: .
+        env:
+          DONGJAK_TARGET_URL: http://127.0.0.1:4173
+          DONGJAK_FAST_MOBILE_QA: '1'
+        run: |
+          (cd app && npx vite preview --host 127.0.0.1 --port 4173 --strictPort) > /tmp/dj-community-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl -fsS "$DONGJAK_TARGET_URL/" >/dev/null && break; sleep 1; done
+          curl -fsS "$DONGJAK_TARGET_URL/" >/dev/null
+          npx playwright test --config=playwright.v911-remote.config.mjs --project=mobile390 --project=mobile390-webkit-header --grep 'map report fades out over its real destination'
       # Test-only follow-up: same application candidate as Preview 45344608752.
       # Verify actual rendered intermediate opacity in the impacted journeys.
       - name: Verify corrected tab motion against rebuilt candidate
