@@ -50,7 +50,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
   let active=null;
   const stopFollowing=e=>{if(e?.originalEvent&&active){active.follow=false;active.syncFollow?.();}};
   for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.on?.(event,stopFollowing);
-  const close=()=>{const item=active;active=null;item?.popup.remove();};
+  const close=()=>{const item=active;active=null;item?.popup.remove();if(item?.mode==='bus')map.fire?.('dongjak:bus-selection-change',{id:null});};
   const labelStatus={0:'역 진입',1:'역 도착',2:'역 출발',3:'전역 출발'};
   function open(info){
     close();
@@ -68,7 +68,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       const item={popup,id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true};
       item.syncFollow=()=>{safeText(follow,item.follow?'따라가기 해제':'위치 따라가기');follow.setAttribute('aria-pressed',String(item.follow));};
       follow.addEventListener('click',()=>{if(active!==item)return;item.follow=!item.follow;item.syncFollow();if(item.follow){map.stop?.();map.jumpTo?.({center:item.lastPosition.split(',').map(Number)});}});
-      item.syncFollow();active=item;popup.on?.('close',()=>{if(active?.popup===popup)active=null;});return;
+      item.syncFollow();active=item;popup.on?.('close',()=>{if(active?.popup===popup){active=null;map.fire?.('dongjak:bus-selection-change',{id:null});}});map.fire?.('dongjak:bus-selection-change',{id:item.id,selectedRoute:item.selectedRoute});return;
     }
     const root=textNode(doc,'div','dj-live-popup dj-live-train-card');
     const head=textNode(doc,'div','dj-live-train-head');
