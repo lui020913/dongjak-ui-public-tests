@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.317",
+  "application_version": "9.2.318",
   "public_work_branch": "main",
-  "purpose": "PR #687 shared bus and metro observation snapshots, exact arrival identity and conflict detection",
-  "attempt": 567,
+  "purpose": "PR #689 initial bus feed prefetch and shared route discovery cache",
+  "attempt": 568,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
