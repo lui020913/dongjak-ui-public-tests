@@ -1,9 +1,10 @@
+import {gpuLabFlags} from './gpu-lab.mjs';
 import {setClassIfChanged} from './idle-ui-work.mjs';
 /** Mobile TIP: measure rendered text, keep the viewport fixed and move only the copy. */
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
   const media=win.matchMedia('(max-width:699px)'),reduced=win.matchMedia('(prefers-reduced-motion: reduce)');
-  const compositor=new URLSearchParams(win.location?.search||'').get('thermal-v10')==='compositor';
+  const compositor=new URLSearchParams(win.location?.search||'').get('thermal-v10')==='compositor'||gpuLabFlags(win.location?.search).tipCompositor;
   let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null,animation=null,restoreAnimation=null;
   const tip=()=>doc.getElementById('dj840-map-tip');
   const stop=()=>{

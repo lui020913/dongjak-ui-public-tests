@@ -1,3 +1,4 @@
+import {gpuLabFlags,trainArtworkVariants,trainArtworkLit} from '../../gpu-lab.mjs';
 import {prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails,busEtaMinutes} from '../../tracked-bus-continuity.mjs';
 import {plannedBusFeatures,plannedMetroRows,createPlannedMetroLoader,PLAN_NOTICE} from './planned-transit.mjs';
 import {metroToFeatures} from './normalize.js';
@@ -123,14 +124,15 @@ export function trainIconImage(color,doc=globalThis.document,facing='right'){
   }
   return {width:size,height:size,data};
 }
-export function ensureTrainImages(map,atlas=null,replace=false,doc=globalThis.document){
+export function ensureTrainImages(map,atlas=null,replace=false,doc=globalThis.document,compact=false){
+  const variants=trainArtworkVariants(compact);
   if(typeof map.addImage!=='function'||typeof map.hasImage!=='function')return false;
   try{for(const [line,color] of Object.entries({...LINE_COLORS,unknown:'#596c75'})){
     for(const facing of ['right','left']){
       const sprite=atlas?.get(line+':'+facing);
-      if([true,false].every(lit=>map.hasImage(trainImageId(line,facing,lit)))&&!(replace&&sprite))continue;
+      if(variants.every(lit=>map.hasImage(trainImageId(line,facing,lit)))&&!(replace&&sprite))continue;
       const base=sprite??trainIconImage(color,doc,facing);if(!base)return false;
-      for(const lit of [true,false]){
+      for(const lit of variants){
         const id=trainImageId(line,facing,lit),image=base;
         if(map.hasImage(id)){if(replace&&sprite){if(typeof map.updateImage!=='function')return false;map.updateImage(id,image);}continue;}
         map.addImage(id,image,{pixelRatio:3});
@@ -181,6 +183,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   const normOpts={...opts,withinDistrict:safeWithin,maxAgeMs:staleMs,segmentLearning};
   const labEvent=name=>{if(opts.renderDiagnostics)map.fire?.('dongjak:lab-vehicle-'+name);};
   const independent=opts.independentRender?createIndependentVehicles(map,{metroMinZoom,busMinZoom,trainSprite:p=>trainAtlas?.get(p.line+':'+(p.trainFacing==='left'?'left':'right'))??trainIconImage(LINE_COLORS[p.line]||'#596c75',globalThis.document,p.trainFacing==='left'?'left':'right')}):null;
+  const compactTrainAtlas=opts.compactTrainAtlas??gpuLabFlags(globalThis.location?.search).trainAtlas;
   let independentActive=false,independentAtlas=null;
   function attachLayers(){
     if(destroyed||!started||!map.isStyleLoaded?.())return;
@@ -188,14 +191,14 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(!map.getSource(LIVE_SOURCE))map.addSource(LIVE_SOURCE,{type:'geojson',data:empty()});
     const common={'circle-stroke-color':'#ffffff','circle-stroke-width':2.1,'circle-opacity':['case',['==',['get','planned'],true],.45,.98]};
     // Never delay the layer while the artwork downloads. Install recognizable fallback icons first.
-    let trainImages=ensureTrainImages(map,trainAtlas,!!trainAtlas&&!atlasApplied,opts.trainIconDocument??globalThis.document);
+    let trainImages=ensureTrainImages(map,trainAtlas,!!trainAtlas&&!atlasApplied,opts.trainIconDocument??globalThis.document,compactTrainAtlas);
     if(trainImages&&trainAtlas)atlasApplied=true;
     let beamImages=false;
     try{beamImages=trainImages&&ensureTrainBeamImages(map);}catch{beamImages=false;}
     if(!trainImages&&map.getLayer(LIVE_METRO_LAYER)?.type==='symbol')trainImages=true;
     if(trainImages&&map.getLayer(LIVE_METRO_LAYER)?.type==='circle')map.removeLayer(LIVE_METRO_LAYER);
     if(!map.getLayer(LIVE_METRO_LAYER))map.addLayer(trainImages?{id:LIVE_METRO_LAYER,type:'symbol',source:LIVE_SOURCE,minzoom:metroMinZoom,
-      filter:['==',['get','mode'],'metro'],layout:{'icon-image':['coalesce',['get','trainIcon'],trainImageId('unknown','right',false)],
+      filter:['==',['get','mode'],'metro'],layout:{'icon-image':['coalesce',['get','trainIcon'],trainImageId('unknown','right',trainArtworkLit(false,compactTrainAtlas))],
         'icon-size':['interpolate',['linear'],['zoom'],...TRAIN_ICON_SIZE_STOPS],
         'icon-offset':trainLaneOffsetExpression(),
         'icon-allow-overlap':true,'icon-ignore-placement':true,'icon-anchor':'center','icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport','icon-rotate':['coalesce',['get','trainRotation'],0]},paint:{'icon-opacity':['case',['==',['get','planned'],true],.45,1]}}:
@@ -299,7 +302,7 @@ export function attachLiveTransitOverlay(map,opts={}){
         f.properties.trainBeam=facing&&f.properties.headingKnown?trainBeamImageId(facing):'';
         f.properties.trainRotation=trainRotation(map,f.properties,facing||'right',prior?.trainRotation);
         f.properties.trainLaneOffset=trainLaneOffset(f.properties.line,facing,f.properties.headingKnown);
-        f.properties.trainIcon=trainImageId(Object.hasOwn(LINE_COLORS,f.properties.line)?f.properties.line:'unknown',facing||'right',Boolean(facing&&f.properties.headingKnown));
+        f.properties.trainIcon=trainImageId(Object.hasOwn(LINE_COLORS,f.properties.line)?f.properties.line:'unknown',facing||'right',trainArtworkLit(facing&&f.properties.headingKnown,compactTrainAtlas));
       }
       if(f.properties.mode==='bus'){
         const observation=busObservations.get(f.properties.id);

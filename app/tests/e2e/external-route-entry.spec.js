@@ -7,6 +7,11 @@ test('real transit detail buttons navigate to the visible route editor, includin
  test.setTimeout(180000);
  await page.setViewportSize({width:390,height:844});
  await page.addInitScript(()=>localStorage.setItem('dongjak_safety_community_v15_posts',JSON.stringify([{id:'qa-location',title:'지도 위치 검증 게시글',body:'커뮤니티 위치 전환 회귀 테스트',nickname:'검증 주민',category:'동네 질문',dong:'상도1동',created:Date.now(),location:{lng:126.94795,lat:37.50283},comments:[],likes:0}])));
+ // This UI contract is not an upstream service health check. Install
+ // deterministic responses BEFORE the first detail opens; late route-result
+ // fixtures below still override the matching bus and path requests.
+ for(const path of ['news','service-hours','subway','bus'])await page.route('**/api/transport/'+path+'?*',r=>r.fulfill({json:{status:'ok',items:[],routes:[],timetable:[],updatedAt:new Date().toISOString()}}));
+ await page.route('**/api/transport/live-vehicles?*',r=>r.fulfill({json:{metro:[],bus:[],warnings:[],availability:{}}}));
  await page.goto('/',{waitUntil:'domcontentloaded'});
  const menu=page.locator('#dj-install-menu');
  await expect(menu).toBeAttached({timeout:20000});
@@ -33,8 +38,10 @@ test('real transit detail buttons navigate to the visible route editor, includin
   await expect(app).toHaveAttribute('data-tab','route',{timeout:10000});
   await expect(route).toBeVisible();
   await expect(page.locator('#route-'+which+'-label')).toContainText(name);
-  await expect(sheet).toHaveAttribute('hidden','');
-  await expect(sheet).toBeHidden();
+  await expect(sheet).toHaveAttribute('hidden','',{timeout:15000});
+  // Semantic closure and actual rendered closure must both succeed. Slow
+  // software WebGL can defer transition callbacks; retain the reopen check.
+  await expect(sheet).toBeHidden({timeout:15000});
   await page.waitForTimeout(800);
   await expect(sheet).toBeHidden();
   await expect(route).toBeVisible();
