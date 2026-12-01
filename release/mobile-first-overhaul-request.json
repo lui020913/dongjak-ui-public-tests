@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.311",
+  "application_version": "9.2.312",
   "public_work_branch": "main",
-  "purpose": "PR #680 버스 독립 Canvas에서 진행방향 미확인 시 도로 회전각 무시하는 오류 수정. 도로 축과 진행방향 확실성 분리, 정차 시 이전 방향 보존, 기존 발열 및 스트리밍 유지. 소스 CI 46582369842 38/38 및 보호 호환 46582369705 성공. main 병합 8fad7a45a2c05afa2615009a78d9ff293164b879. 보호 Preview·phone QA·Production 검증 유지. 실기기 미확인.",
-  "attempt": 561,
+  "purpose": "PR #681 버스 GPS 연속 보간 및 확인된 노선 기반 이동 예측 개선, 이전 관측 보존. 소스 CI 46587432301 38/38 및 보호 호환 성공. 기존 보호 배포 검증 유지. 실기기 미확인.",
+  "attempt": 562,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
