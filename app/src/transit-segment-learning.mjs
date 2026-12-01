@@ -5,7 +5,8 @@ export const MAX_SEGMENTS=1024,MAX_SAMPLES=100,MIN_SAMPLES=5;
 const KEY='dj-transit-segment-learning-v1',MAX_TRACKS=512,TTL=30*86400000;
 export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGMENTS}={}){
  const profiles=new Map(),tracks=new Map();
- let lastSave=0,dirty=false;
+ let lastSave=0,dirty=false,shared=false;
+ const sharedProfiles=new Map();
  try{const data=JSON.parse(storage?.getItem(KEY)||'[]');if(Array.isArray(data))for(const [k,v] of data.slice(-maxSegments)){
   if(typeof k==='string'&&k.length<=180&&Number.isFinite(v?.mean)&&v.mean>=8&&v.mean<=900&&Number.isInteger(v.n)&&v.n>0&&v.n<=MAX_SAMPLES&&Number.isFinite(v.at)&&now()-v.at<=TTL&&v.at<=now()+10000)profiles.set(k,v);
  }}catch{}
@@ -20,11 +21,11 @@ export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGM
   while(profiles.size>maxSegments)profiles.delete(profiles.keys().next().value);
   dirty=true;flush();return true;
  }
- function estimate(key){const p=profiles.get(key);return p&&p.n>=MIN_SAMPLES&&now()-p.at<=TTL?{seconds:p.mean,samples:p.n}:null;}
+ function estimate(key){const p=shared?sharedProfiles.get(key):profiles.get(key);return p&&p.n>=MIN_SAMPLES&&now()-p.at<=TTL?{seconds:p.mean,samples:p.n}:null;}
  // Retain only one last genuine observation per vehicle; reject duplicate
  // and out-of-order source timestamps even when both screens receive it.
  function observe(id,observation,derive){
-  if(!id||!Number.isFinite(observation?.at)||observation.at>now()+10000||now()-observation.at>180000)return false;
+  if(shared||!id||!Number.isFinite(observation?.at)||observation.at>now()+10000||now()-observation.at>180000)return false;
   const previous=tracks.get(id);
   if(previous&&observation.at<=previous.at)return false;
   tracks.delete(id);tracks.set(id,observation);
@@ -32,7 +33,18 @@ export function createSegmentLearning({storage,now=Date.now,maxSegments=MAX_SEGM
   const sample=previous?derive(previous,observation):null;
   return sample?add(sample.key,sample.seconds,observation.at):false;
  }
- return {add,estimate,observe,flush,size:()=>profiles.size};
+ function acceptShared(payload){
+  if(payload?.mode!=='server'||!Array.isArray(payload.profiles))return;
+  shared=true;
+  for(const entry of payload.profiles.slice(0,MAX_SEGMENTS)){
+   if(!Array.isArray(entry))continue;const [key,p]=entry;
+   if(typeof key!=='string'||key.length>180||!Number.isFinite(p?.mean)||p.mean<8||p.mean>900||!Number.isInteger(p.n)||p.n<1||p.n>MAX_SAMPLES||!Number.isFinite(p.at)||now()-p.at>TTL||p.at>now()+10000)continue;
+   const old=sharedProfiles.get(key);if(old&&old.at>p.at)continue;
+   sharedProfiles.delete(key);sharedProfiles.set(key,p);
+  }
+  while(sharedProfiles.size>MAX_SEGMENTS)sharedProfiles.delete(sharedProfiles.keys().next().value);
+ }
+ return {add,estimate,observe,flush,acceptShared,size:()=>shared?sharedProfiles.size:profiles.size};
 }
 let storage;try{storage=globalThis.localStorage;}catch{}
 export const segmentLearning=createSegmentLearning({storage});

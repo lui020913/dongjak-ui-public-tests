@@ -1,3 +1,4 @@
+import {sharedDatabaseScope,readSharedProfiles,reserveLiveCall,blockLiveCalls,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
 /** Seoul live vehicles — Cloudflare Pages GET /api/transport/live-vehicles.
  * No public credentials, no simulated data and no dependency on existing arrival handlers.
  * Seoul metro: realtimePosition; Seoul bus: getBusPosByRtid.
@@ -75,8 +76,8 @@ export function parseBusResponse(xml,routeId,now=new Date(),routeName=''){
       ...(['3','4','5','6'].includes(field('congetion'))?{congestion:field('congetion')}:{})};
   }).filter(b=>b.id&&b.routeId===String(routeId)&&xy(b.longitude,b.latitude));
 }
-async function load(url,format='json'){
-  const response=await fetch(url,{signal:AbortSignal.timeout(7000),headers:{Accept:format==='json'?'application/json':format==='raw'?'application/json, application/xml, text/xml':'application/xml','User-Agent':'DongjakSafetyMap-Beta/1.0'}});
+async function load(url,format='json',fetcher=globalThis.fetch){
+  const response=await fetcher(url,{signal:AbortSignal.timeout(7000),headers:{Accept:format==='json'?'application/json':format==='raw'?'application/json, application/xml, text/xml':'application/xml','User-Agent':'DongjakSafetyMap-Beta/1.0'}});
   if(!response.ok)throw new Error('PROVIDER_HTTP_'+response.status);
   const text=await response.text();
   if(text.length>1500000)throw new Error('PROVIDER_RESPONSE_TOO_LARGE');
@@ -118,17 +119,17 @@ export function decodeMetroPayload(raw,kind='position'){
   if(!rows&&code!=='INFO-200'){const e=new Error('METRO_FEED_UNAVAILABLE');e.details=details;throw e;}
   return {body:{[list]:rows??[]},details};
 }
-async function loadMetroPayload(url,kind){
-  try{return decodeMetroPayload(await load(url,'raw'),kind);}catch(e){
+async function loadMetroPayload(url,kind,fetcher){
+  try{return decodeMetroPayload(await load(url,'raw',fetcher),kind);}catch(e){
     // Explicit provider rejection or lack of service is not an invitation to retry.
     if(!['METRO_FEED_UNAVAILABLE','PROVIDER_INVALID_JSON'].includes(e.message))throw e;
     const first=e.details;
-    try{return decodeMetroPayload(await load(url.replace('/json/','/xml/'),'text'),kind);}catch(second){second.details={json:first??null,xml:second.details??null};throw second;}
+    try{return decodeMetroPayload(await load(url.replace('/json/','/xml/'),'text',fetcher),kind);}catch(second){second.details={json:first??null,xml:second.details??null};throw second;}
   }
 }
-async function metroLine(key,line){
+async function metroLine(key,line,fetcher){
   const url='http://swopenapi.seoul.go.kr/api/subway/'+encodeURIComponent(key)+'/json/realtimePosition/0/250/'+encodeURIComponent(line);
-  const {body,details}=await loadMetroPayload(url,'position');
+  const {body,details}=await loadMetroPayload(url,'position',fetcher);
   const list=parseMetroResponse(body,line);
   return {list,details};
 }
@@ -148,17 +149,17 @@ export function parseMetroArrivalPositions(json,lines=METRO_LINES,now=new Date()
  }
  return [...byTrain.values()];
 }
-async function arrivalPositionFallback(key,lines){
+async function arrivalPositionFallback(key,lines,fetcher){
  const url='http://swopenapi.seoul.go.kr/api/subway/'+encodeURIComponent(key)+'/json/realtimeStationArrival/ALL';
- const {body,details}=await loadMetroPayload(url,'arrival');return {list:parseMetroArrivalPositions(body,lines),details};
+ const {body,details}=await loadMetroPayload(url,'arrival',fetcher);return {list:parseMetroArrivalPositions(body,lines),details};
 }
 function safeMetroError(err){
  const m=String(err?.message??'');
  return /^(?:PROVIDER_(?:HTTP_[0-9]{3}|INFO-[0-9]{3}|ERROR-[0-9]{3}|INVALID_JSON|RESPONSE_TOO_LARGE)|METRO_FEED_UNAVAILABLE)$/.test(m)?m:'FEED_UNAVAILABLE';
 }
-async function busRouteAtStop(key,arsId){
+async function busRouteAtStop(key,arsId,fetcher){
   const url=`http://ws.bus.go.kr/api/rest/stationinfo/getRouteByStation?ServiceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`;
-  const json=await load(url);validProviderJson(json);
+  const json=await load(url,'json',fetcher);validProviderJson(json);
   if(json?.msgHeader?.headerCd!=null&&Number(json.msgHeader.headerCd)!==0)throw new Error('BUS_ROUTES_UNAVAILABLE');
   const raw=json?.msgBody?.itemList||json?.msgBody?.item||[];
   const items=Array.isArray(raw)?raw:[raw];
@@ -208,10 +209,10 @@ export function decodeBusPosition(raw,route,now=new Date()){
   if(rowCount&&!list.length)return {code:'BUS_POSITION_FORMAT',details};
   return {list,details};
 }
-async function requestBusPosition(key,route,operation,params={}){
+async function requestBusPosition(key,route,operation,params={},fetcher=globalThis.fetch){
   const url='http://ws.bus.go.kr/api/rest/buspos/'+operation+'?'+new URLSearchParams({ServiceKey:key,busRouteId:route.id,resultType:'json',...params});
   try{
-    const response=await fetch(url,{signal:AbortSignal.timeout(7000),headers:{Accept:'application/json, application/xml, text/xml'}});
+    const response=await fetcher(url,{signal:AbortSignal.timeout(7000),headers:{Accept:'application/json, application/xml, text/xml'}});
     const raw=await response.text();
     const decoded=raw.length<=1500000?decodeBusPosition(raw,route):{code:'BUS_POSITION_FORMAT'};
     const details={...(decoded.details??{}),http:response.status,operation};
@@ -221,13 +222,13 @@ async function requestBusPosition(key,route,operation,params={}){
     return {...decoded,details};
   }catch{return {code:'BUS_POSITION_UPSTREAM',details:{operation,http:null}};}
 }
-async function busRoute(key,route,routeKey,allowFallback){
-  const first=await requestBusPosition(key,route,'getBusPosByRtid');
+async function busRoute(key,route,routeKey,allowFallback,fetcher){
+  const first=await requestBusPosition(key,route,'getBusPosByRtid',{},fetcher);
   if(!first.code||!allowFallback||['BUS_POSITION_AUTH','BUS_POSITION_RATE_LIMIT'].includes(first.code))return first;
   // Route stops are real official sequences, not a fabricated range.
-  const stops=await fetchBusRouteStops(routeKey||key,route.id);
+  const stops=await fetchBusRouteStops(routeKey||key,route.id,{fetcher});
   if(!stops.length)return first;
-  const second=await requestBusPosition(key,route,'getBusPosByRouteSt',{startOrd:String(stops[0].seq),endOrd:String(stops[stops.length-1].seq)});
+  const second=await requestBusPosition(key,route,'getBusPosByRouteSt',{startOrd:String(stops[0].seq),endOrd:String(stops[stops.length-1].seq)},fetcher);
   return {...second,details:{...second.details,primary:first.details,primaryCode:first.code}};
 }
 // The aggregate map and selected route/line endpoints share provider snapshots.
@@ -254,6 +255,17 @@ export async function onRequestGet({request,env={}}){
   const busKey=normalizeBusServiceKey(pick(env,'SEOUL_BUS_POSITION_API_KEY','SEOUL_BUS_POSITION_SERVICE_KEY'))||routeKey;
   if(!metroKey&&!busKey)return result({ok:false,code:'MISSING_KEYS',error:'교통 위치 API 키가 설정되지 않았습니다.',metro:[],bus:[]},503);
   const store=typeof caches!=='undefined'?caches.default:null;
+  // Production uses an existing D1 binding; tables are isolated from facility data.
+  const sharedDb=env.TRANSIT_SHARED_DB||env.SEOUL_FACILITIES_DB;
+  const limits={bus:dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT),metro:dailyLiveLimit(env.LIVE_TRANSIT_METRO_DAILY_LIMIT)};
+  const guarded=mode=>async (...args)=>{
+    if(sharedDb&&!await reserveLiveCall(sharedDb,mode,limits[mode]))throw Error('LIVE_DAILY_BUDGET');
+    const response=await fetch(...args);
+    if(sharedDb&&response.status===429)await blockLiveCalls(sharedDb,mode,limits[mode]);
+    return response;
+  };
+  const busFetch=guarded('bus'),metroFetch=guarded('metro');
+  const scopeLoad=(mode,scope,ttl,loader,good)=>sharedDb?sharedDatabaseScope(sharedDb,mode,scope,mode==='bus'?Math.max(ttl,35):mode==='metro'?Math.max(ttl,60):ttl,loader,good):sharedLiveScope(store,request,mode,scope,ttl,loader,good);
   const query=new URL(request.url).searchParams;
   const modes=String(query.get('modes')||'metro,bus').split(',').filter(x=>['metro','bus'].includes(x));
   if(!modes.length)return result({ok:false,code:'INVALID_MODES',error:'지원하지 않는 교통수단 요청입니다.',metro:[],bus:[]},400);
@@ -278,8 +290,8 @@ export async function onRequestGet({request,env={}}){
   // A single probe before the remaining lines avoids five simultaneous rejects on an exhausted key.
   const loadLine=async line=>{
     if(quotaUntil){metroDiagnostics[line]={state:'error',code:'PROVIDER_ERROR-337'};return {mode:'metro',list:[]};}
-    try{const {list,details,snapshotAt}=await sharedLiveScope(store,request,'metro',line,20,()=>metroLine(metroKey,line));observations.metro[line]=snapshotAt;metroDiagnostics[line]={state:'ok',rows:list.length,...details};return {mode:'metro',list};}
-    catch(e){const code=safeMetroError(e);metroDiagnostics[line]={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337')quotaUntil=await markMetroQuota(request,metroKey);return {mode:'metro',list:[],failed:true};}
+    try{const {list,details,snapshotAt}=await scopeLoad('metro',line,20,()=>metroLine(metroKey,line,metroFetch));observations.metro[line]=snapshotAt;metroDiagnostics[line]={state:'ok',rows:list.length,...details};return {mode:'metro',list};}
+    catch(e){const code=safeMetroError(e);metroDiagnostics[line]={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337'){quotaUntil=await markMetroQuota(request,metroKey);if(sharedDb)await blockLiveCalls(sharedDb,'metro',limits.metro);}return {mode:'metro',list:[],failed:true};}
   };
   const metroTasks=wantMetro&&metroKey&&lines.length?[ (async()=>{const first=await loadLine(lines[0]);const rest=quotaUntil?[]:await Promise.all(lines.slice(1).map(loadLine));if(quotaUntil)for(const line of lines)if(!metroDiagnostics[line])metroDiagnostics[line]={state:'error',code:'PROVIDER_ERROR-337'};return {mode:'metro',list:[first,...rest].flatMap(x=>x.list),failed:[first,...rest].every(x=>x.failed||!x.list.length)&&Object.values(metroDiagnostics).every(x=>x.state==='error')};})() ]:[];
   let busRoutes=(selectedRoute?[selectedRoute]:contextRoutes.length?[...new Set(contextRoutes)]:manual).map(id=>({id,name:id}));
@@ -288,8 +300,8 @@ export async function onRequestGet({request,env={}}){
     if(discoveredRoutesCache.keyTag===tag&&discoveredRoutesCache.until>Date.now())busRoutes=discoveredRoutesCache.routes;
     else {
       // Persist successful discovery across cold edge workers: no repeated stop lookup before each initial vehicle request.
-      const discovery=await sharedLiveScope(store,request,'bus-discovery',tag,900,async()=>{
-        const groups=await Promise.allSettled(stopIds.map(id=>busRouteAtStop(routeKey||busKey,id)));
+      const discovery=await scopeLoad('bus-discovery',tag,900,async()=>{
+        const groups=await Promise.allSettled(stopIds.map(id=>busRouteAtStop(routeKey||busKey,id,busFetch)));
         return {routes:selectBusRoutes(groups.filter(x=>x.status==='fulfilled').map(x=>x.value),8),partial:groups.some(x=>x.status==='rejected')};
       },value=>value.routes.length>0&&!value.partial);
       busRoutes=discovery.routes;
@@ -298,10 +310,10 @@ export async function onRequestGet({request,env={}}){
     }
   }
   const tasks=[...metroTasks,...(wantBus&&busKey?busRoutes.map(async route=>{
-    const value=await sharedLiveScope(store,request,'bus',route.id,10,()=>busRoute(busKey,route,routeKey,Boolean(selectedRoute||contextRoutes.length)),v=>!v.code);
+    const value=await scopeLoad('bus',route.id,10,()=>busRoute(busKey,route,routeKey,Boolean(selectedRoute||contextRoutes.length),busFetch),v=>!v.code);
     if(!value.code)observations.bus[route.id]=value.snapshotAt;
     busDiagnostics[route.id]={state:value.code?'error':value.list.length?'ok':'empty',...(value.code?{code:value.code}:{}),rows:value.list?.length??0,...value.details};
-    if(value.code)warningCodes.push(value.code);
+    if(value.code){warningCodes.push(value.code);if(sharedDb&&value.code==='BUS_POSITION_RATE_LIMIT')await blockLiveCalls(sharedDb,'bus',limits.bus);}
     return {mode:'bus',list:(value.list??[]).map(v=>({...v,routeName:route.name!==route.id?route.name:v.routeName||route.id})),failed:!!value.code};
   }):[])];
   const results=await Promise.allSettled(tasks);
@@ -312,14 +324,16 @@ export async function onRequestGet({request,env={}}){
   const missingLines=lines.filter(line=>metroDiagnostics[line]?.state==='error');
   if(wantMetro&&arrivalKey&&missingLines.length&&!(arrivalKey===metroKey&&quotaUntil)&&!await metroQuotaUntil(request,arrivalKey)){
     try{
-      const {list:fallback,details}=await arrivalPositionFallback(arrivalKey,missingLines);
+      const {list:fallback,details}=await scopeLoad('metro-fallback',missingLines.sort().join(','),60,()=>arrivalPositionFallback(arrivalKey,missingLines,metroFetch));
       if(fallback.length){metro.push(...fallback);fulfilled++;warningCodes.push('METRO_ARRIVAL_FALLBACK');}
       metroDiagnostics.arrivalFallback={state:fallback.length?'ok':'empty',rows:fallback.length,...details};
     }catch(e){const code=safeMetroError(e);metroDiagnostics.arrivalFallback={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337'){const until=await markMetroQuota(request,arrivalKey);quotaUntil=Math.max(quotaUntil,until);}}
   }
   if(quotaUntil)warningCodes.unshift('METRO_DAILY_QUOTA');
   const errors=[...new Set(warningCodes)].slice(0,5);
-  const data={ok:fulfilled>0,updatedAt:new Date().toISOString(),metro,bus,observations,
+  let learnedProfiles=[];
+  if(sharedDb)try{learnedProfiles=await readSharedProfiles(sharedDb,[...busRoutes.map(r=>'bus:'+r.id),...lines.filter(()=>wantMetro).map(l=>'metro:'+l)]);}catch{warningCodes.push('SHARED_LEARNING_UNAVAILABLE');}
+  const data={ok:fulfilled>0,updatedAt:new Date().toISOString(),metro,bus,observations,learning:{mode:sharedDb?'server':'local-fallback',profiles:learnedProfiles},
     availability:{metro:!!metroKey,bus:!!busKey,busRoutes:wantBus?busRoutes.length:0},warnings:errors,metroDiagnostics,busDiagnostics,
     ...(quotaUntil?{metroQuota:{code:'ERROR-337',retryAfterSeconds:Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))}}:{ }),
     source:{metro:'서울시 realtimePosition / 실패 시 realtimeStationArrival 실제 역 상태 (추정)',bus:'서울시 getBusPosByRtid (실측 좌표)'}};
