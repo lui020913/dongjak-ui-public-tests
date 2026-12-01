@@ -219,3 +219,11 @@ test('provider ETA, stop flag and section distance fields survive JSON and XML',
  }
  assert.equal(parseBusResponse({msgBody:{itemList:{...row,nextStTm:'',stopFlag:''}}},route)[0].nextStopEtaSeconds,undefined);
 });
+
+
+test('fully covered vehicle presentation keeps feed and snapshot without source writes until resumed',async()=>{
+ const {attachLiveTransitOverlay}=await import('../src/features/liveTransit/index.js');
+ let writes=0,requests=0;const map={sources:new Map(),layers:new Map(),listeners:new Map(),isStyleLoaded:()=>true,getSource(n){return this.sources.get(n)},addSource(n,s){this.sources.set(n,{...s,setData(data){writes++;this.data=data;}})},removeSource(n){this.sources.delete(n)},addLayer(l){this.layers.set(l.id,l)},getLayer(n){return this.layers.get(n)},removeLayer(n){this.layers.delete(n)},on(n,f){this.listeners.set(n,f)},off(n){this.listeners.delete(n)},queryRenderedFeatures:()=>[]};
+ const overlay=attachLiveTransitOverlay(map,{stationLines:routes,demandRender:true,renderIntervalMs:16,getVehicles:async()=>{requests++;return {metro:[metro({observedAt:new Date().toISOString()})],bus:[]};}});
+ try{overlay.start();await new Promise(r=>setTimeout(r,30));assert.equal(overlay.getStatus().vehicles,1);overlay.setPresentationPaused(true);const before=writes;const prior=requests;await overlay.refresh();await new Promise(r=>setTimeout(r,60));assert.equal(requests,prior+1);assert.equal(writes,before);assert.equal(overlay.getStatus().vehicles,1);overlay.setPresentationPaused(false);assert.ok(writes>before);}finally{overlay.destroy();}
+});
