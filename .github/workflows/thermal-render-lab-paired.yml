@@ -9,7 +9,7 @@ jobs:
   measure:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-render-lab-paired-20261201'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,22 +17,44 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install browser test dependencies
-        working-directory: app
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c854005188857b17d578407d6d7f74dd4605cc2
+          path: candidate
+          persist-credentials: false
+      - name: Rebuild exact candidate with temporary QA access only
+        working-directory: candidate/app
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/main.js')
+          s=p.read_text()
+          a='installSolidMapLines(map);'
+          b='try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}'
+          assert s.count(a)==1 and s.count(b)==1
+          p.write_text(s.replace(a,'globalThis.__qaMap=map;\n'+a).replace(b,b.replace('try{installDongjakLiveTransit','try{globalThis.__qaLive=installDongjakLiveTransit')))
+          PY
           npm ci --no-audit --no-fund
+          npm run build
           npx playwright install --with-deps chromium
-      - name: Measure identical deployed preview with baseline and all flags
-        working-directory: app
+      - name: Measure matched local candidate baseline and all flags
+        working-directory: candidate/app
         run: |
+          set -euo pipefail
+          npx vite preview --host 127.0.0.1 --port 4195 --strictPort > /tmp/render-lab-vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4195/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4195/ >/dev/null
           node --input-type=module <<'NODE'
           import {chromium} from '@playwright/test';
           import {mkdirSync,writeFileSync} from 'node:fs';
           import assert from 'node:assert/strict';
-          const origin='https://e299477d.dongjak-walk-safety-preview.pages.dev';
+          const origin='http://127.0.0.1:4195';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
-          const out='../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
-          const report={origin,notes:'Software-rendered Chromium with iPhone-shaped viewport. Synthetic subway events only; no physical device temperature, battery or GPU-power measurement. Compare actual MapLibre render events; no claim of iOS FPS.',samples:[]};
+          const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
+          const report={origin,notes:'Exact 4c85400 candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
           const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
           async function sample(mode,scenario){
             const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
@@ -56,15 +78,18 @@ jobs:
               const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();
               await onboarding.waitFor({state:'hidden',timeout:45000});
               await page.waitForFunction(()=>window.__djRenderLab&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
-              // Use the same physical camera interaction in all samples.
-              await page.waitForTimeout(5000);
-              const canvas=page.locator('#map canvas.maplibregl-canvas');await canvas.waitFor({state:'visible'});
-              const box=await canvas.boundingBox();assert.ok(box);
-              const x=box.x+box.width*.5,y=box.y+box.height*.5;
-              await page.mouse.dblclick(x,y);await page.waitForTimeout(2000);
-              if(calls===0){await page.mouse.move(x,y);await page.mouse.wheel(0,-350);await page.waitForTimeout(3000);}
+              await page.waitForFunction(()=>window.__qaMap&&window.__qaLive?.overlay,{},{timeout:90000});
+              await page.evaluate(()=>{
+                const m=window.__qaMap;
+                m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};
+                m.jumpTo({center:[126.94791,37.502834],zoom:15.5,pitch:0,bearing:0});
+              });
+              await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&!m.isMoving()&&Math.abs(m.getZoom()-15.5)<.01;},{},{timeout:90000});
+              // Require the same actual route data and visible feature, not merely a fetch.
+              await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
+              await page.waitForFunction(s=>{const v=window.__qaLive.overlay.getStatus();return v.lastUpdate>0&&(s==='empty'?v.features===0:v.features>0);},scenario,{timeout:90000});
               await page.waitForTimeout(12000);
-              const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
+              const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),zoom:window.__qaMap.getZoom(),status:window.__qaLive.overlay.getStatus(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
               assert.equal(initial.diagnostic.flags.enabled,true);
               assert.equal(initial.diagnostic.flags.idle,mode==='all');
               assert.equal(initial.diagnostic.pitch,0);
@@ -88,8 +113,8 @@ jobs:
               const a=report.samples.find(x=>x.mode==='baseline'&&x.scenario===scenario&&x.result),b=report.samples.find(x=>x.mode==='all'&&x.scenario===scenario&&x.result);
               if(!a||!b)return {scenario,comparable:false,reason:'missing sample'};
               const ad=a.result.diagnostic,bd=b.result.diagnostic;
-              let az,bz;try{az=JSON.parse(a.initial.train||'{}').zoom;bz=JSON.parse(b.initial.train||'{}').zoom;}catch{}
-              const matched=Number.isFinite(az)&&Number.isFinite(bz)&&Math.abs(az-bz)<.02&&Math.abs(ad.dpr-bd.dpr)<.01&&ad.pitch===bd.pitch&&a.feedRequests>0&&b.feedRequests>0;
+              const az=a.initial.zoom,bz=b.initial.zoom;
+              const matched=Number.isFinite(az)&&Number.isFinite(bz)&&Math.abs(az-bz)<.02&&ad.dpr===3&&bd.dpr===3&&ad.pitch===bd.pitch&&a.feedRequests>0&&b.feedRequests>0&&(scenario==='empty'?a.initial.status.features===0&&b.initial.status.features===0:a.initial.status.features>0&&b.initial.status.features>0)&&(scenario!=='moving'||bd.vehicleFrames>0);
               return {scenario,comparable:matched,zoom:[az,bz],dpr:[ad.dpr,bd.dpr],baseline:{stillFrames:ad.still,calculations:ad.vehicleCalculations,writes:ad.vehicleSourceWrites,canvas:ad.vehicleFrames,rendered:a.result.rendered},all:{stillFrames:bd.still,calculations:bd.vehicleCalculations,writes:bd.vehicleSourceWrites,canvas:bd.vehicleFrames,rendered:b.result.rendered},note:scenario==='moving'&&bd.vehicleFrames===0?'Independent vehicle motion not demonstrated; do not infer improvement.':''};
             });
             report.pairs=pairs;persist();console.log('RENDER_LAB_COMPARISON',JSON.stringify(pairs));
