@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.307",
+  "application_version": "9.2.308",
   "public_work_branch": "main",
-  "purpose": "PR #671: 실제 도로 타일 기반 버스 위치 및 노선 선형 보정, 도로 연결성과 방향 검증, 실측 기반 제한적 추정 이동, 공간 셀 단위 버스 스트리밍 및 화면 밖 노선 요청 취소, 정지 시 반복 렌더링 절감. 소스 CI 46563070962 및 보호 모바일 호환성 46563070935 성공. main 병합 55473d7d6dcd49e731fa40c09bc5a9b10d0944e6 기반. 기존 운영 변경 및 보호 Preview·phone QA·Production 검증 유지. 별도 발열 실험 워크플로는 변경하지 않음.",
-  "attempt": 554,
+  "purpose": "PR #673: 지하철 헤드라이트 및 전방 광원 공유, 정류장 도착 예정시간과 정차 상태 기반 연속 버스 이동, 실측 좌표 재보정 및 기존 화면 범위 스트리밍 유지. 소스 CI 46569578093 전체 38 작업 성공, 보호 모바일 호환성 46569578064 성공. main 병합 4b00f7d4d9a87124625ff7e715f9b485933906fd 기반. 기존 보호 Preview·phone QA·Production 검증 유지.",
+  "attempt": 555,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
