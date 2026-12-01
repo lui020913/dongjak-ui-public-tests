@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.325",
+  "application_version": "9.2.326",
   "public_work_branch": "main",
-  "purpose": "PR #707 verified moving-map building streaming: detail during motion, non-starving scheduler, 16ms native stage gap",
-  "attempt": 575,
+  "purpose": "PR #709 verified bounded directional building prewarm, exact route/tile computation and bounded bus stop snapshot history",
+  "attempt": 576,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
