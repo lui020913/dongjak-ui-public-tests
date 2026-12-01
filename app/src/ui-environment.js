@@ -262,8 +262,8 @@ export function initTheme({map,app}){
       if(!map.getLayer(id))continue;
       try{
         // Light map names use dark glyphs with a light halo; dark mode reverses the contrast.
-        setChanged(id,'text-color',mapLabelLightPaint.color);
-        setChanged(id,'text-halo-color',mapLabelLightPaint.halo);
+        if(map.getPaintProperty(id,'text-color')!==mapLabelLightPaint.color)map.setPaintProperty(id,'text-color',mapLabelLightPaint.color);
+        if(map.getPaintProperty(id,'text-halo-color')!==mapLabelLightPaint.halo)map.setPaintProperty(id,'text-halo-color',mapLabelLightPaint.halo);
       }catch{}
     }
     // Keep official and fallback bus-stop names readable even in initial night mode.
@@ -277,7 +277,7 @@ export function initTheme({map,app}){
         try{
           const appearance=buildingExtrusionAppearance(theme,map.getPitch?.()??30);
           setChanged(layer.id,'fill-extrusion-color',appearance.color);
-          setChanged(layer.id,'fill-extrusion-opacity',buildingZoomOpacityExpression(appearance.opacity));
+          if(JSON.stringify(map.getPaintProperty(layer.id,'fill-extrusion-opacity'))!==JSON.stringify(buildingZoomOpacityExpression(appearance.opacity)))map.setPaintProperty(layer.id,'fill-extrusion-opacity',buildingZoomOpacityExpression(appearance.opacity));
         }catch{}
       }
     }
