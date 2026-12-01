@@ -1,0 +1,112 @@
+name: Building motion loading paired QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/building-motion-loading.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/building-motion-loading-20261202'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 35
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6293e40fdfc4843d53a90fb670ccec86989f7c75
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a5a67a450d2d509d4425fde4fb5d19f40027493f
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build exact revisions with QA-only map access
+        run: |
+          set -eu
+          for variant in baseline candidate; do
+            cd "$GITHUB_WORKSPACE/$variant/app"
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='src/main.js';let s=readFileSync(p,'utf8');
+          for(const [a,b] of [
+           ['installSolidMapLines(map);','globalThis.__qaMap=map;\ninstallSolidMapLines(map);'],
+           ['try{installDongjakLiveTransit(','try{globalThis.__qaLive=installDongjakLiveTransit(']
+          ]){if(s.split(a).length!==2)throw Error('QA anchor drift');s=s.replace(a,b);}
+          writeFileSync(p,s);
+          const source=readFileSync(p,'utf8'),anchor='installSolidMapLines(map);';
+          writeFileSync(p,source.replace(anchor,'window.__qaBuildings=()=>({sheets:[...loadedBuildingTiles].map(([id,v])=>({id:String(id),owned:v.owned,complete:v.complete,count:v.count})),busy:djBuildingBatchBusy,economy:djRenderBudget.isEconomy(),moving:map.isMoving()});window.__qaNormalBuildingProfile=()=>{djRenderBudget.isEconomy=()=>false;};'+anchor));
+          NODE
+            npm ci --no-audit --no-fund
+            npm run build
+          done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps chromium
+      - name: Compare actual GIS sheet appearance while camera is moving
+        working-directory: candidate/app
+        run: |
+          set -eu
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite preview --host 127.0.0.1 --port 4195 --strictPort) >/tmp/building-base.log 2>&1 &
+          (npx vite preview --host 127.0.0.1 --port 4196 --strictPort) >/tmp/building-candidate.log 2>&1 &
+          for port in 4195 4196; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const report=[];
+          async function sample(variant,port){
+           const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block'});
+           await ctx.addInitScript(()=>{localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:false,bus:false}));});
+           const page=await ctx.newPage();
+           try{
+            await page.goto('http://127.0.0.1:'+port+'/',{waitUntil:'domcontentloaded',timeout:60000});
+            const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});if(await menu.isVisible())await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();
+            const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+            await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+            if(await startup.isVisible()&&await next.isVisible())await next.click();await startup.waitFor({state:'hidden',timeout:45000});
+            const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();await onboarding.waitFor({state:'hidden',timeout:45000});
+            await page.waitForFunction(()=>window.__qaMap&&window.__qaBuildings&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+            await page.evaluate(()=>{const m=__qaMap;m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};__qaNormalBuildingProfile();m.jumpTo({center:[126.94791,37.502834],zoom:12,pitch:0,bearing:0});});
+            await page.waitForFunction(()=>!__qaBuildings().busy&&__qaMap.isStyleLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+            const scenario=await page.evaluate(()=>{const existing=new Set(__qaBuildings().sheets.map(s=>s.id));const points=[{id:'7',center:[126.966763,37.487929]},{id:'3',center:[126.95676,37.50439]},{id:'6',center:[126.9259,37.4916]},{id:'2',center:[126.94791,37.502834]}];return points.find(p=>!existing.has(p.id));});
+            assert.ok(scenario,'at least one district sheet starts unloaded');
+            const result=await page.evaluate(async({id,center})=>{
+             const m=__qaMap,events=[],start=performance.now();let firstInstalled=null,firstOwned=null,firstVisible=null;
+             const sample=()=>{const state=__qaBuildings(),sheet=state.sheets.find(s=>s.id===id),elapsed=Math.round(performance.now()-start),moving=m.isMoving();
+               if(sheet&&firstInstalled===null){firstInstalled={elapsed,moving,count:sheet.count};events.push(['installed',firstInstalled]);}
+               if(sheet?.owned&&firstOwned===null){firstOwned={elapsed,moving};events.push(['owned',firstOwned]);}
+               if(sheet?.owned&&!firstVisible){const layers=['dongjak-buildings-footprint-'+id,'dongjak-buildings-3d-'+id].filter(x=>m.getLayer(x)&&m.getLayoutProperty(x,'visibility')!=='none');if(layers.length){const count=m.queryRenderedFeatures({layers}).length;if(count){firstVisible={elapsed,moving,count};events.push(['visible',firstVisible]);}}}
+             };
+             m.jumpTo({center:[center[0]-.0006,center[1]],zoom:17.8,pitch:0,bearing:0});
+             m.easeTo({center:[center[0]+.0006,center[1]],duration:22000,easing:t=>t,essential:true});
+             const timer=setInterval(sample,200);await new Promise(resolve=>m.once('moveend',resolve));
+             const motionEnd=Math.round(performance.now()-start);
+             for(let i=0;i<120&&!firstVisible;i++)await new Promise(r=>setTimeout(r,250));
+             clearInterval(timer);sample();return {id,motionEnd,firstInstalled,firstOwned,firstVisible,events,dpr:m.getPixelRatio(),pitch:m.getPitch(),final:__qaBuildings()};
+            },scenario);
+            console.log('BUILDING_MOTION_SAMPLE',JSON.stringify({variant,...result}));report.push({variant,...result});
+            assert.equal(result.dpr,3);assert.ok(result.firstInstalled,'GIS sheet installed');assert.ok(result.firstVisible,'GIS sheet rendered');
+           }finally{await ctx.close();}
+          }
+          try{
+            for(const [variant,port] of [['baseline',4195],['candidate',4196]])await sample(variant,port);
+            const [a,b]=report;assert.equal(a.id,b.id,'matched target sheet');assert.equal(a.firstInstalled.moving,false,'baseline waits until movement end');assert.equal(b.firstInstalled.moving,true,'candidate installs during movement');assert.equal(b.firstVisible.moving,true,'candidate shows detailed buildings during movement');
+          }finally{mkdirSync('../../building-motion-evidence',{recursive:true});writeFileSync('../../building-motion-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: building-motion-loading-evidence
+          path: building-motion-evidence/
+          retention-days: 7
