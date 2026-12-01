@@ -1,5 +1,5 @@
 import {startupBusFeed,busStartupUrl,startupSnapshotFeed,transitSnapshotUrl} from './startup-feed.mjs';
-import {liveBusWithinScope} from '../../tracked-bus-continuity.mjs';
+import {liveBusWithinScope,vehicleNumberSuffix,nextStopWithEta} from '../../tracked-bus-continuity.mjs';
 import {setAttributeIfChanged} from '../../idle-ui-work.mjs';
 import {METRO_QUOTA_NOTICE} from './quota-state.js';
 /** v8.2.7 integration with the EXISTING Dongjak MapLibre map and verified station geometry. */
@@ -74,8 +74,8 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       safeText(heading,metro?(data.planned?'예상 열차':number?number+'호 열차':'열차 번호 미제공'):(data.planned?'예상 버스':'버스'));
       safeText(values.destination,metro?destinationLabel(data.destination):data.destination||data.directionName||'확인 중');
       const next=data.nextStation||'';
-      safeText(values.next,missing||data.trackingMissing?'확인 중':metro?stationLabel(next):next||'확인 중');
-      if(values.number)safeText(values.number,number||'미제공');
+      safeText(values.next,missing||data.trackingMissing?'확인 중':nextStopWithEta(next?(metro?stationLabel(next):next):'',data.etaMinutes));
+      if(values.number)safeText(values.number,vehicleNumberSuffix(data.vehicleLabel)||'미제공');
     };
     update(info);
     const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'min(286px, calc(100vw - 36px))',offset:16}).setLngLat(info.coordinates).setDOMContent(root).addTo(map);
@@ -92,7 +92,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     if(!f){if(!item.lastData?.planned){if(item.lastText!=='missing'){item.update(item.lastData,true);item.lastText='missing';}return;}close();return;}
     const coord=f.geometry.coordinates,key=coord.join(',');
     if(key!==item.lastPosition){item.popup.setLngLat(coord);if(item.follow)map.jumpTo?.({center:coord});item.lastPosition=key;map.fire?.('dongjak:live-vehicle-popup-move');}
-    const p=f.properties;item.lastData=p;const text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.directionName,p.nextStation,p.name,p.planned,p.trackingMissing]);
+    const p=f.properties;item.lastData=p;const text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.directionName,p.nextStation,p.name,p.planned,p.trackingMissing,p.etaMinutes]);
     if(text!==item.lastText){item.update(p);item.lastText=text;}
   }
   return {open,render,close,getSelectedVehicleId:()=>active?.id,getTrackedBusRoute:()=>active?.mode==='bus'&&!active.selectedRoute&&!active.lastData?.planned?active.routeId:null,getTrackedMetroLine:()=>active?.mode==='metro'&&!active.lastData?.planned?active.lastData.line:null,closeBus(){if(active?.mode==='bus')close();},closeMetro(){if(active?.mode==='metro')close();},destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};

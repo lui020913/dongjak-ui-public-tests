@@ -1,4 +1,4 @@
-import {prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails} from '../../tracked-bus-continuity.mjs';
+import {prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails,busEtaMinutes} from '../../tracked-bus-continuity.mjs';
 import {plannedBusFeatures,plannedMetroRows,createPlannedMetroLoader,PLAN_NOTICE} from './planned-transit.mjs';
 import {metroToFeatures} from './normalize.js';
 import {segmentLearning,transitResumeCache} from '../../transit-segment-learning.mjs';
@@ -305,7 +305,7 @@ export function attachLiveTransitOverlay(map,opts={}){
          f.properties.heading=road&&!road.headingKnown&&Number.isFinite(reference)&&Math.abs(((axis-reference+540)%360)-180)>90?(axis+180)%360:axis;
         f.properties.headingKnown=Boolean(sampled?.headingKnown||observation?.headingKnown||road?.headingKnown||f.properties.headingKnown);
         f.properties.tracked=f.properties.id===trackedBusId();
-        if(!f.properties.planned)Object.assign(f.properties,busPassengerDetails(f.properties,routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)]));
+        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
         Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }

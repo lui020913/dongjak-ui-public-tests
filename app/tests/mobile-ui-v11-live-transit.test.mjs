@@ -204,7 +204,7 @@ test('tracked bus popup survives a missing snapshot and resumes only the exact b
  tracker.render(collection({...feature(),geometry:{coordinates:B}}));assert.deepEqual(centers.at(-1),B);
  assert.match(flatten(pop.node),/다음 역/);assert(!/GPS|수신|기준역|이동 방향|운행 상태/.test(flatten(pop.node)));
  events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');
- tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사1234',directionName:'공군호텔',nextStation:'대방역',coordinates:A});
- pop=Popup.created.at(-1);assert.match(flatten(pop.node),/150.*방면.*공군호텔.*다음 정류장.*대방역.*차량 번호.*서울70사1234/);
- assert(!/GPS|수신|실시간 위치 반영|보정/.test(flatten(pop.node)));tracker.close();
+ tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사1234',directionName:'공군호텔',nextStation:'대방역',etaMinutes:2,coordinates:A});
+ pop=Popup.created.at(-1);assert.match(flatten(pop.node),/150.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\).*차량 번호.*1234/);
+ assert(!/GPS|수신|실시간 위치 반영|보정|서울70사/.test(flatten(pop.node)));tracker.close();
  });
