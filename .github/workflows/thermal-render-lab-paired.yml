@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - uses: actions/checkout@v4
         with:
-          ref: 2c422678dc2a4d23b25677dc7f256d2f189d75dd
+          ref: 442d2221b26f0b7dc8e628c9c5bf25b8583a92d0
           path: candidate
           persist-credentials: false
       - name: Rebuild exact candidate with temporary QA access only
@@ -54,7 +54,7 @@ jobs:
           const origin='http://127.0.0.1:4195';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
           const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
-          const report={origin,notes:'Exact 2c42267 candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
+          const report={origin,notes:'Exact 442d222 candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
           const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
           async function sample(mode,scenario){
             const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
