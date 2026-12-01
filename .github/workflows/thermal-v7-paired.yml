@@ -67,9 +67,10 @@ jobs:
            const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block'});
            await ctx.addInitScript(()=>{
             localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:true,bus:false}));
-            let calls=0,records=0;const Native=MutationObserver;
-            window.MutationObserver=class extends Native{constructor(cb){super((rs,o)=>{calls++;records+=rs.length;return cb(rs,o);});}};
+            let calls=0,records=0,targets={},observers={};const Native=MutationObserver;
+            window.MutationObserver=class extends Native{constructor(cb){const owner=String(new Error().stack).split('\\n').slice(2,5).join(' ').slice(0,350);super((rs,o)=>{calls++;records+=rs.length;observers[owner]=(observers[owner]||0)+1;for(const r of rs){const n=r.target,tag=(n.id||n.tagName||n.nodeName)+' '+(typeof n.className==='string'?n.className.slice(0,100):'')+' '+r.type+' '+(r.attributeName||'');targets[tag]=(targets[tag]||0)+1;}return cb(rs,o);});}};
             window.__v7Mutations=()=>({calls,records});
+            window.__v7MutationTrace=()=>{const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,25);const out={targets:top(targets),observers:top(observers)};targets={};observers={};return out;};
            });
            await ctx.route('**/api/transport/live-vehicles*',route=>{const now=new Date().toISOString();return route.fulfill({json:{ok:true,metro:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:'2',observedAt:now,eventAt:now}],bus:[],warnings:[],availability:{metro:true}}});});
            const page=await ctx.newPage();
@@ -85,7 +86,7 @@ jobs:
             await page.waitForFunction(()=>__qaMap.isStyleLoaded()&&__qaMap.areTilesLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
             await page.evaluate(()=>__qaLive.overlay.refresh());await page.waitForFunction(()=>__qaLive.overlay.getStatus().features>0,{},{timeout:60000});
             await page.evaluate(()=>{let frames=0,vehicleFrames=0;__qaMap.on('render',()=>frames++);__qaMap.on('dongjak:lab-vehicle-frame',()=>vehicleFrames++);window.__v7Snapshot=()=>({frames,vehicleFrames,...__v7Mutations(),dpr:__qaMap.getPixelRatio(),zoom:__qaMap.getZoom(),pitch:__qaMap.getPitch(),features:__qaLive.overlay.getStatus().features});});
-            const windowSample=async(label)=>{const a=await page.evaluate(()=>__v7Snapshot());await page.waitForTimeout(5000);const b=await page.evaluate(()=>__v7Snapshot());assert.equal(b.dpr,3);assert.ok(b.features>0);const delta=Object.fromEntries(['frames','vehicleFrames','calls','records'].map(k=>[k,b[k]-a[k]]));report.push({variant,label,...delta,zoom:b.zoom,pitch:b.pitch,dpr:b.dpr,features:b.features});};
+            const windowSample=async(label)=>{await page.evaluate(()=>__v7MutationTrace());const a=await page.evaluate(()=>__v7Snapshot());await page.waitForTimeout(5000);const b=await page.evaluate(()=>__v7Snapshot());assert.equal(b.dpr,3);assert.ok(b.features>0);const delta=Object.fromEntries(['frames','vehicleFrames','calls','records'].map(k=>[k,b[k]-a[k]]));const trace=await page.evaluate(()=>__v7MutationTrace());console.log('V7_MUTATION_TRACE',JSON.stringify({variant,label,...trace}));report.push({variant,label,...delta,zoom:b.zoom,pitch:b.pitch,dpr:b.dpr,features:b.features,trace});};
             await windowSample('moving-train');
             const reportButton=page.locator('#djNext-report');await reportButton.click({timeout:20000});
             const portal=page.locator('#dj-community-editor-portal');await portal.waitFor({state:'visible'});await page.waitForFunction(()=>{const p=document.getElementById('dj-community-editor-portal');return p&&!p.hidden&&!p.dataset.composeMotion&&Number(getComputedStyle(p).opacity)>.99;});
