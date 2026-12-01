@@ -97,8 +97,8 @@ export function addBusPrediction(m,prior,at,previousAt){
  // measured velocity and a short time bound; never predict through a junction.
  if(!match||!match.sign){
   const road=m.road,edge=road?.edge;
-  if(!edge||!m.headingKnown)return m;
-  const a=edge.a,b=edge.b,edgeHeading=bearing(a,b),sign=Math.abs(delta(edgeHeading,m.heading))<=45?1:Math.abs(delta(edgeHeading,m.heading))>=135?-1:0;
+  if(!edge)return m;
+  const a=edge.a,b=edge.b,edgeHeading=bearing(a,b),observedHeading=haversineMeters(prior.observedCoord,m.observedCoord)>=3?bearing(prior.observedCoord,m.observedCoord):m.headingKnown?m.heading:NaN,sign=Number.isFinite(observedHeading)?(Math.abs(delta(edgeHeading,observedHeading))<=60?1:Math.abs(delta(edgeHeading,observedHeading))>=120?-1:0):0;
   if(!sign||(edge.oneway&&edge.oneway!==sign))return m;
   const prev=projectOnLine([a,b],prior.observedCoord),current=projectOnLine([a,b],m.observedCoord);
   if(!prev||!current||prev.errorMeters>18||current.errorMeters>18)return m;
