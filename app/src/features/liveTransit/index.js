@@ -232,14 +232,20 @@ export function attachLiveTransitOverlay(map,opts={}){
       busMotions.set(id,{...(opts.streamBuses?learnAndPredictBus(m,prior,at,prior?.observedAt,id,b.observedAt):m),observedAt:at,route,previousObservation:prior&&at>prior.observedAt?{observedCoord:prior.observedCoord,observedAt:prior.observedAt,match:prior.match}:prior?.previousObservation});
       if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))requestBusRoute(b,id,target,props,at);
     }
-    for(const id of busMotions.keys())if(!ids.has(id))busMotions.delete(id);
+    // Viewport changes only affect drawing. Keep genuine observation/motion state
+    // for offscreen vehicles; evict only absent/stale feed rows or oldest offscreen entries.
+    if(opts.streamBuses){
+      const current=new Set((payload?.bus||rows||[]).filter(b=>{const at=Date.parse(b.observedAt||b.receivedAt||'');return Number.isFinite(at)&&now-at<=Math.min(staleMs,150000);}).map(b=>String(b.id)));
+      for(const id of busMotions.keys())if(!current.has(id))busMotions.delete(id);
+      if(busMotions.size>512)for(const id of busMotions.keys()){if(busMotions.size<=512)break;if(!ids.has(id)&&id!==trackedBusId())busMotions.delete(id);}
+    }else for(const id of busMotions.keys())if(!ids.has(id))busMotions.delete(id);
   }
   const pendingBusRoutes=new Map();
   function requestBusRoute(b,id,target,props,at){
     if(pendingBusRoutes.get(id)===b)return;
     pendingBusRoutes.set(id,b);
     void routeCache.load(b.routeId).then(loaded=>{
-      if(!loaded||!started||destroyed||!payload?.bus?.includes(b)||opts.streamBuses&&!streamRows.includes(b))return;
+      if(!loaded||!started||destroyed||!payload?.bus?.includes(b))return;
       const old=busMotions.get(id);if(old&&old.observedAt===at){const m=makeBusMotion(old,target,loaded,{...props,roadIndex},Date.now(),8000);const history=old.previousObservation;const baseline=history?{...old,...history,from:null,along:false,duration:0,prediction:null,roadPrediction:null,target:history.observedCoord}:old;busMotions.set(id,{...learnAndPredictBus(m,baseline,at,history?.observedAt??old.observedAt,id,b.observedAt),observedAt:at,route:loaded,previousObservation:history});}wakeRender();
     }).finally(()=>{if(pendingBusRoutes.get(id)===b)pendingBusRoutes.delete(id);});
   }
@@ -248,7 +254,9 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(reindex&&busZoomReady()&&(!roadIndex||Date.now()-lastRoadIndexAt>=1200)){roadIndex=visibleBusRoadIndex(map);lastRoadIndexAt=Date.now();}
     const tracked=trackedBusId();
     streamRows=visible.bus?(busZoomReady()?busesInViewport(busIndex,map.getBounds?.(),tracked):trackedZoomReady()?[busIndex?.byId.get(tracked)].filter(Boolean):[]):[];
-    routeCache.retain(streamRows.map(b=>b.routeId));
+    // Finish already requested route geometry even if the map zooms out.
+    // Only a feed change or overlay stop cancels irrelevant pending work.
+    routeCache.retain((payload?.bus||[]).map(b=>b.routeId));
     updateBusMotion(streamRows,Date.now());
   }
   function calculate(now,includeOffscreen=false){
@@ -434,7 +442,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   const onCameraEnd=()=>wakeRender();
   const onBusMoveEnd=e=>{if(opts.streamBuses&&visible.bus&&busZoomReady()&&(e?.originalEvent||Date.now()-lastRoadIndexAt>=1200)){updateBusStream(true);wakeRender();}};
   let lastFeedReady=busFeedReady();
-  const onZoom=()=>{const ready=busZoomReady(),feedReady=busFeedReady(),changed=ready!==lastBusZoomReady||feedReady!==lastFeedReady;lastBusZoomReady=ready;lastFeedReady=feedReady;if(opts.streamBuses&&changed){updateBusStream(ready);if(feedReady&&visible.bus&&(!lastBusFetchAt||Date.now()-lastBusFetchAt>=20000))void refresh('bus');}if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
+  const onZoom=()=>{const ready=busZoomReady(),feedReady=busFeedReady(),changed=ready!==lastBusZoomReady||feedReady!==lastFeedReady;lastBusZoomReady=ready;lastFeedReady=feedReady;if(opts.streamBuses&&changed){updateBusStream(ready);if(!ready&&!trackedZoomReady()&&independentActive)independent?.draw(empty());if(feedReady&&visible.bus&&(!lastBusFetchAt||Date.now()-lastBusFetchAt>=20000)&&(!payload?.bus?.some(b=>{const at=Date.parse(b.observedAt||b.receivedAt||'');return Number.isFinite(at)&&Date.now()-at<=35000;})||!lastBusFetchAt))void refresh('bus');}if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
   const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();};
   const onZoomEnd=()=>{
     const current=metroZoomReady();
