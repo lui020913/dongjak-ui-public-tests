@@ -37,3 +37,23 @@ test('terrain detach is explicitly lab-only, and never occurs on oblique cameras
  assert.equal(disableLabTerrain(map,renderLabFlags('?render-lab=terrain')),true);
  pitch=30;assert.equal(disableLabTerrain(map,renderLabFlags('?render-lab=all')),false);assert.equal(calls,1);
 });
+
+import {slimMapTextHalos,LABEL_HALO_MAX_PX} from '../src/map-label-halo.js';
+import {installHangangBridgeLabels} from '../src/hangang-bridge-labels.js';
+import {clipBasemapLabelsToDistrict,restoreBasemapLabelsOutsideDistrict} from '../src/ui-environment.js';
+test('bridge owner and global halo cap reach a fixed point across repeated idle events',()=>{
+ const layers=[],sources=new Map(),events=new Map();let writes=0;
+ const map={getStyle:()=>({layers}),getLayer:id=>layers.find(l=>l.id===id),addLayer:l=>layers.push(l),addSource:(id,s)=>sources.set(id,s),getSource:id=>sources.get(id),getPaintProperty:(id,k)=>map.getLayer(id)?.paint?.[k],setPaintProperty:(id,k,v)=>{writes++;map.getLayer(id).paint[k]=v;},on:(e,f)=>{if(!events.has(e))events.set(e,new Set());events.get(e).add(f);},off:(e,f)=>events.get(e)?.delete(f),once(){},moveLayer:id=>{const i=layers.findIndex(l=>l.id===id);if(i>=0)layers.push(...layers.splice(i,1));}};
+ const dispose=installHangangBridgeLabels(map,{fetchImpl:async()=>({ok:false,status:503})});
+ for(let i=0;i<2;i++){slimMapTextHalos(map);for(const cb of events.get('idle')||[])cb();}
+ const before=writes;
+ for(let i=0;i<10;i++){slimMapTextHalos(map);for(const cb of events.get('idle')||[])cb();}
+ assert.equal(writes,before);for(const id of ['dj-hangang-bridge-geometry-labels','dj-hangang-bridge-osm-labels'])assert.equal(map.getPaintProperty(id,'text-halo-width'),LABEL_HALO_MAX_PX);dispose();
+});
+test('district label clip does not overwrite canonical bus filters, including hidden fallback and border buffer',()=>{
+ const ids=['dj-basemap-bus-pictogram','transport-bus-names','transport-bus-names-close','dongjak-zoom-busstop-names','ordinary'];
+ const boundary={type:'Polygon',coordinates:[[[0,0],[1,0],[1,1],[0,0]]]};
+ const filters=new Map(ids.map(id=>[id,id==='dj-basemap-bus-pictogram'?['==',1,0]:['==',1,1]]));const writes=[];
+ const map={getStyle:()=>({layers:ids.map(id=>({id,type:'symbol'}))}),getLayer:()=>true,getFilter:id=>filters.get(id),setFilter:(id,v)=>{writes.push(id);filters.set(id,v);},on(){},off(){}};
+ clipBasemapLabelsToDistrict(map,boundary);assert.deepEqual(writes,['ordinary']);assert.deepEqual(filters.get(ids[0]),['==',1,0]);restoreBasemapLabelsOutsideDistrict(map);
+});
