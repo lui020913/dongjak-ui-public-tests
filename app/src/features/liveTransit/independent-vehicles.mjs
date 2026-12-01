@@ -1,6 +1,6 @@
 import {TRAIN_ICON_SIZE_STOPS} from './train-lanes.js';
 import {createTrainBeamSprite} from './train-beams.js';
-import {neutralBusArt,topViewBusArt,busArtCategory,busRouteRoofLabel,BUS_ICON_SIZE} from '../../live-bus-art.js';
+import {neutralBusArt,topViewBusArt,busArtCategory,busRouteRoofLabel,BUS_ICON_SIZE,withBusHeadlights} from '../../live-bus-art.js';
 export function interpolateStops(stops,z){
  if(z<=stops[0])return stops[1];for(let i=2;i<stops.length;i+=2)if(z<=stops[i])return stops[i-1]+(stops[i+1]-stops[i-1])*(z-stops[i-2])/(stops[i]-stops[i-2]);return stops.at(-1);
 }
@@ -44,7 +44,7 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
     if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||pos.x<-180||pos.x>w+180||pos.y<-180||pos.y>h+180)continue;
     const rot=(metro?(p.trainRotation||0):((p.headingKnown?p.heading:0)||0)-bearing)*Math.PI/180,offset=metro?(p.trainLaneOffset||0)*scale:0;
     const busId=zoom>=16?p.busIcon:p.busIconSmall,neutral=!busId||busId==='dj-live-bus-neutral';
-    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>topViewBusArt(busArtCategory(p.name,p.routeType),zoom>=16?busRouteRoofLabel(p.name):'',p.headingKnown,doc),4);
+    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>{const category=busArtCategory(p.name,p.routeType),art=topViewBusArt(category,zoom>=16?busRouteRoofLabel(p.name):'',p.headingKnown,doc);return art&&p.headingKnown?withBusHeadlights(art,category):art;},4);
     if(!image){clear();return false;}
     const beam=metro&&p.headingKnown?sprite('beam-'+p.trainFacing,()=>createTrainBeamSprite(p.trainFacing),3):null;
     next.push({f,x:pos.x-Math.sin(rot)*offset,y:pos.y+Math.cos(rot)*offset,scale,rot,image,beam,key:metro?p.trainIcon:busId});

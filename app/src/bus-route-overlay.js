@@ -28,7 +28,7 @@ export function routeVehicleFeatures(rows,routeId,route,color,previous=new Map()
   const {heading,headingKnown}=observation;
   previous.set(b.id,observation);
   features.push({type:'Feature',properties:{id:String(b.id),routeId,route,color,heading,headingKnown,observedAt:b.observedAt||'',receivedAt:b.receivedAt||'',
-    ...(b.vehicleNumber?{vehicleNumber:b.vehicleNumber}:{}),...(b.nextStopId?{nextStopId:b.nextStopId}:{}),...(Number.isInteger(b.sectionOrder)&&b.sectionOrder>0?{sectionOrder:b.sectionOrder}:{}),...(b.busType?{busType:b.busType}:{}),...(b.congestion?{congestion:b.congestion}:{})},geometry:{type:'Point',coordinates:coord}});
+    ...(b.vehicleNumber?{vehicleNumber:b.vehicleNumber}:{}),...(b.nextStopId?{nextStopId:b.nextStopId}:{}),...(Number.isFinite(b.nextStopEtaSeconds)?{nextStopEtaSeconds:b.nextStopEtaSeconds}:{}),...(typeof b.atStop==='boolean'?{atStop:b.atStop}:{}),...(Number.isInteger(b.sectionOrder)&&b.sectionOrder>0?{sectionOrder:b.sectionOrder}:{}),...(b.busType?{busType:b.busType}:{}),...(b.congestion?{congestion:b.congestion}:{})},geometry:{type:'Point',coordinates:coord}});
  }
  for(const id of previous.keys())if(!seen.has(id))previous.delete(id);
  return {type:'FeatureCollection',features};
@@ -140,7 +140,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       vehicles=routeVehicleFeatures(body.bus,id,active.route,active.color,previousVehicles);
       const route=cache.get(id),now=Date.now(),ids=new Set();
       vehicleIndex=indexBusCells(vehicles.features.map(f=>({id:f.properties.id,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})));updateVehicleScope();
-      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior?.observedAt===at)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,f.properties,now,3000);motions.set(key,{...addBusPrediction(m,prior,at,prior?.observedAt),observedAt:at});}
+      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior&&at<=prior.observedAt)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,f.properties,now,3000);motions.set(key,{...addBusPrediction(m,prior,at,prior?.observedAt),observedAt:at});}
       for(const key of motions.keys())if(!ids.has(key))motions.delete(key);
       if(mapVisible&&vehicles.features.length)selectedVehicles.set(map,id);else selectedVehicles.delete(map);
       drawVehicles();updateVehicleState(vehicles.features.length?'live':'empty');
