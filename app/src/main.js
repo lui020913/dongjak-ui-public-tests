@@ -13,6 +13,7 @@ import {installFeaturedPlaceLabels} from './featured-place-labels.js';
 import {installReadable3DLabels} from './readable-3d-labels.js';
 import {installMobileMapControls} from './mobile-map-controls.js';
 import {phoneProfile,normalMapPixelRatio,economyMapPixelRatio,installPhoneRenderBudget,offscreenEvictionIds} from './adaptive-phone-map-budget.mjs';
+import {renderLabFlags,wantTerrain,disableLabTerrain,installRenderLabDiagnostics} from './render-idle-lab.mjs';
 import {baseMapRecoveryDecision,BASE_STYLE_INITIAL_WAIT_MS} from './map-basemap-recovery.mjs';
 import './adaptive-phone-map-budget.css';
 import './button-material.css';
@@ -640,6 +641,7 @@ new MutationObserver(()=>{
 
 // 이전에 실제 3D 렌더링이 성공했던 OpenFreeMap Bright 스타일을 사용합니다.
 const djPhone=window.matchMedia?.('(max-width:699px)')?.matches===true;
+const djRenderLab=renderLabFlags(location.search,{production: djPhone});
 const djInitialBudget=phoneProfile({phone:djPhone,ua:navigator.userAgent,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,saveData:Boolean(navigator.connection?.saveData)});
 const djNormalPixelRatio=normalMapPixelRatio({phone:djPhone,ua:navigator.userAgent,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,deviceRatio:globalThis.devicePixelRatio});
 const themeReloadState=readManualThemeReload(window.sessionStorage);
@@ -673,6 +675,7 @@ const map = new maplibregl.Map({
 // The extra compact (i) control duplicated the attribution link in Map Options.
 // Keep source credits in '지도 옵션 > 지도 데이터 출처'; do not overlay the map.
 
+const labDiagnostics=installRenderLabDiagnostics(map,app,djRenderLab);if(labDiagnostics)window.__djRenderLab=labDiagnostics;
 installQuietBasemap(map);
 installSolidMapLines(map);
 // Keep the original ground-road style during both movement and idle.
@@ -770,8 +773,13 @@ let lastBuildingOpacity = -1;
 let lastPitchStatus = '';
 let djBuildingBatchBusy=false;
 let lastFootprintPaintKey='';
+function syncLabFlatTerrain(){
+  if(!djRenderLab.terrain||!terrainEnabled||wantTerrain({flatExperiment:true,pitch:map.getPitch()}))return;
+  if(disableLabTerrain(map,djRenderLab))terrainEnabled=false;
+}
 function syncAutomaticTerrain(_pitch) {
   if(!TERRAIN_SURFACE_ENABLED || !mapReady || !terrainAvailable || terrainEnabled)return;
+  if(!wantTerrain({flatExperiment:djRenderLab.terrain,pitch:_pitch}))return;
   try {
     map.setTerrain({source:'dongjak-terrain-dem',exaggeration:1.0});
     terrainEnabled=true;
@@ -1085,6 +1093,7 @@ map.on('pitchend',()=>{
   if(buildingPitchFrame){cancelAnimationFrame(buildingPitchFrame);buildingPitchFrame=0;}
   syncTiltWithBuildings();
 });
+if(djRenderLab.terrain){map.on('pitchstart',()=>syncAutomaticTerrain(Math.max(.01,map.getPitch())));map.on('moveend',syncLabFlatTerrain);}
 // Repaint the added GIS 2D footprint/outline sources when theme changes.
 document.getElementById('theme-toggle')?.addEventListener('click',()=>requestAnimationFrame(syncTiltWithBuildings));
 function gotoDongjak(){
@@ -1822,8 +1831,9 @@ map.on('load',()=>{
   installGrassTexture({map,app});
   installForestShade({map,app});
   // Separate native building requests before binding palette/ownership managers.
-  if(djPhone)app.dataset.djNativeBuildingStream=isolateNativeBuildingTiles(map)?'sequential':'shared-fallback';
+  if(djPhone||djRenderLab.buildings)app.dataset.djNativeBuildingStream=isolateNativeBuildingTiles(map,{visibleGeometryOnly:djRenderLab.buildings})?(djRenderLab.buildings?'sequential-fill-only':'sequential'):'shared-fallback';
   const nativeBuildingLayers=installBaseBuildingPalette({map,app});
+  if(djRenderLab.buildings)for(const layer of map.getStyle().layers){if(layer['source-layer']==='building'&&layer.type==='line'&&map.getPaintProperty(layer.id,'line-opacity')===0)map.setLayoutProperty(layer.id,'visibility','none');}
   districtBuildingScope=installDistrictBuildingScope(map);
   exteriorRoadScope=installExteriorRoadScope(map);
   buildingCoverage=createBuildingCoverage(map,nativeBuildingLayers);
@@ -2015,7 +2025,7 @@ map.on('load',()=>{
     if(app.dataset.djTransitExterior==='true')syncTransitExterior(true);
     accessibilityLayer.bringToFront();
     startupLoader.transportReady();
-    try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast});}catch(error){console.warn('실시간 차량 레이어 초기화 실패:',error);}
+    try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}catch(error){console.warn('실시간 차량 레이어 초기화 실패:',error);}
   }).catch(error=>{console.warn('교통 지도 초기화 실패:',error);});
 });
 
