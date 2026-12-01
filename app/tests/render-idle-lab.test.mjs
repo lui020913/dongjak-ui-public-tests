@@ -57,3 +57,12 @@ test('district label clip does not overwrite canonical bus filters, including hi
  const map={getStyle:()=>({layers:ids.map(id=>({id,type:'symbol'}))}),getLayer:()=>true,getFilter:id=>filters.get(id),setFilter:(id,v)=>{writes.push(id);filters.set(id,v);},on(){},off(){}};
  clipBasemapLabelsToDistrict(map,boundary);assert.deepEqual(writes,['ordinary']);assert.deepEqual(filters.get(ids[0]),['==',1,0]);restoreBasemapLabelsOutsideDistrict(map);
 });
+
+import {nativeBusRenderFilter,isNativeBusBlockedFilter,busFilterNearDistrict} from '../src/bus-stop-dedup.js';
+import {applyBaseLayerVisibility} from '../src/base-layer-controls.js';
+test('native bus fallback uses valid constant-false expression and respects both sentinel formats',()=>{
+ const hidden=nativeBusRenderFilter(['==',1,0]);assert.deepEqual(hidden,['==',['literal',1],0]);assert.ok(isNativeBusBlockedFilter(hidden));assert.ok(isNativeBusBlockedFilter(['==',1,0]));assert.deepEqual(nativeBusRenderFilter(busFilterNearDistrict(['==',1,1],null)),hidden);
+ const normal=['==',['get','class'],'bus'];assert.equal(nativeBusRenderFilter(normal),normal);assert.equal(isNativeBusBlockedFilter(normal),false);
+ let visibility='visible';const map={getLayer:id=>id==='dj-basemap-bus-pictogram'?{}:null,getFilter:()=>hidden,getLayoutProperty:()=>visibility,setLayoutProperty:(id,k,v)=>{visibility=v;}};
+ applyBaseLayerVisibility(map,{bus:true});assert.equal(visibility,'none');
+});
