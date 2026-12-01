@@ -14,6 +14,7 @@ import {installReadable3DLabels} from './readable-3d-labels.js';
 import {installMobileMapControls} from './mobile-map-controls.js';
 import {phoneProfile,normalMapPixelRatio,economyMapPixelRatio,installPhoneRenderBudget,offscreenEvictionIds} from './adaptive-phone-map-budget.mjs';
 import {renderLabFlags,wantTerrain,disableLabTerrain,installRenderLabDiagnostics} from './render-idle-lab.mjs';
+import {setAttributeIfChanged,setTextIfChanged,setHiddenIfChanged,hasUiMutation} from './idle-ui-work.mjs';
 import {baseMapRecoveryDecision,BASE_STYLE_INITIAL_WAIT_MS} from './map-basemap-recovery.mjs';
 import './adaptive-phone-map-budget.css';
 import './button-material.css';
@@ -574,11 +575,11 @@ const mapSafetyControls=document.getElementById('map-safety-controls');
 const safetyMobileView=window.matchMedia('(max-width: 1079px), (min-width:1080px) and (max-width:1366px) and (pointer:coarse)');
 const syncSafetyPresentation=()=>{
   const open=app.dataset.tab==='map'&&app.classList.contains('map-safety-open');
-  mapSafetyToggle?.setAttribute('aria-expanded',String(open));
-  if(mapSafetyToggle)mapSafetyToggle.textContent=open?'보행안전 닫기':'보행안전';
+  setAttributeIfChanged(mapSafetyToggle,'aria-expanded',open);
+  setTextIfChanged(mapSafetyToggle,open?'보행안전 닫기':'보행안전');
   if(!open&&app.classList.contains('dj-safety-peek'))app.classList.remove('dj-safety-peek');
-  if(mapSafetyBackdrop)mapSafetyBackdrop.hidden=!(open&&safetyMobileView.matches&&!app.classList.contains('dj-safety-peek'));
-  mapSafetyControls?.setAttribute('aria-hidden',String(!open));
+  setHiddenIfChanged(mapSafetyBackdrop,!(open&&safetyMobileView.matches&&!app.classList.contains('dj-safety-peek')));
+  setAttributeIfChanged(mapSafetyControls,'aria-hidden',!open);
 };
 const syncSafetyMenu=opened=>{
   if(!opened)app.classList.remove('dj-safety-peek');
@@ -611,9 +612,9 @@ const closeMapOptions=()=>syncMapOptions(false);
 const mobileOptionsStateObserver=new MutationObserver(()=>{
   const visible=app.dataset.tab==='map'&&app.classList.contains('map-controls-open');
   if(!visible&&app.classList.contains('map-controls-open'))app.classList.remove('map-controls-open');
-  if(mapOptionsBackdrop)mapOptionsBackdrop.hidden=!visible;
-  mapToolsToggle?.setAttribute('aria-expanded',String(visible));
-  if(!visible&&mobileWebappHelp)mobileWebappHelp.hidden=true;
+  setHiddenIfChanged(mapOptionsBackdrop,!visible);
+  setAttributeIfChanged(mapToolsToggle,'aria-expanded',visible);
+  if(!visible)setHiddenIfChanged(mobileWebappHelp,true);
 });
 mobileOptionsStateObserver.observe(app,{attributes:true,attributeFilter:['class','data-tab']});
 mapToolsToggle?.addEventListener('click',()=>{
@@ -4749,4 +4750,4 @@ document.addEventListener('visibilitychange',()=>{
 ;(() => {const boot=()=>{installMobileSurfaceCoordinator(document,window);installRequestCompletion(document,window);installMapHudCollisionGuard(document,window);};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();
 
 // Animate only genuine hidden-to-visible transitions of phone map header controls.
-;(()=>{const boot=()=>{const app=document.getElementById('app');if(!app)return;const phone=matchMedia('(max-width:699px)'),reduced=matchMedia('(prefers-reduced-motion: reduce)');const seen=new WeakMap(),motions=new WeakMap();let frame=0;const scan=()=>{frame=0;const nodes=[...app.querySelectorAll('.topbar,#map-quick-search,#djNext-toolbar,#dj-v794-toolbar,#dj831-scrollport')];for(const node of nodes){const style=getComputedStyle(node),visible=app.dataset.tab==='map'&&node.getClientRects().length>0&&style.visibility==='visible'&&style.display!=='none'&&Number(style.opacity)>0;const prior=seen.get(node);seen.set(node,visible);if(!visible){motions.get(node)?.cancel();motions.delete(node);continue;}if(prior!==false||!phone.matches||reduced.matches||!node.animate)continue;if(nodes.some(parent=>parent!==node&&parent.contains(node)&&motions.has(parent)))continue;if(node.getAnimations?.().some(a=>a.playState==='running'))continue;const motion=node.animate([{opacity:0},{opacity:Number(style.opacity)}],{duration:350,easing:'cubic-bezier(.25,.20,.40,1)'});motions.set(node,motion);motion.onfinish=()=>{if(motions.get(node)===motion)motions.delete(node);};}};const schedule=()=>{if(!frame)frame=requestAnimationFrame(scan);};scan();new MutationObserver(schedule).observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','style','data-tab','aria-hidden','data-closing']});document.addEventListener('animationend',schedule,true);document.addEventListener('transitionend',schedule,true);phone.addEventListener?.('change',schedule);};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();
+;(()=>{const boot=()=>{const app=document.getElementById('app');if(!app)return;const phone=matchMedia('(max-width:699px)'),reduced=matchMedia('(prefers-reduced-motion: reduce)');const seen=new WeakMap(),motions=new WeakMap();let frame=0;const scan=()=>{frame=0;const nodes=[...app.querySelectorAll('.topbar,#map-quick-search,#djNext-toolbar,#dj-v794-toolbar,#dj831-scrollport')];for(const node of nodes){const style=getComputedStyle(node),visible=app.dataset.tab==='map'&&node.getClientRects().length>0&&style.visibility==='visible'&&style.display!=='none'&&Number(style.opacity)>0;const prior=seen.get(node);seen.set(node,visible);if(!visible){motions.get(node)?.cancel();motions.delete(node);continue;}if(prior!==false||!phone.matches||reduced.matches||!node.animate)continue;if(nodes.some(parent=>parent!==node&&parent.contains(node)&&motions.has(parent)))continue;if(node.getAnimations?.().some(a=>a.playState==='running'))continue;const motion=node.animate([{opacity:0},{opacity:Number(style.opacity)}],{duration:350,easing:'cubic-bezier(.25,.20,.40,1)'});motions.set(node,motion);motion.onfinish=()=>{if(motions.get(node)===motion)motions.delete(node);};}};const schedule=()=>{if(!frame)frame=requestAnimationFrame(scan);};scan();new MutationObserver(records=>{if(hasUiMutation(records))schedule();}).observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','style','data-tab','aria-hidden','data-closing']});document.addEventListener('animationend',schedule,true);document.addEventListener('transitionend',schedule,true);phone.addEventListener?.('change',schedule);};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();

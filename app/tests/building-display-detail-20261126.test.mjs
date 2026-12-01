@@ -20,3 +20,9 @@ test('only independently matched small native buildings are suppressed; nearby r
  const map={on:(n,f)=>handlers[n]=f,getLayer:()=>true,getLayoutProperty:()=> 'visible',setLayoutProperty(){},queryRenderedFeatures:()=>features,setFeatureState:(t,s)=>writes.push(t.id),removeFeatureState(){}};
  const coverage=createBuildingCoverage(map,['building']);coverage.setSheet(1,[small]);handlers.idle();assert.deepEqual(writes,[1]);
 });
+
+ test('allocation-free footprint metrics exactly match original shoelace, including holes and multipolygons',()=>{
+ const oldRing=ring=>{const o=ring[0],sx=111320*Math.cos(o[1]*Math.PI/180),sy=111320;const p=ring.map(([x,y])=>[(x-o[0])*sx,(y-o[1])*sy]);let a=0;for(let i=0;i<p.length;i++){const [x,y]=p[i],[u,v]=p[(i+1)%p.length];a+=x*v-u*y;}return {area:Math.abs(a)/2,shortSide:Math.min(Math.max(...p.map(q=>q[0]))-Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[1]))-Math.min(...p.map(q=>q[1])))};};
+ const a=rect(18,20).coordinates[0],b=rect(3,5,126.95002,37.50002).coordinates[0],c=rect(2,8,126.952,37.51).coordinates[0];const x=oldRing(a),y=oldRing(b),z=oldRing(c);
+ assert.deepEqual(buildingFootprintMetrics({type:'MultiPolygon',coordinates:[[a,b],[c]]}),{area:Math.max(0,x.area-y.area)+z.area,shortSide:Math.max(x.shortSide,z.shortSide)});
+ });

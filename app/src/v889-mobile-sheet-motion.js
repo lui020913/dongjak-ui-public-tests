@@ -58,13 +58,13 @@ function clearDragStyles(panel){
     panel.style.removeProperty('transition');
     panel.style.removeProperty('clip-path');
   }
-  panel.classList.remove(DRAGGING);
+  if(panel.classList.contains(DRAGGING))panel.classList.remove(DRAGGING);
   panel.style.removeProperty('--dj-sheet-drag-y');
   panel.style.removeProperty('--dj-sheet-drag-opacity');
 }
 
 function clearMotionStyles(panel){
-  panel.classList.remove(TRANSITIONING);
+  if(panel.classList.contains(TRANSITIONING))panel.classList.remove(TRANSITIONING);
   for(const property of ['transition','translate','opacity','clip-path','will-change']){
     panel.style.removeProperty(property);
   }

@@ -1,3 +1,4 @@
+import {setAttributeIfChanged,rendererOnlyMutation} from './idle-ui-work.mjs';
 /** Remaining owner-requested UI work, after the verified v8.9.9 baseline.
  * Original nodes/handlers, APIs, authentication and map state remain authoritative.
  */
@@ -97,7 +98,7 @@ export function installRequestCompletion(doc=document,win=window){
       const bounds=footer.getBoundingClientRect();
       const dy=n.top-12-bounds.height-bounds.top;
       if(Math.abs(dy)>1)set('transform','translateY('+Math.round(dy)+'px)');
-      route.dataset.djRouteCtaDocked='true';
+      setAttributeIfChanged(route,'data-dj-route-cta-docked',true);
     }else if(footer&&calc&&route&&!route.hidden&&win.innerWidth<700&&n&&Number.isFinite(n.top)&&n.top>0&&n.height>0){
       const set=(prop,value)=>{
         if(footer.style.getPropertyValue(prop)!==value||
@@ -121,7 +122,7 @@ export function installRequestCompletion(doc=document,win=window){
       const bounds=calc.getBoundingClientRect?.();
       const delta=bounds?Math.max(0,Math.ceil(bounds.bottom-n.top+10)):0;
       if(delta>0)set('transform',`translateY(-${delta}px)`);
-      route.dataset.djRouteCtaDocked='true';
+      setAttributeIfChanged(route,'data-dj-route-cta-docked',true);
     }else if(footer&&footer.style?.getPropertyPriority?.('position')==='important'){
       for(const prop of ['position','inset','bottom','left','right','width','margin','padding','z-index','pointer-events','transform'])
         footer.style.removeProperty(prop);
@@ -136,7 +137,7 @@ export function installRequestCompletion(doc=document,win=window){
   }
   function schedule(){if(!frame&&!disposed)frame=win.requestAnimationFrame(sync);}
   const observer=new win.MutationObserver(records=>{
-    if(records.some(r=>r.type==='childList'||['hidden','class','aria-hidden','data-tab','data-theme','data-dj810-animating','data-dj-tab-outgoing','data-dj-route-stage'].includes(r.attributeName)))schedule();
+    if(records.some(r=>!rendererOnlyMutation(r)&&(r.type==='childList'||['hidden','class','aria-hidden','data-tab','data-theme','data-dj810-animating','data-dj-tab-outgoing','data-dj-route-stage'].includes(r.attributeName))))schedule();
   });
   observer.observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','aria-hidden','data-tab','data-theme','data-dj810-animating','data-dj-tab-outgoing','data-dj-route-stage']});
   win.addEventListener('resize',schedule,{passive:true});

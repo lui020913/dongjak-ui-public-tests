@@ -37,7 +37,8 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
   let dockRestore=null;
   // Private compositor: no shared motion classes, data-dj810 attributes,
   // animation observers or parent-tab transitions own this dialog.
-  let transitionFrame=0,transitionTimer=0;
+  let transitionFrame=0,transitionTimer=0,covered=false;
+  function setMapCovered(value){if(covered===value)return;covered=value;win.dispatchEvent(new win.CustomEvent('dongjak:composer-map-covered',{detail:{covered}}));}
   function stopTransition(){
     if(transitionTimer)win.clearTimeout(transitionTimer);
     if(transitionFrame)win.cancelAnimationFrame(transitionFrame);
@@ -54,6 +55,7 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
       stopTransition();
       paint(to);
       delete root.dataset.composeMotion;
+      if(opening)setMapCovered(true);
       done();
     };
     if(reduced||typeof win.requestAnimationFrame!=='function'){finish();return;}
@@ -191,10 +193,11 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     geometry();
     if(resetScroll&&scroll)scroll.scrollTop=0;
     schedule();
-    if(animate)dissolve(true);
+    if(animate)dissolve(true);else setMapCovered(true);
   }
   function prepareClose(){
     if(!root||root.hidden)return;
+    setMapCovered(false);
     root.dataset.closing='true';
     if(frame){win.cancelAnimationFrame(frame);frame=0;}
     doc.body.dataset.djCommunityEditor='closing';
@@ -213,6 +216,7 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     if(!root||root.hidden)return;
     if(form.contains(doc.activeElement))doc.activeElement.blur();
     root.hidden=true;
+    setMapCovered(false);
     stopTransition();
     root.style.setProperty('opacity','1','important');
     delete root.dataset.composeMotion;

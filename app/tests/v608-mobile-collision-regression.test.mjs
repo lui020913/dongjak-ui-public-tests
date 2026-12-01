@@ -24,7 +24,7 @@ test('closed options keep overview compact and never show floating fullscreen bu
 test('map options state is synchronized even when another feature closes it directly',()=>{
   assert.match(main,/mobileOptionsStateObserver/);
   assert.match(main,/attributeFilter:\['class','data-tab'\]/);
-  assert.match(main,/mapOptionsBackdrop\.hidden=!visible/);
+  assert.match(main,/setHiddenIfChanged\(mapOptionsBackdrop,!visible\)/);
   assert.match(main,/const closeMapOptions=\(\)=>syncMapOptions\(false\)/);
   assert.match(main,/if\(expanded\)document\.getElementById\('map-gesture-guide'\)/);
   assert.match(main,/import '\.\/v608-mobile-coordination\.css';/);

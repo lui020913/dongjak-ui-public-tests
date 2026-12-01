@@ -21,7 +21,8 @@ test('v8.4 shell initializes without a runtime ReferenceError', async () => {
   const coreURL=new URL('src/v840-ui-core.js',root).href;
   const src=read('src/v840-coordinated-ui.js')
     .replace("import './v840-coordinated-ui.css';",'')
-    .replaceAll("'./v840-ui-core.js'", JSON.stringify(coreURL));
+    .replaceAll("'./v840-ui-core.js'", JSON.stringify(coreURL))
+    .replaceAll("'./idle-ui-work.mjs'", JSON.stringify(new URL('src/idle-ui-work.mjs',root).href));
   const mod=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
   const makeElement=()=>{const classes=new Set();return {dataset:{}, hidden:false,
     classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k),toggle:(k,v)=>{if(v===undefined)v=!classes.has(k);if(v)classes.add(k);else classes.delete(k);return v;}},

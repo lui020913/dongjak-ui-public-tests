@@ -1,3 +1,4 @@
+import {setAttributeIfChanged} from '../../idle-ui-work.mjs';
 import {METRO_QUOTA_NOTICE} from './quota-state.js';
 /** v8.2.7 integration with the EXISTING Dongjak MapLibre map and verified station geometry. */
 import {railGeojson,stationsGeojson,FIXED_RAIL_STATION_ORDER} from '../../fixed-rail-data.js';
@@ -200,8 +201,8 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     const active=isMap&&!document.hidden&&(state.metro||state.bus);
     const allowMetro=state.metro&&app.dataset.baseMetro!=='off';
     const allowBus=state.bus&&app.dataset.baseBus!=='off';
-    btnMetro?.setAttribute('aria-pressed',String(state.metro));
-    btnBus?.setAttribute('aria-pressed',String(state.bus));
+    setAttributeIfChanged(btnMetro,'aria-pressed',state.metro);
+    setAttributeIfChanged(btnBus,'aria-pressed',state.bus);
     overlay.setModes({metro:allowMetro,bus:allowBus});
     if(active&&(allowMetro||allowBus))overlay.start();else overlay.stop();
     if(!state.metro&&!state.bus)setStatus('기본 OFF · 켜면 약 60초마다 공식 API 조회');
@@ -221,7 +222,9 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
   observer.observe(app,{attributes:true,attributeFilter:['data-tab']});
   const onBase=()=>sync();document.addEventListener('dongjak-base-layer-change',onBase);
   const onVisibility=()=>sync();document.addEventListener('visibilitychange',onVisibility);
+  const onCovered=event=>overlay.setPresentationPaused(event.detail?.covered===true);
+  window.addEventListener('dongjak:composer-map-covered',onCovered);
   sync();
-  const handle={overlay,sync,destroy:()=>{observer.disconnect();document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
+  const handle={overlay,sync,destroy:()=>{observer.disconnect();window.removeEventListener('dongjak:composer-map-covered',onCovered);document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
   installedLiveTransit.set(map,handle);return handle;
 }

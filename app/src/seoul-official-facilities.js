@@ -174,7 +174,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  let cache=EMPTY,active=true,timer=null,inflight=false,lastBox='',latest=0,lastAttempt=0,forceRefresh=false,pendingPublish=null;
  let publishTimer=null;
  const statusNode=document.getElementById('general-facility-status');
- const status=(message)=>{if(statusNode)statusNode.textContent=message;};
+ const status=(message)=>{if(statusNode&&statusNode.textContent!==message)statusNode.textContent=message;};
  let groups=new Set(DEFAULT_POI_GROUPS);
  function restore(){try{buildLayers(map,cache,groups,app?.dataset?.theme==='dark');}catch(error){console.warn('[서울 시설 레이어 복원]',error?.message);}}
  function flushPending(){
