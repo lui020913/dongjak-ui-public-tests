@@ -171,7 +171,7 @@ export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/tran
  let storage;try{storage=options.storage??(typeof window!=='undefined'?window.localStorage:null);}catch{}
  const cacheKey='dj-bus-route-geometry-v2',maxBytes=400000,ttl=24*3600000,maxSaved=8;
  const saved=new Map();
- try{const raw=storage?.getItem(cacheKey)||'[]';if(raw.length<=maxBytes)for(const [id,entry] of JSON.parse(raw).slice(-maxSaved))if(/^\d{5,15}$/.test(id)&&entry?.at<=Date.now()&&Date.now()-entry.at<=ttl&&String(entry.route?.routeId)===id&&compile(entry.route))saved.set(id,entry);}catch{}
+ try{const raw=storage?.getItem(cacheKey)||storage?.getItem('dj-bus-route-geometry-v1')||'[]';if(raw.length<=maxBytes)for(const [id,entry] of JSON.parse(raw).slice(-maxSaved))if(/^\d{5,15}$/.test(id)&&entry?.at<=Date.now()&&Date.now()-entry.at<=ttl&&String(entry.route?.routeId)===id&&compile(entry.route))saved.set(id,entry);}catch{}
  function persist(id,data){
   if(!storage)return;
   saved.delete(id);saved.set(id,{at:Date.now(),route:{routeId:id,coordinates:data.coordinates,stops:data.stops||[],schedule:data.schedule||null}});
@@ -187,7 +187,8 @@ export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/tran
   }).catch(()=>{if(!controller.signal.aborted)failed.set(id,Date.now());return null;}).then(done).finally(()=>{clearTimeout(timeout);active--;controllers.delete(id);pending.delete(id);pump();});
  }}
  function retain(ids){const wanted=new Set(ids.map(String));queue=queue.filter(item=>{if(wanted.has(item.id))return true;pending.delete(item.id);item.done(null);return false;});for(const [id,c] of controllers)if(!wanted.has(id))c.abort();}
- return {all:()=>[...routes.values()],get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
+ function seed(data){const id=String(data?.routeId||'');if(!/^\d{5,15}$/.test(id)||!compile(data))return false;if(routes.size>=40&&!routes.has(id))routes.delete(routes.keys().next().value);routes.set(id,data);persist(id,data);return true;}
+ return {seed,all:()=>[...routes.values()],get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
 }
 
 export function learnAndPredictBus(m,prior,at,previousAt,vehicleId,sourceAt,model=segmentLearning){

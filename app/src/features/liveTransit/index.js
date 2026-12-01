@@ -388,7 +388,7 @@ export function attachLiveTransitOverlay(map,opts={}){
         const res=prefetched??await fetch(target,{signal:ac.signal,cache:'no-store'});const body=await res.json().catch(()=>({}));
         if(!started||destroyed||request!==ac||ac.signal.aborted)return;
         if(body?.learning)segmentLearning.acceptShared(body.learning);
-        if(body?.busQuota?.retryAfterSeconds>0)busQuotaUntil=Date.now()+Math.min(86400,body.busQuota.retryAfterSeconds)*1000;
+        if(body?.busQuota?.retryAfterSeconds>0){const newlyLimited=busQuotaUntil<=Date.now();busQuotaUntil=Date.now()+Math.min(86400,body.busQuota.retryAfterSeconds)*1000;if(newlyLimited&&opts.streamBuses)void restoreServerSnapshot();}
         if(isMetroDailyQuota(res.status,body)||isMixedMetroQuota(body)){metroQuotaUntil=Date.now()+metroQuotaRetryMs(body.metroQuota??body,res.headers.get('Retry-After'));ensurePlannedMetro();}
         if(!res.ok&&body?.busQuota){lastUpdate=Date.now();render(true);clearTimeout(rendering);rendering=0;scheduleRender();emit({status:'quota',error:PLAN_NOTICE,quotaUntil:quotaActive()?metroQuotaUntil:0,busQuotaUntil});return;}
         if(!res.ok){if(isMetroDailyQuota(res.status,body)){payload={bus:payload?.bus||[],metro:[]};lastUpdate=Date.now();render(true);clearTimeout(rendering);rendering=0;scheduleRender();emit({status:'quota',error:METRO_QUOTA_NOTICE,quotaUntil:metroQuotaUntil});return;}throw new Error(body.error||`실시간 차량 API HTTP ${res.status}`);}next=body;}
@@ -494,11 +494,14 @@ export function attachLiveTransitOverlay(map,opts={}){
     const liveGeneration=liveFeedGeneration[mode],context=mode==='bus'?liveBusContext():[];
     const url=transitSnapshotUrl(mode,undefined,context);
     try{
-      const response=await startupSnapshotFeed.take(url)??await startupSnapshotFeed.prefetch(url);
+      let response=await startupSnapshotFeed.take(url);if(!response){startupSnapshotFeed.prefetch(url);response=await startupSnapshotFeed.take(url);}
       if(!response?.ok)return;
       const data=await response.json();
-      if(!started||destroyed||pageHidden()||generation!==resumeGeneration||liveGeneration!==liveFeedGeneration[mode]||!visible[mode]||!data?.ok||!data.cacheOnly)return;
+      if(!started||destroyed||pageHidden()||generation!==resumeGeneration||!visible[mode]||!data?.ok||!data.cacheOnly)return;
       segmentLearning.acceptShared(data.learning);
+      if(mode==='bus'&&data.busQuota?.retryAfterSeconds>0){busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;for(const route of (data.routePlans||[]).slice(0,8))routeCache.seed(route);wakeRender();}
+      if(mode==='metro'&&data.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+Math.min(86400,data.metroQuota.retryAfterSeconds)*1000;ensurePlannedMetro();wakeRender();}
+      if(liveGeneration!==liveFeedGeneration[mode])return;
       const now=Date.now(),maxAge=mode==='bus'?45000:60000,rows=(data[mode]||[]).filter(row=>{const at=Date.parse(row.observedAt||'');return Number.isFinite(at)&&at<=now+10000&&now-at<=maxAge;});
       if(!rows.length)return;
       const existing=payload?.[mode]||[],newest=items=>Math.max(0,...items.map(x=>Date.parse(x.observedAt||'')||0));
