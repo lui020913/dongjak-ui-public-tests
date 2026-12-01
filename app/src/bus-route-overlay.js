@@ -1,5 +1,5 @@
 import {busBadgeColor} from './bus-route-colors.mjs';
-import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION} from './live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation} from './live-bus-art.js';
 export const BUS_ROUTE_SOURCE='dj-selected-bus-route';
 const CASE=BUS_ROUTE_SOURCE+'-casing',LINE=BUS_ROUTE_SOURCE+'-line';
 export const BUS_ROUTE_STOPS=BUS_ROUTE_SOURCE+'-stops',BUS_ROUTE_STOP_NAMES=BUS_ROUTE_SOURCE+'-stop-names';
@@ -17,9 +17,10 @@ export function routeVehicleFeatures(rows,routeId,route,color,previous=new Map()
  for(const b of Array.isArray(rows)?rows:[]){
   const coord=[b.longitude,b.latitude],at=Date.parse(b.observedAt||b.receivedAt||'');
   if(String(b.routeId)!==routeId||!b.id||seen.has(b.id)||!coord.every(Number.isFinite)||coord[0]<125||coord[0]>129||coord[1]<36||coord[1]>39||!Number.isFinite(at)||at>now+10000||now-at>150000)continue;
-  seen.add(b.id);const prior=previous.get(b.id);let heading=prior?.heading||0,headingKnown=prior?.headingKnown===true;
-  if(prior&&at>prior.at){const dx=(coord[0]-prior.coord[0])*Math.cos(coord[1]*Math.PI/180),dy=coord[1]-prior.coord[1],distance=Math.hypot(dx,dy)*111000;if(distance>=8&&distance<3000){heading=(Math.atan2(dx,dy)*180/Math.PI+360)%360;headingKnown=true;}}
-  previous.set(b.id,{coord,at,heading,headingKnown});
+  seen.add(b.id);const prior=previous.get(b.id);
+  const observation=advanceBusObservation(prior,{coord,at,routeId});
+  const {heading,headingKnown}=observation;
+  previous.set(b.id,observation);
   features.push({type:'Feature',properties:{id:String(b.id),routeId,route,color,heading,headingKnown,observedAt:b.observedAt||'',receivedAt:b.receivedAt||'',
     ...(b.vehicleNumber?{vehicleNumber:b.vehicleNumber}:{}),...(b.nextStopId?{nextStopId:b.nextStopId}:{}),...(Number.isInteger(b.sectionOrder)&&b.sectionOrder>0?{sectionOrder:b.sectionOrder}:{}),...(b.busType?{busType:b.busType}:{}),...(b.congestion?{congestion:b.congestion}:{})},geometry:{type:'Point',coordinates:coord}});
  }
@@ -76,12 +77,12 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       if(!map.getSource(VEHICLES)){if(!vehicles.features.length)return;map.addSource(VEHICLES,{type:'geojson',data:mapVisible?vehicles:empty()});}
       const neutral=ensureNeutralBusImage(map);
       if(neutral&&map.getLayer(VEHICLE_LAYER)?.type==='circle')map.removeLayer(VEHICLE_LAYER);
-      if(!map.getLayer(VEHICLE_LAYER))map.addLayer(neutral?{id:VEHICLE_LAYER,type:'symbol',source:VEHICLES,minzoom:11,layout:{
+      if(!map.getLayer(VEHICLE_LAYER))map.addLayer(neutral?{id:VEHICLE_LAYER,type:'symbol',source:VEHICLES,minzoom:LIVE_BUS_MIN_ZOOM,layout:{
         'icon-image':BUS_ICON_EXPRESSION,'icon-size':BUS_ICON_SIZE,
         'icon-anchor':'center','icon-rotate':['coalesce',['get','heading'],0],
         'icon-rotation-alignment':'map','icon-pitch-alignment':'map',
         'icon-allow-overlap':true,'icon-ignore-placement':true
-      }}:{id:VEHICLE_LAYER,type:'circle',source:VEHICLES,minzoom:11,paint:{'circle-color':['get','color'],'circle-radius':5,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+      }}:{id:VEHICLE_LAYER,type:'circle',source:VEHICLES,minzoom:LIVE_BUS_MIN_ZOOM,paint:{'circle-color':['get','color'],'circle-radius':5,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
       const decorated={...vehicles,features:vehicles.features.map(f=>({...f,properties:{...f.properties,...busMapIconProperties(map,f.properties.route,active?.routeType,f.properties.headingKnown)}}))};
       map.getSource(VEHICLES).setData(mapVisible?decorated:empty());
     }catch{}
