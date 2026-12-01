@@ -1,0 +1,199 @@
+name: Production thermal v6 default launch and moving train
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-render-lab-paired.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-render-lab-paired-20261201'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@v4
+        with:
+          ref: 442d2221b26f0b7dc8e628c9c5bf25b8583a92d0
+          path: candidate
+          persist-credentials: false
+      - name: Rebuild exact candidate with temporary QA access only
+        working-directory: candidate/app
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/main.js')
+          s=p.read_text()
+          a='installSolidMapLines(map);'
+          b='try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}'
+          assert s.count(a)==1 and s.count(b)==1
+          p.write_text(s.replace(a,'globalThis.__qaMap=map;\n'+a).replace(b,b.replace('try{installDongjakLiveTransit','try{globalThis.__qaLive=installDongjakLiveTransit')).replace('const labDiagnostics=installRenderLabDiagnostics(map,app,djRenderLab);','globalThis.__qaActualFlags={...djRenderLab};\nconst labDiagnostics=installRenderLabDiagnostics(map,app,{...djRenderLab,enabled:true});').replace('renderLab:djRenderLab','renderLab:{...djRenderLab,enabled:true}'))
+          PY
+          npm ci --no-audit --no-fund
+          npm run build -- --minify false
+          npx playwright install --with-deps chromium
+      - name: Measure matched local candidate baseline and all flags
+        working-directory: candidate/app
+        run: |
+          set -euo pipefail
+          npx vite preview --host 127.0.0.1 --port 4195 --strictPort > /tmp/render-lab-vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4195/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4195/ >/dev/null
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const origin='http://127.0.0.1:4195';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
+          const report={origin,notes:'Exact 442d222 candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
+          const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
+          async function sample(mode,scenario){
+            const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
+            await ctx.addInitScript(()=>{localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:true,bus:false}));});
+            let calls=0;
+            await ctx.route('**/api/transport/live-vehicles*',route=>{
+              calls++;const observedAt=new Date().toISOString();
+              const metro=scenario==='empty'?[]:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:scenario==='moving'?'2':'1',observedAt,eventAt:observedAt}];
+              return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,metro,bus:[],warnings:[],availability:{metro:true}})});
+            });
+            const page=await ctx.newPage(),errors=[];
+            page.on('pageerror',error=>errors.push(String(error.message).slice(0,300)));
+            try{
+              await page.goto(mode==='all'?origin+'/':origin+'/?render-lab='+mode,{waitUntil:'domcontentloaded',timeout:60000});
+              const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});
+              if(await menu.isVisible()){await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();await menu.waitFor({state:'hidden'});}
+              const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+              await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+              if(await startup.isVisible()&&await next.isVisible())await next.click();
+              await startup.waitFor({state:'hidden',timeout:45000});
+              const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();
+              await onboarding.waitFor({state:'hidden',timeout:45000});
+              await page.waitForFunction(()=>window.__djRenderLab&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+              await page.waitForFunction(()=>window.__qaMap&&window.__qaLive?.overlay,{},{timeout:90000});
+              await page.evaluate(()=>{
+                const m=window.__qaMap;
+                m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};
+                m.jumpTo({center:[126.94791,37.502834],zoom:15.5,pitch:0,bearing:0});
+              });
+              await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&!m.isMoving()&&Math.abs(m.getZoom()-15.5)<.01;},{},{timeout:90000});
+              // Require the same actual route data and visible feature, not merely a fetch.
+              await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
+              await page.waitForFunction(s=>{const v=window.__qaLive.overlay.getStatus();return v.lastUpdate>0&&(s==='empty'?v.features===0:v.features>0);},scenario,{timeout:90000});
+              // Separate initial tile arrivals from genuinely settled idle.
+              await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&m.areTilesLoaded()&&!m.isMoving();},{},{timeout:120000,polling:500});
+              if(scenario==='empty')await page.waitForTimeout(45000);
+              else await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
+              const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),zoom:window.__qaMap.getZoom(),status:window.__qaLive.overlay.getStatus(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
+              assert.equal(initial.diagnostic.flags.enabled,true);
+              const actual=await page.evaluate(()=>({flags:window.__qaActualFlags,query:location.search}));
+              if(mode==='all'){assert.equal(actual.query,'');assert.deepEqual(actual.flags,{enabled:false,idle:true,vehicles:true,terrain:true,buildings:true});}
+              else assert.deepEqual(actual.flags,{enabled:true,idle:false,vehicles:false,terrain:false,buildings:false});
+              assert.equal(initial.diagnostic.flags.idle,mode==='all');
+              assert.equal(initial.diagnostic.pitch,0);
+              assert.equal(initial.diagnostic.terrain,mode==='baseline');
+              assert.equal(initial.basemap,'openfreemap-bright');
+              // Count real invalidation calls without adding any animation loop.
+              await page.evaluate(()=>{
+                const m=window.__qaMap, counts={}, samples={}, events={}, states={}, listeners=[], restore=[], times=[], tasks=[];
+                let start=performance.now(),running=true;
+                const bump=(o,k)=>{o[k]=(o[k]||0)+1;};
+                const wrap=(obj,key,label,describe=()=>'',trackStack=true)=>{
+                  const original=obj?.[key];if(typeof original!=='function')return;
+                  const own=Object.hasOwn(obj,key);
+                  obj[key]=function(...args){
+                    if(running){
+                      let detail='';try{detail=describe(args);}catch{}
+                      const tag=label+(detail?':'+detail:'');bump(counts,tag);
+                      if(trackStack&&(!samples[tag]||samples[tag].length<2)){
+                        const stack=String(new Error().stack||'').split('\n').slice(2,11).map(s=>s.trim());
+                        const a=samples[tag]||(samples[tag]=[]);if(!a.some(x=>JSON.stringify(x)===JSON.stringify(stack)))a.push(stack);
+                      }
+                    }
+                    return original.apply(this,args);
+                  };
+                  restore.push(()=>{if(own)obj[key]=original;else delete obj[key];});
+                };
+                for(const k of ['triggerRepaint','_triggerRepaint','_update','resize','setTerrain','setSky','setLight','setProjection','jumpTo','easeTo','setStyle','setPadding','setCenter','setZoom','setBearing','setPitch','addLayer','removeLayer','moveLayer','addSource','removeSource','setFilter','setPaintProperty','setLayoutProperty','setFeatureState','removeFeatureState','setLayerZoomRange','addImage','updateImage','removeImage']){
+                  const args=['setPaintProperty','setLayoutProperty'].includes(k)?a=>String(a[0])+'.'+String(a[1]):['addLayer','addSource','removeLayer','removeSource','moveLayer','setFilter','setLayerZoomRange','addImage','updateImage','removeImage'].includes(k)?a=>String(a[0]?.id??a[0]):k==='_update'?a=>String(a[0]):()=>'';wrap(m,k,'map.'+k,args);
+                }
+                const wrapped=new WeakSet();
+                const sources=()=>{
+                  for(const id of Object.keys(m.getStyle()?.sources||{})){
+                    const src=m.getSource(id);if(!src||wrapped.has(src))continue;wrapped.add(src);
+                    for(const k of ['setData','updateData','setTiles','setUrl','reload','setCoordinates','updateImage'])wrap(src,k,'source.'+k,()=>id);
+                  }
+                };
+                sources();
+                const listen=(event,fn)=>{m.on(event,fn);listeners.push(()=>m.off(event,fn));};
+                for(const event of ['styledata','styledataloading','sourcedata','sourcedataloading','data','dataloading','idle','move','resize','error'])listen(event,e=>{
+                  if(!running)return;
+                  bump(events,event+':'+(e.sourceId||'')+':'+(e.sourceDataType||'')+':'+(e.isSourceLoaded??''));
+                  if(event==='error')bump(events,'error-message:'+String(e.error?.message||e.error||'unknown').slice(0,300));
+                  if(event==='styledata')sources();
+                });
+                wrap(m,'_render','engine._render',()=>'',false);
+                listen('render',()=>{
+                  if(!running)return;
+                  times.push(Math.round(performance.now()-start));
+                  const state=[m._styleDirty,m._sourcesDirty,m._placementDirty,m.repaint,m.isMoving?.(),m.areTilesLoaded?.(),m.isStyleLoaded?.(),m.style?.hasTransitions?.()].map(v=>String(v)).join('|');
+                  bump(states,state);
+                });
+                let observer;try{observer=new PerformanceObserver(list=>{for(const e of list.getEntries())tasks.push({time:Math.round(e.startTime-start),duration:Math.round(e.duration)});});observer.observe({entryTypes:['longtask']});}catch{}
+                window.__djRenderLab.reset();
+                window.__qaTrace={finish(){running=false;observer?.disconnect();for(const fn of listeners)fn();for(const fn of restore.reverse())fn();return {counts,samples,events,states,times,tasks,elapsed:Math.round(performance.now()-start)};}};
+              });
+              await page.waitForTimeout(scenario==='empty'?90000:25000);
+              const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),trace:window.__qaTrace.finish(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
+              const item={mode,scenario,feedRequests:calls,initial,result,pageErrors:errors};
+              report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify({...item,result:{...result,trace:undefined}}));
+              console.log('REPAINT_COUNTS',mode,JSON.stringify({counts:result.trace.counts,events:result.trace.events,states:result.trace.states,elapsed:result.trace.elapsed}));
+              console.log('SETTLED_IDLE_WINDOWS',mode,JSON.stringify([0,30000,60000].map(start=>({start,frames:result.trace.times.filter(t=>t>=start&&t<start+30000).length}))));
+              for(const [key,stack] of Object.entries(result.trace.samples).sort((a,b)=>result.trace.counts[b[0]]-result.trace.counts[a[0]]).slice(0,35))console.log('REPAINT_STACK',mode,key,result.trace.counts[key],JSON.stringify(stack));
+              await page.screenshot({path:out+'/'+scenario+'-'+mode+'.png'});
+              assert.ok(result.diagnostic.seconds>=(scenario==='empty'?89:24));
+              assert.equal(errors.length,0,'Uncaught page errors');
+              assert.ok(calls>0,'The subway feed must actually be requested');
+            }finally{await ctx.close();}
+          }
+          try{
+            for(const scenario of ['empty','moving'])for(const mode of ['baseline','all']){
+              try{await sample(mode,scenario);}catch(error){report.samples.push({mode,scenario,error:String(error.message)});persist();console.log('RENDER_LAB_ERROR',mode,scenario,String(error.message));}
+            }
+            const pairs=['empty','moving'].map(scenario=>{
+              const a=report.samples.find(x=>x.mode==='baseline'&&x.scenario===scenario&&x.result),b=report.samples.find(x=>x.mode==='all'&&x.scenario===scenario&&x.result);
+              if(!a||!b)return {scenario,comparable:false,reason:'missing sample'};
+              const ad=a.result.diagnostic,bd=b.result.diagnostic;
+              const az=a.initial.zoom,bz=b.initial.zoom;
+              const matched=Number.isFinite(az)&&Number.isFinite(bz)&&Math.abs(az-bz)<.02&&ad.dpr===3&&bd.dpr===3&&ad.pitch===bd.pitch&&a.feedRequests>0&&b.feedRequests>0&&(scenario==='empty'?a.initial.status.features===0&&b.initial.status.features===0:a.initial.status.features>0&&b.initial.status.features>0)&&(scenario!=='moving'||bd.vehicleFrames>0);
+              return {scenario,comparable:matched,zoom:[az,bz],dpr:[ad.dpr,bd.dpr],baseline:{stillFrames:ad.still,calculations:ad.vehicleCalculations,writes:ad.vehicleSourceWrites,canvas:ad.vehicleFrames,rendered:a.result.rendered},all:{stillFrames:bd.still,calculations:bd.vehicleCalculations,writes:bd.vehicleSourceWrites,canvas:bd.vehicleFrames,rendered:b.result.rendered},note:scenario==='moving'&&bd.vehicleFrames===0?'Independent vehicle motion not demonstrated; do not infer improvement.':''};
+            });
+            report.pairs=pairs;persist();console.log('RENDER_LAB_COMPARISON',JSON.stringify(pairs));
+            assert.ok(pairs.every(p=>p.comparable),'Missing or unmatched render samples');
+            assert.ok(report.samples.length===4&&report.samples.every(s=>s.result&&!s.error&&!s.pageErrors.length),'No failed or partially recorded samples');
+            for(const sample of report.samples.filter(s=>s.result)){
+              const c=sample.result.trace.counts;
+              const bridge=(c['map.setPaintProperty:dj-hangang-bridge-geometry-labels.text-halo-width']||0)+(c['map.setPaintProperty:dj-hangang-bridge-osm-labels.text-halo-width']||0);
+              const bus=c['map.setFilter:dj-basemap-bus-pictogram']||0;
+              console.log('OWNER_CONVERGENCE',sample.mode,sample.scenario,JSON.stringify({bridge,bus,frames:sample.result.diagnostic.still,previousRun:46547969860}));
+              assert.ok(bridge<=2,'Bridge halo must not cycle in settled camera');
+              assert.ok(bus<=5,'Canonical bus filter must not be reapplied continuously');
+              if(sample.scenario==='moving'){assert.equal(sample.result.rendered,'1');if(sample.mode==='all')assert.ok(sample.result.diagnostic.vehicleFrames>0,'Train canvas must visibly animate');}
+              if(sample.scenario==='empty'&&sample.mode==='all')assert.ok(sample.result.diagnostic.still<=5,'Settled empty map should be nearly idle');
+            }
+          }finally{persist();await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-render-lab-evidence
+          path: thermal-render-lab-evidence/
+          retention-days: 7
