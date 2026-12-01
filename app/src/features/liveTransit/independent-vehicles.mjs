@@ -42,7 +42,7 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
     const p=f.properties,metro=p.mode==='metro';if(zoom<(metro?metroMinZoom:busMinZoom))continue;
     const pos=map.project(f.geometry.coordinates),scale=metro?interpolateStops(TRAIN_ICON_SIZE_STOPS,zoom):interpolateStops(BUS_ICON_SIZE.slice(3),zoom);
     if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||pos.x<-180||pos.x>w+180||pos.y<-180||pos.y>h+180)continue;
-    const rot=(metro?(p.trainRotation||0):p.headingKnown?((p.heading||0)-bearing):0)*Math.PI/180,offset=metro?(p.trainLaneOffset||0)*scale:0;
+    const rot=(metro?(p.trainRotation||0):((p.headingKnown?p.heading:0)||0)-bearing)*Math.PI/180,offset=metro?(p.trainLaneOffset||0)*scale:0;
     const busId=zoom>=16?p.busIcon:p.busIconSmall,neutral=!busId||busId==='dj-live-bus-neutral';
     const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>topViewBusArt(busArtCategory(p.name,p.routeType),zoom>=16?busRouteRoofLabel(p.name):'',p.headingKnown,doc),4);
     if(!image){clear();return false;}

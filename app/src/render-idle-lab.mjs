@@ -1,6 +1,8 @@
-// Isolated comparison, never activated by a normal app launch.
-export function renderLabFlags(search=''){
- const modes=new Set((new URLSearchParams(search).get('render-lab')||'').split(','));
+// Phone release defaults to the verified optimized modes; explicit query overrides allow comparison.
+export function renderLabFlags(search='',{production=false}={}){
+ const requested=new URLSearchParams(search).get('render-lab');
+ if(requested===null&&production)return {enabled:false,idle:true,vehicles:true,terrain:true,buildings:true};
+ const modes=new Set((requested||'').split(','));
  const on=key=>modes.has('all')||modes.has(key);
  return {enabled:['idle','vehicles','terrain','buildings'].some(on)||modes.has('baseline'),idle:on('idle'),vehicles:on('vehicles'),terrain:on('terrain'),buildings:on('buildings')};
 }
@@ -28,7 +30,7 @@ export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>
  return {snapshot,reset};
 }
 
-// Only an explicit diagnostic flag may detach terrain; production retains it.
+// Detach terrain only in the enabled flat-map mode; pitched views restore it.
 export function disableLabTerrain(map,flags){
  if(!flags?.terrain||wantTerrain({flatExperiment:true,pitch:map.getPitch?.()}))return false;
  try{map.setTerrain(null);return true;}catch{return false;}
