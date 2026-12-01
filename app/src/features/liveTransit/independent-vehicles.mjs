@@ -44,10 +44,11 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
     if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||pos.x<-180||pos.x>w+180||pos.y<-180||pos.y>h+180)continue;
     const rot=(metro?(p.trainRotation||0):(Number.isFinite(p.heading)?p.heading:0)-bearing)*Math.PI/180,offset=metro?(p.trainLaneOffset||0)*scale:0;
     const busId=zoom>=16?p.busIcon:p.busIconSmall,neutral=!busId||busId==='dj-live-bus-neutral';
-    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>{const category=busArtCategory(p.name,p.routeType),art=topViewBusArt(category,busRouteRoofLabel(p.name),p.headingKnown,doc);return art?withBusHeadlights(art,category,p.headingKnown):art;},4);
+    const flipLabel=Math.cos(rot+Math.PI/2)<-0.0001,artKey=busId+'-'+(flipLabel?'flip':'normal');
+    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(artKey,()=>{const category=busArtCategory(p.name,p.routeType),art=topViewBusArt(category,busRouteRoofLabel(p.name),p.headingKnown,doc,flipLabel);return art?withBusHeadlights(art,category,p.headingKnown):art;},4);
     if(!image){clear();return false;}
     const beam=metro&&p.headingKnown?sprite('beam-'+p.trainFacing,()=>createTrainBeamSprite(p.trainFacing),3):null;
-    next.push({f,x:pos.x-Math.sin(rot)*offset,y:pos.y+Math.cos(rot)*offset,scale,rot,image,beam,key:metro?p.trainIcon:busId});
+    next.push({f,x:pos.x-Math.sin(rot)*offset,y:pos.y+Math.cos(rot)*offset,scale,rot,image,beam,key:metro?p.trainIcon:artKey});
    }
    const cameraKey=JSON.stringify([w,h,dpr,zoom,center?.lng,center?.lat,bearing]);
    const key=JSON.stringify([cameraKey,next.map(vehiclePaintKey)]);
