@@ -31,7 +31,7 @@ function lineConfig(lines,line,direction,station,destination){
 export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,renderedRailPaths=null,learning=null){
   const features=[];
   for(const item of metro){
-    if(!isFresh(item.observedAt,now,maxAgeMs))continue;
+    if(!isFresh(item.observedAt,now,item.resumedObservation?Math.min(maxAgeMs,60000):maxAgeMs))continue;
     const conf=lineConfig(lines,item.line,item.direction,item.station,item.destination);
     if(!conf||!Array.isArray(conf.stations)||!conf.stations.length||!conf.geometry)continue;
     const idx=findStationIndex(conf.stations,item.station);
@@ -79,7 +79,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
         headingKnown=true;[headingFromLng,headingFromLat]=a;[headingToLng,headingToLat]=b;
       }
     }
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'metro',line:String(item.line),name:String(item.line),vehicleLabel:String(item.trainNo??''),station:String(item.station),destination:String(item.destination??''),direction:String(item.direction??''),travelDirection:conf.travelDirection,nextStation,status,headingKnown,headingFromLng,headingFromLat,headingToLng,headingToLat,accuracy:'estimated',accuracyText:description,positionSource:item.positionSource||'position',color:LINE_COLORS[item.line]??'#64748b',observedAt:item.observedAt}});
+    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'metro',line:String(item.line),name:String(item.line),vehicleLabel:String(item.trainNo??''),station:String(item.station),destination:String(item.destination??''),direction:String(item.direction??''),travelDirection:conf.travelDirection,nextStation,status,headingKnown,headingFromLng,headingFromLat,headingToLng,headingToLat,accuracy:'estimated',accuracyText:description,positionSource:item.positionSource||'position',...(item.resumedObservation?{resumedObservation:true}:{}),color:LINE_COLORS[item.line]??'#64748b',observedAt:item.observedAt}});
   }
   return features;
 }
@@ -88,7 +88,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
 export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
   const features=[];
   for(const item of bus){
-    if(!isFresh(item.observedAt||item.receivedAt,now,Math.min(maxAgeMs,150000)))continue;
+    if(!isFresh(item.observedAt||item.receivedAt,now,Math.min(maxAgeMs,item.resumedObservation?45000:150000)))continue;
     const lng=Number(item.longitude), lat=Number(item.latitude);
     if(!validLngLat([lng,lat])||lng<124||lng>132||lat<32||lat>40)continue;
     const line=routes?.[String(item.routeId)];
@@ -98,7 +98,7 @@ export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
       const snapped=projectOnLine(geom,pos);
       if(snapped&&snapped.errorMeters<=60){pos=snapped.point;accuracy='map-matched';description='버스 위치 API 좌표를 노선에 보정';}
     }
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:String(item.routeName??item.routeId??''),vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),accuracy,accuracyText:description,routeType:String(item.routeType??line?.routeType??''),color:busArtColor(busArtCategory(item.routeName??'',item.routeType??line?.routeType??'')),observedAt:item.observedAt,receivedAt:item.receivedAt}});
+    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:String(item.routeName??item.routeId??''),vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),accuracy,accuracyText:description,routeType:String(item.routeType??line?.routeType??''),color:busArtColor(busArtCategory(item.routeName??'',item.routeType??line?.routeType??'')),observedAt:item.observedAt,receivedAt:item.receivedAt,...(item.resumedObservation?{resumedObservation:true}:{})}});
   }
   return features;
 }

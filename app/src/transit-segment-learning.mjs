@@ -60,3 +60,23 @@ export function observeMetroSegment(model,id,observation){
   return seconds>=15&&seconds<=600?{key:metroSegmentKey(a.line,a.direction,a.station,b.station),seconds}:null;
  });
 }
+
+// One latest provider snapshot per mode. No predicted coordinates or user location.
+// Strict short age limit, row cap, and serialized size cap prevent cache growth.
+export const MAX_RESUME_ROWS=128,MAX_RESUME_BYTES=65536,RESUME_AGE_MS={bus:45000,metro:60000};
+export function createTransitResumeCache({storage,now=Date.now}={}){
+ const key=mode=>'dj-transit-resume-v1:'+mode;
+ const valid=(mode,row)=>{const at=Date.parse(row?.observedAt||'');return Boolean(row?.id)&&Number.isFinite(at)&&at<=now()+10000&&now()-at<=RESUME_AGE_MS[mode]&&(mode==='bus'?Boolean(row.routeId)&&Number.isFinite(row.longitude)&&Number.isFinite(row.latitude):Boolean(row.line&&row.station&&row.trainNo));};
+ const fields={bus:['id','routeId','routeName','routeType','longitude','latitude','vehicleNumber','observedAt','receivedAt','nextStopId','nextStopEtaSeconds','sectionOrder','atStop','busType','congestion'],metro:['id','line','trainNo','station','destination','direction','status','observedAt','eventAt','positionSource']};
+ function clean(mode,rows){return rows.filter(r=>valid(mode,r)).slice(0,MAX_RESUME_ROWS).map(row=>Object.fromEntries(fields[mode].filter(k=>['string','number','boolean'].includes(typeof row[k])&&(typeof row[k]!=='string'||row[k].length<=180)).map(k=>[k,row[k]])));}
+ function save(mode,rows){
+  if(!Object.hasOwn(fields,mode)||!Array.isArray(rows))return;
+  try{const data=clean(mode,rows);let raw=JSON.stringify(data);while(raw.length>MAX_RESUME_BYTES&&data.length){data.pop();raw=JSON.stringify(data);}storage?.setItem(key(mode),raw);}catch{}
+ }
+ function load(mode){
+  if(!Object.hasOwn(fields,mode))return [];
+  try{const raw=storage?.getItem(key(mode))||'[]';if(raw.length>MAX_RESUME_BYTES)return [];const rows=JSON.parse(raw);return Array.isArray(rows)?clean(mode,rows):[];}catch{return [];}
+ }
+ return {save,load};
+}
+export const transitResumeCache=createTransitResumeCache({storage});
