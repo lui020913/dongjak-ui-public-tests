@@ -84,3 +84,11 @@ test('selected bus route polls immediately and every 15 seconds, stopping on cle
    intervals[0].fn();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.length,2);
  }finally{overlay.destroy();globalThis.setInterval=originalSet;globalThis.clearInterval=originalClear;}
 });
+
+ test('selected route pauses only presentation under opaque cover, preserves live rows and resumes without duplicate writes',async()=>{
+ const sources=new Map(),layers=new Map(),events=new Map();let writes=0,requests=0;
+ const map={getSource:k=>sources.get(k),addSource:(k,v)=>sources.set(k,{setData(d){if(k.endsWith('-vehicles'))writes++;}}),getLayer:k=>layers.get(k),addLayer:l=>layers.set(l.id,l),on:(k,...args)=>events.set(k,args.at(-1)),off(){},getZoom:()=>17};
+ const row={id:'thermal-v8-bus',routeId:id,longitude:126.9001,latitude:37.5,observedAt:new Date().toISOString(),atStop:true};
+ const overlay=createBusRouteOverlay({map,apiBase:'/api/transport',fetcher:async()=>({ok:true,json:async()=>({routeId:id,coordinates:[[126.9,37.5],[126.91,37.51]]})}),vehicleFetcher:async()=>{requests++;return {ok:true,json:async()=>({ok:true,bus:[row]})}}});
+ try{await overlay.select({routeId:id,route:'150',routeType:3});await new Promise(r=>setImmediate(r));assert.equal(overlay.getRouteVehicles().length,1);assert.ok(writes>0);const first=writes;overlay.setMapVisible(true);assert.equal(writes,first);overlay.setPresentationPaused(true);await overlay.refreshVehicles();assert.equal(requests,2);assert.equal(writes,first);assert.equal(overlay.getRouteVehicles().length,1);overlay.setPresentationPaused(false);overlay.setMapVisible(false);assert.ok(writes>first);const hidden=writes;overlay.setMapVisible(false);assert.equal(writes,hidden);overlay.setMapVisible(true);assert.ok(writes>hidden);}finally{overlay.destroy();}
+ });
