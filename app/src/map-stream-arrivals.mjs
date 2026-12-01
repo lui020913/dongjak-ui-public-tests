@@ -21,6 +21,7 @@ export function streamFeatureDiff(previous,next){
 export function createStreamArrivalFade(map,source,{now=Date.now,schedule=setTimeout,cancel=clearTimeout,incremental=true,fade=true}={}){
  let ids=new Set(),pending=new Set(),timer=null,watchdog=null,serial=0,previous=[],lastSource=null,publication=0;
  const seen=new Set();
+ const snapshotOnly=!incremental&&!fade;
  const numericIds=new Map();let nextId=1;
  const identify=key=>{if(!numericIds.has(key))numericIds.set(key,nextId++);return numericIds.get(key);};
  const supported=typeof map.setFeatureState==='function'&&typeof map.isSourceLoaded==='function';
@@ -41,13 +42,13 @@ export function createStreamArrivalFade(map,source,{now=Date.now,schedule=setTim
   timer=schedule(tick,20);
  }
  if(supported){map.on('sourcedata',e=>{if(e.sourceId===source&&e.isSourceLoaded)ready();});map.on('style.load',()=>{finish();previous=[];lastSource=null;publication++;});}
- return {publish(collection){
+ return {stats:()=>({retainedIds:numericIds.size,seen:seen.size,active:ids.size}),publish(collection){
   const src=map.getSource(source);if(!src)return;
   const next=markStreamArrivals(collection,seen,identify);ids=next.ids;
   const sameSource=lastSource===src;
   const diff=streamFeatureDiff(sameSource?previous:[],next.collection.features);
   if(sameSource&&!diff.add.length&&!diff.remove.length&&!diff.update.length)return;
-  finish();for(const id of ids)seen.add(id);
+  finish();if(snapshotOnly){for(const key of numericIds.keys())if(!ids.has(key))numericIds.delete(key);}else for(const id of ids)seen.add(id);
   pending=fade?new Set(next.fresh):new Set();
   if(supported)for(const id of pending)set(id,.15);
   const generation=++publication;

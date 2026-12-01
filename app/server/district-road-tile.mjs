@@ -9,6 +9,9 @@ function fields(b){const out=[];for(let p=0;p<b.length;){const start=p;let tag;[
 function concat(parts){const b=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){b.set(p,at);at+=p.length;}return b;}
 function field(id,payload){return concat([varint(id*8+2),varint(payload.length),payload]);}
 function packed(b){const out=[];for(let p=0;p<b.length;){let n;[n,p]=number(b,p);out.push(n);}return out;}
+// Only the first point is needed for building order. Validate all varints to
+// preserve the malformed-input fallback without allocating a coordinate array.
+function firstPackedPoint(b){let i=0,x=0,y=0;for(let p=0;p<b.length;){let n;[n,p]=number(b,p);if(i===1)x=n;else if(i===2)y=n;i++;}return i>=3?[zig(x),zig(y)]:[0,0];}
 const zig=n=>n%2?-(n+1)/2:n/2;
 function geometryParts(data){let x=0,y=0,part=[],parts=[];for(let p=0;p<data.length;){const cmd=data[p++],id=cmd%8,count=Math.floor(cmd/8);if(!count)throw Error('Invalid MVT geometry');if(id===7){if(part.length)part.push(part[0]);continue;}if(id!==1&&id!==2)throw Error('Unknown MVT geometry');for(let i=0;i<count;i++){if(p+1>=data.length)throw Error('Truncated geometry');x+=zig(data[p++]);y+=zig(data[p++]);if(id===1){if(part.length)parts.push(part);part=[];}part.push([x,y]);}}if(part.length)parts.push(part);return parts;}
 const pointIn=(p,ring)=>{let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;};
@@ -30,7 +33,7 @@ export function partitionBuildingTile(input,count=3){
   const layer=fields(top.value);if(!layer.some(f=>f.id===1&&f.wire===2&&utf8.decode(f.value)==='building'))continue;
   const features=layer.filter(f=>f.id===2),metadata=layer.filter(f=>f.id!==2);
   // Spatial ordering by the first point of each full feature, in coarse rows.
-  const ordered=features.map((f,i)=>{let x=0,y=0;try{const g=fields(f.value).find(q=>q.id===4&&q.wire===2),v=g?packed(g.value):[];if(v.length>=3){x=zig(v[1]);y=zig(v[2]);}}catch{}return {f,i,x,y};}).sort((a,b)=>Math.floor(a.y/256)-Math.floor(b.y/256)||a.x-b.x||a.y-b.y||a.i-b.i);
+  const ordered=features.map((f,i)=>{let x=0,y=0;try{const g=fields(f.value).find(q=>q.id===4&&q.wire===2);if(g)[x,y]=firstPackedPoint(g.value);}catch{}return {f,i,x,y};}).sort((a,b)=>Math.floor(a.y/256)-Math.floor(b.y/256)||a.x-b.x||a.y-b.y||a.i-b.i);
   for(let i=0;i<count;i++){const base=Math.floor(ordered.length/count),extra=ordered.length%count,start=i*base+Math.min(i,extra),end=start+base+Number(i<extra);stages[i].push(field(3,concat([...metadata.map(f=>f.raw),...ordered.slice(start,end).map(f=>f.f.raw)])));}
  }
  return stages.map(concat);
