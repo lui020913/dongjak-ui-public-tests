@@ -202,7 +202,9 @@ export function initTheme({map,app}){
           });
         }
         const original=supplementalLabelBaseline.get(id);
-        const desired={'text-color':mapLabelLightPaint.color,'text-halo-color':mapLabelLightPaint.halo,'text-halo-width':mapLabelLightPaint.width};
+        // Dedicated bridge and bus-label owners retain their palette; generic text scaling still applies.
+        const ownedPaint=id==='dj-hangang-bridge-osm-labels'||id==='dj-hangang-bridge-geometry-labels'||BUS_STOP_LABEL_IDS.includes(id);
+        const desired=ownedPaint?{}:{'text-color':mapLabelLightPaint.color,'text-halo-color':mapLabelLightPaint.halo,'text-halo-width':mapLabelLightPaint.width};
         for(const [key,value] of Object.entries(desired)){
           const current=read(key);
           if(JSON.stringify(current)!==JSON.stringify(value))map.setPaintProperty(id,key,value);
@@ -227,12 +229,14 @@ export function initTheme({map,app}){
   map.on('moveend',scheduleMapLabelContrast);
   map.on('style.load',()=>{labelStyleSignature='';scheduleMapLabelContrast();});
   window.addEventListener?.('dongjak:map-text-scale-change',scheduleMapLabelContrast);
+  let themeIdlePending=false;
   function applyTheme(){
-    if(!map.isStyleLoaded()){map.once?.('idle',applyTheme);return;}
+    if(!map.isStyleLoaded()){if(!themeIdlePending){themeIdlePending=true;map.once?.('idle',()=>{themeIdlePending=false;applyTheme();});}return;}
+    const setChanged=(id,key,value)=>{const next=value??null;if(JSON.stringify(map.getPaintProperty?.(id,key)??null)!==JSON.stringify(next))map.setPaintProperty(id,key,next);};
     for(const entry of baseline.values()){
       if(!map.getLayer(entry.id))continue;
       const id=entry.id.toLowerCase();
-      const set=(property,value)=>{try{map.setPaintProperty(entry.id,property,value??null);}catch{}};
+      const set=(property,value)=>{try{setChanged(entry.id,property,value);}catch{}};
       if(entry.buildingFootprint){
         const colors=nativeBuildingFootprintPaint(theme);
         for(const [property,value] of Object.entries(colors))set(property,value);
@@ -258,22 +262,22 @@ export function initTheme({map,app}){
       if(!map.getLayer(id))continue;
       try{
         // Light map names use dark glyphs with a light halo; dark mode reverses the contrast.
-        map.setPaintProperty(id,'text-color',mapLabelLightPaint.color);
-        map.setPaintProperty(id,'text-halo-color',mapLabelLightPaint.halo);
+        if(map.getPaintProperty(id,'text-color')!==mapLabelLightPaint.color)map.setPaintProperty(id,'text-color',mapLabelLightPaint.color);
+        if(map.getPaintProperty(id,'text-halo-color')!==mapLabelLightPaint.halo)map.setPaintProperty(id,'text-halo-color',mapLabelLightPaint.halo);
       }catch{}
     }
     // Keep official and fallback bus-stop names readable even in initial night mode.
-    applyBusStopLabelTheme(map,theme);
+    applyBusStopLabelTheme(map,theme,app.dataset.djSettingsText||'normal');
     repaintVegetation(map,app); // Include forest shade installed after baseline capture.
     repaintSiteLanduse(map,app); // One daytime site palette; night safety analysis keeps its own map.
     syncMapLabelContrast(true); // Base and late map labels share the same theme contrast.
     // existing building polygons are handled separately when each tile is loaded.
     for(const layer of map.getStyle().layers){
-      if(layer.id.startsWith('dongjak-buildings-3d-') && layer.type==='fill-extrusion'){
+      if(layer.id.startsWith('dongjak-buildings-3d-') && layer.type==='fill-extrusion' && (map.getLayoutProperty?.(layer.id,'visibility')||'visible')!=='none'){
         try{
           const appearance=buildingExtrusionAppearance(theme,map.getPitch?.()??30);
-          map.setPaintProperty(layer.id,'fill-extrusion-color',appearance.color);
-          map.setPaintProperty(layer.id,'fill-extrusion-opacity',buildingZoomOpacityExpression(appearance.opacity));
+          setChanged(layer.id,'fill-extrusion-color',appearance.color);
+          if(JSON.stringify(map.getPaintProperty(layer.id,'fill-extrusion-opacity'))!==JSON.stringify(buildingZoomOpacityExpression(appearance.opacity)))map.setPaintProperty(layer.id,'fill-extrusion-opacity',buildingZoomOpacityExpression(appearance.opacity));
         }catch{}
       }
     }
@@ -359,6 +363,10 @@ export function districtScopedSymbol(layer={}){
  const id=String(layer.id||'');
  return layer.type==='symbol'&&id!=='neighbor-district-names'&&
  layer.source!=='transport-metro-geographic-markers'&&
+ // The transport renderer already enforces district/350m border or Seoul scope,
+ // deduplication and fail-closed fallback. Never wrap its owned filters again.
+ id!=='dj-basemap-bus-pictogram'&&id!=='dongjak-zoom-busstop-names'&&
+ !id.startsWith('transport-bus-')&&
  // The five curated Han River crossing labels are intentionally anchored on
  // the river, outside the district polygon. Keep only these owned labels.
  id!=='dj-hangang-bridge-osm-labels'&&id!=='dj-hangang-bridge-geometry-labels'&&
