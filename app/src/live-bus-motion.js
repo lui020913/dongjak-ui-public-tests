@@ -55,9 +55,14 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const target=match?.point||coord;
  const from=prior?sampleBusMotion(prior,now):null;
  const distance=from?haversineMeters(from.coordinates,target):0;
- const along=match&&prior?.match?.data===match.data&&from?.meters!=null&&Math.abs(match.meters-from.meters)<=1500;
- const animate=from&&distance>=1&&distance<=1000&&(along||(!match&&!prior.match&&distance<=150));
- return {match,target,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?from:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.heading??props.heading??0,headingKnown:match?.headingKnown??!!props.headingKnown};
+ const observedCoord=coord;
+ const road=props.roadIndex?.matchVehicle(coord,props.headingKnown?props.heading:null,25);
+ const inferredHeading=props.headingKnown?props.heading:road?.edge?.oneway?((road.heading+(road.edge.oneway===-1?180:0))%360):null;
+ const projected=match&&from?projectOnLine(match.data.coords,from.coordinates):null;
+ const fromMeters=prior?.match?.data===match?.data&&from?.meters!=null?from.meters:projected?.errorMeters<=15?projected.meters:null;
+ const along=match&&fromMeters!=null&&Math.abs(match.meters-fromMeters)<=1000;
+ const animate=from&&distance>=1&&distance<=1000&&(along||distance<=300);
+ return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.headingKnown?match.heading:inferredHeading??match?.heading??0,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
 export function addBusPrediction(m,prior,at,previousAt){
@@ -65,7 +70,7 @@ export function addBusPrediction(m,prior,at,previousAt){
  if(m.atStop)return m;
  // Prefer the provider's next-stop ETA when the adjacent section is identified.
  const eta=m.nextStopEtaSeconds;
- if(match?.confirmedSection&&match.sign&&Number.isFinite(eta)&&eta>0&&eta<=1800&&Number.isFinite(at)){
+ if(match?.sign&&Number.isFinite(match.sectionEnd)&&Number.isFinite(eta)&&eta>0&&eta<=1800&&Number.isFinite(at)){
   const remaining=(match.sectionEnd-match.meters)*match.sign;
   const speed=remaining/eta,age=Math.max(0,(m.started-at)/1000);
   if(remaining>=3&&speed>=.15&&speed<=22&&age<=60&&age<eta){
@@ -82,24 +87,47 @@ export function addBusPrediction(m,prior,at,previousAt){
   }
  }
  if(eta===0)return m;
- if(!match||!old||old.data!==match.data||!match.sign||!Number.isFinite(match.sectionEnd)||dt<3||dt>120)return m;
- const travel=(match.meters-old.meters)*match.sign,speed=travel/dt;
+ if(dt<3||dt>120||!prior?.observedCoord)return m;
+ // Before a verified route arrives, use only the same connected road edge,
+ // measured velocity and a short time bound; never predict through a junction.
+ if(!match||!match.sign||!Number.isFinite(match.sectionEnd)){
+  const road=m.road,edge=road?.edge;
+  if(!edge||!m.headingKnown)return m;
+  const a=edge.a,b=edge.b,edgeHeading=bearing(a,b),sign=Math.abs(delta(edgeHeading,m.heading))<=45?1:Math.abs(delta(edgeHeading,m.heading))>=135?-1:0;
+  if(!sign||(edge.oneway&&edge.oneway!==sign))return m;
+  const prev=projectOnLine([a,b],prior.observedCoord),current=projectOnLine([a,b],m.observedCoord);
+  if(!prev||!current||prev.errorMeters>18||current.errorMeters>18)return m;
+  const speed=(current.meters-prev.meters)*sign/dt;
+  if(speed<.5||speed>22)return m;
+  const origin=sampleBusMotion(prior,m.started),projected=projectOnLine([a,b],origin.coordinates);
+  const initial=projected?.errorMeters<=12&&Math.abs(projected.meters-current.meters)<100?projected.meters:current.meters;
+  const length=lineLengthMeters([a,b]),remaining=sign>0?length-initial:initial;
+  const seconds=Math.min(18,Number.isFinite(eta)&&eta>0?eta:18),distance=Math.min(remaining,90,speed*seconds);
+  if(distance<1)return m;
+  return {...m,from:null,along:false,duration:0,roadPrediction:{coords:[a,b],fromMeters:initial,meters:initial+sign*distance,duration:distance/speed*1000,heading:(edgeHeading+(sign<0?180:0))%360}};
+ }
+ const projected=old?.data===match.data?old:projectOnLine(match.data.coords,prior.observedCoord);
+ if(!projected||projected.errorMeters>25)return m;
+ const travel=(match.meters-projected.meters)*match.sign,speed=travel/dt;
  const remaining=(match.sectionEnd-match.meters)*match.sign;
- if(speed<.8||speed>22||remaining<5||travel>1500)return m;
+ if(speed<.5||speed>22||remaining<3||travel>1500)return m;
  // Start at the already displayed point, rather than replaying the GPS jump.
  // Blend the observation error into the speed, and stop at the next known stop.
  const from=prior?sampleBusMotion(prior,m.started):null;
- const offset=from?.meters!=null?(from.meters-match.meters)*match.sign:0;
- if(Math.abs(offset)>150||from?.meters==null)return m;
- const initial=Math.max(0,Math.min(match.data.length,from.meters));
+ const origin=old?.data===match.data&&from?.meters!=null?from:from?projectOnLine(match.data.coords,from.coordinates):null;
+ const fromMeters=origin?.meters;
+ const offset=fromMeters!=null?(fromMeters-match.meters)*match.sign:0;
+ if(Math.abs(offset)>150||fromMeters==null||origin.errorMeters>20)return m;
+ const initial=Math.max(0,Math.min(match.data.length,fromMeters));
  const horizon=Math.min(30,Math.max(20,dt*1.25));
  const forward=Math.max(0,Math.min((match.sectionEnd-initial)*match.sign,240,speed*horizon-offset));
  if(forward<.5)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,initial),heading: tangent(match.data,initial,match.sign),match:{...match,meters:match.meters},holdMeters:initial};
  const displaySpeed=Math.min(22,speed*1.5,Math.max(speed*.35,speed-offset/8));
  return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+forward*match.sign,duration:Math.min(horizon,forward/displaySpeed)*1000}};
 }
-export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||0);}
+export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||m.roadPrediction?.duration||0);}
 export function sampleBusMotion(m,now){
+ if(m.roadPrediction){const p=m.roadPrediction,f=Math.min(1,Math.max(0,(now-m.started)/p.duration)),meters=p.fromMeters+(p.meters-p.fromMeters)*f;return {coordinates:linePointAtMeters(p.coords,meters),heading:p.heading,headingKnown:true,estimated:f>0};}
  if(m.prediction&&now>=m.started+m.duration){const f=Math.min(1,Math.max(0,(now-m.started-m.duration)/m.prediction.duration));const origin=m.prediction.fromMeters??m.match.meters;const meters=origin+(m.prediction.meters-origin)*f;return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,m.match.sign),headingKnown:true,estimated:f>0};}
  const f=m.duration>0?Math.max(0,Math.min(1,(now-m.started)/m.duration)):1;
  if(m.along&&m.from&&m.match){

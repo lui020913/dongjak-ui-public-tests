@@ -1,6 +1,6 @@
 import {TRAIN_ICON_SIZE_STOPS} from './train-lanes.js';
 import {createTrainBeamSprite} from './train-beams.js';
-import {neutralBusArt,topViewBusArt,busArtCategory,busRouteRoofLabel,BUS_ICON_SIZE,withBusHeadlights} from '../../live-bus-art.js';
+import {neutralBusArt,topViewBusArt,busArtCategory,busRouteRoofLabel,BUS_ICON_SIZE,withBusHeadlights,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
 export function interpolateStops(stops,z){
  if(z<=stops[0])return stops[1];for(let i=2;i<stops.length;i+=2)if(z<=stops[i])return stops[i-1]+(stops[i+1]-stops[i-1])*(z-stops[i-2])/(stops[i]-stops[i-2]);return stops.at(-1);
 }
@@ -39,12 +39,12 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
    if(!w||!h){clear();return false;}
    const next=[],center=map.getCenter?.();
    for(const f of collection.features){
-    const p=f.properties,metro=p.mode==='metro';if(zoom<(metro?metroMinZoom:busMinZoom))continue;
-    const pos=map.project(f.geometry.coordinates),scale=metro?interpolateStops(TRAIN_ICON_SIZE_STOPS,zoom):interpolateStops(BUS_ICON_SIZE.slice(3),zoom);
+    const p=f.properties,metro=p.mode==='metro';if(zoom<(metro?metroMinZoom:p.tracked?TRACKED_BUS_MIN_ZOOM:busMinZoom))continue;
+    const pos=map.project(f.geometry.coordinates),scale=metro?interpolateStops(TRAIN_ICON_SIZE_STOPS,zoom):interpolateStops((p.tracked?TRACKED_BUS_ICON_SIZE:BUS_ICON_SIZE).slice(3),zoom);
     if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||pos.x<-180||pos.x>w+180||pos.y<-180||pos.y>h+180)continue;
     const rot=(metro?(p.trainRotation||0):((p.headingKnown?p.heading:0)||0)-bearing)*Math.PI/180,offset=metro?(p.trainLaneOffset||0)*scale:0;
     const busId=zoom>=16?p.busIcon:p.busIconSmall,neutral=!busId||busId==='dj-live-bus-neutral';
-    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>{const category=busArtCategory(p.name,p.routeType),art=topViewBusArt(category,zoom>=16?busRouteRoofLabel(p.name):'',p.headingKnown,doc);return art&&p.headingKnown?withBusHeadlights(art,category):art;},4);
+    const image=metro?sprite(p.trainIcon,()=>trainSprite(p),3):neutral?sprite('bus-neutral',neutralBusArt,3):sprite(busId,()=>{const category=busArtCategory(p.name,p.routeType),art=topViewBusArt(category,busRouteRoofLabel(p.name),p.headingKnown,doc);return art?withBusHeadlights(art,category,p.headingKnown):art;},4);
     if(!image){clear();return false;}
     const beam=metro&&p.headingKnown?sprite('beam-'+p.trainFacing,()=>createTrainBeamSprite(p.trainFacing),3):null;
     next.push({f,x:pos.x-Math.sin(rot)*offset,y:pos.y+Math.cos(rot)*offset,scale,rot,image,beam,key:metro?p.trainIcon:busId});
