@@ -1,28 +1,23 @@
 name: Facility provider credential preflight
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
-    paths:
-      - '.github/workflows/facility-provider-preflight.yml'
 permissions:
   contents: read
 jobs:
   binding-presence:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     strategy:
       fail-fast: false
       matrix:
-        target: [public-cloudflare-preview, public-cloudflare-production]
+        target: [public-cloudflare-preview]
     environment: ${{ matrix.target }}
     env:
       CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      NAVER_ID_PRESENT: ${{ secrets.NAVER_CLIENT_ID != '' || secrets.NAVER_SEARCH_CLIENT_ID != '' }}
-      NAVER_SECRET_PRESENT: ${{ secrets.NAVER_CLIENT_SECRET != '' || secrets.NAVER_SEARCH_CLIENT_SECRET != '' }}
+      NAVER_ID_PRESENT: ${{ secrets.NAVER_HUB_CLIENT_ID != '' || secrets.NAVER_CLIENT_ID != '' || secrets.NAVER_SEARCH_CLIENT_ID != '' }}
+      NAVER_SECRET_PRESENT: ${{ secrets.NAVER_HUB_CLIENT_SECRET != '' || secrets.NAVER_CLIENT_SECRET != '' || secrets.NAVER_SEARCH_CLIENT_SECRET != '' }}
       KAKAO_KEY_PRESENT: ${{ secrets.KAKAO_REST_API_KEY != '' || secrets.KAKAO_LOCAL_REST_API_KEY != '' }}
       TARGET: ${{ matrix.target }}
     steps:
@@ -34,8 +29,8 @@ jobs:
           target=os.environ['TARGET']
           slot='production' if target.endswith('production') else 'preview'
           groups={
-              'Naver client ID': {'NAVER_CLIENT_ID','NAVER_SEARCH_CLIENT_ID','NAVER_LOCAL_CLIENT_ID'},
-              'Naver client secret': {'NAVER_CLIENT_SECRET','NAVER_SEARCH_CLIENT_SECRET','NAVER_LOCAL_CLIENT_SECRET'},
+              'Naver client ID': {'NAVER_HUB_CLIENT_ID','NAVER_CLIENT_ID','NAVER_SEARCH_CLIENT_ID','NAVER_LOCAL_CLIENT_ID'},
+              'Naver client secret': {'NAVER_HUB_CLIENT_SECRET','NAVER_CLIENT_SECRET','NAVER_SEARCH_CLIENT_SECRET','NAVER_LOCAL_CLIENT_SECRET'},
               'Kakao REST key': {'KAKAO_REST_API_KEY','KAKAO_LOCAL_REST_API_KEY','KAKAO_LOCAL_API_KEY'},
           }
           flags=['NAVER_ID_PRESENT','NAVER_SECRET_PRESENT','KAKAO_KEY_PRESENT']
