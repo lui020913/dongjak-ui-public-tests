@@ -4,6 +4,9 @@ export const SOURCES=Object.freeze([
   {id:'animal_pharmacy',service:'LOCALDATA_020302_DJ',label:'동물약국',category:'동물약국',priority:2},
   {id:'restaurant',service:'LOCALDATA_072404_DJ',label:'일반음식점',category:'음식점',priority:3},
   {id:'cafe',service:'LOCALDATA_072405_DJ',label:'휴게음식점',category:'카페·간식',priority:4},
+  {id:'hospital',service:'LOCALDATA_010101_DJ',label:'병원',category:'병원',priority:5},
+  {id:'clinic',service:'LOCALDATA_010102_DJ',label:'의원',category:'의원',priority:6},
+  {id:'bakery',service:'LOCALDATA_072218_DJ',label:'제과점영업',category:'제과점',priority:7},
 ]);
 export const PAGE_SIZE=1000;
 const RAD=Math.PI/180;
@@ -47,8 +50,10 @@ export function parseSeoulResponse(body,service){
  if(!value||typeof value!=='object')throw new Error('서울시 API 응답 형식 또는 서비스명을 확인해 주세요.');
  const code=value.RESULT?.CODE||'';
  if(code && !['INFO-000','INFO-200'].includes(code))throw new Error('서울시 API 오류: '+code);
- const total=Number(value.list_total_count||0);
+ if(value.list_total_count==null&&code!=='INFO-200')throw new Error('서울시 API 전체 건수 누락');
+ const total=Number(value.list_total_count??0);
  if(!Number.isSafeInteger(total)||total<0)throw new Error('서울시 API 전체 건수가 올바르지 않습니다.');
+ if(total>0&&!Array.isArray(value.row))throw new Error('서울시 API 행 목록 누락');
  return {total,rows:Array.isArray(value.row)?value.row:[],code};
 }
 const tidy=(v,n=180)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
@@ -61,6 +66,16 @@ export function isOperating(row){
 }
 export function normalizeSeoulPlace(row,def){
  if(!row||!isOperating(row))return null;
+ return normalizeLicenseLocation(row,def);
+}
+// A missing record, temporary suspension or unknown status is NOT a closure.
+export function normalizeClosedSeoulPlace(row,def){
+ if(!row||isOperating(row)||!/폐업/.test(String(row.TRDSTATENM||'')+' '+String(row.DTLSTATENM||'')))return null;
+ const p=normalizeLicenseLocation(row,def);
+ if(!p||!p.address)return null;
+ return {id:p.id,name:p.name,category:p.category,lng:p.lng,lat:p.lat,address:p.address};
+}
+function normalizeLicenseLocation(row,def){
  const name=tidy(row.BPLCNM,90),ref=tidy(row.MGTNO,130);
  if(!name||!ref)return null;
  const coords=korean1985ToWgs84(row.X,row.Y);

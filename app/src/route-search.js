@@ -39,7 +39,9 @@ export function normalizePlaceSearchResults(payload) {
     const category = osmKey === 'railway' || ['subway', 'station', 'halt'].includes(osmValue)
       ? '지하철·철도역'
       : osmValue.includes('bus') ? '버스정류장' : normalizeFacilityCategory(types[osmValue]||osmValue||'장소',rawName);
-    results.push({name, address, lng, lat, category:/[가-힣]/.test(category)||category==='AED'||category==='ATM'?category:'장소', label: name});
+    const place={name,registeredName:rawName,address,lng,lat,category:/[가-힣]/.test(category)||category==='AED'||category==='ATM'?category:'장소',label:name};
+    if(isUnavailableFacility(place))continue;
+    results.push(place);
   }
   return results.slice(0, 8);
 }

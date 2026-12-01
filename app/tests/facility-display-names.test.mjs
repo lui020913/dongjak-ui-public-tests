@@ -117,3 +117,21 @@ test('one availability gate blocks stale raw and cached police identities, not v
  assert.deepEqual(normalizePlaceSearchResults({features:names.map(name=>({geometry:{type:'Point',coordinates:[126.95,37.5]},properties:{name,osm_key:'amenity',osm_value:'police'}}))}).map(p=>p.name),['상도지구대']);
  assert.deepEqual(normalizeNamedOsm({elements:[{type:'node',id:1,lon:126.95,lat:37.5,tags:{name:'상도5치안센터',amenity:'police'}}]},'상도5치안센터'),[]);
 });
+
+
+test('Noryangjin legacy pharmacy name resolves to the corroborated current name',()=>{
+ const p=normalizeFacilityRecord({name:'신천지약국',category:'약국'});
+ assert.equal(p.name,'찬솔약국');
+ assert.equal(p.registeredName,'신천지약국');
+ assert.ok(facilitySearchTerms('신천지약국').includes('찬솔약국'));
+ assert.ok(verifiedFacilityLabelExpression(['get','name']).includes('찬솔약국'));
+});
+test('cross-source contact matching requires exact phone, type and proximity',async()=>{
+ const {sameFacilityContact}=await import('../src/facility-display-names.js');
+ const a={name:'기존상호',category:'약국',phone:'02-123-4567',lng:126.95,lat:37.49};
+ const b={...a,name:'신규상호',phone:'021234567',lng:126.95004};
+ assert.equal(sameFacilityContact(a,b),true);
+ assert.equal(sameFacilityContact(a,{...b,phone:''}),false);
+ assert.equal(sameFacilityContact(a,{...b,category:'의원'}),false);
+ assert.equal(sameFacilityContact(a,{...b,lng:126.951}),false);
+});

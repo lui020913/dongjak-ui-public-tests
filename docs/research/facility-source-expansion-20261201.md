@@ -1,0 +1,6 @@
+# Facility source expansion and search integration — 2026-12-01
+- Official source docs: https://data.dongjak.go.kr/openinf/openapiview.jsp?infId=OA-16178 (hospital LOCALDATA_010101_DJ), https://data.dongjak.go.kr/openinf/openapiview.jsp?infId=OA-16233 (clinic LOCALDATA_010102_DJ), https://data.dongjak.go.kr/openinf/openapiview.jsp?infId=OA-18421 (bakery LOCALDATA_072218_DJ). Each is documented EPSG:5174 and three-day-lag data. Actual keyed requests remain to be verified.
+- Adds categories to scheduled sync, read API and viewport layers. Search queries opt into bounded explicit closure evidence; cache holds at most three recent snapshots, expires after 120s, and checks active veto. Shared gate applies to records with sufficient identity fields in normal map search, Photon, OSM named fallback and safety layer generation. No extra provider calls on frame/keystroke. Existing offline fallback unchanged.
+- Bare vector tiles lacking address cannot safely be suppressed based on name alone; keep these visible until identity-rich tile data is regenerated. Already loaded safety layers are not force-reloaded; full global tile/search coverage remains incomplete.
+- No NAVER bulk import, no Kakao.
+- Before live migration deploy, verify SQL transaction on scratch D1, live keyed source coverage, exact app CI and production release guards.

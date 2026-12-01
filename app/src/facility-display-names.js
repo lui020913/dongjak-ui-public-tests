@@ -1,3 +1,4 @@
+import {isCachedClosedFacility} from './facility-closure-evidence.js';
 import {verifiedDisplayName,verifiedNameAliases,verifiedPlaceRecord} from './verified-place-directory.js';
 /** Shared display aliases for verified retail brands. Never overwrite source records.
  * Restrict operator-only aliases to matching business types; do not infer a branch from its address.
@@ -31,6 +32,7 @@ export function isUnverifiedPoliceFacility(name){
 export function isUnavailableFacility(place){
  const names=typeof place==='string'?[place]:[place?.name,place?.registeredName];
  if(names.some(n=>isFormerPoliceFacility(n)||isUnverifiedPoliceFacility(n)))return true;
+ if(typeof place==='object'&&place&&isCachedClosedFacility({...place,category:place.category||place.type}))return true;
  return typeof place==='object'&&[place?.category,place?.type].some(v=>['운영 종료 시설','운영 미확인 시설'].includes(String(v||'').trim()));
 }
 export function facilityDisplayType(value,name=''){
@@ -86,6 +88,17 @@ export function facilityOsmCategory(tags={},fallback='일반시설'){
 }
 // Only merge a normalized name with close coordinates; never merge facilities
 // merely because their categories match. Protect branches and unrelated nearby POIs.
+// A shared, conservative cross-source match: never merge unrelated nearby
+// businesses merely by category or building. Require the same phone, category,
+// and very close coordinates when the names differ.
+export function sameFacilityContact(a,b){
+ const x=normalizeFacilityRecord(a),y=normalizeFacilityRecord(b);
+ const phone=p=>String(p?.phone||'').replace(/\D/g,'');
+ if(!x.name||!y.name||!x.category||x.category!==y.category||genericType.has(x.category)||phone(x).length<9||phone(x)!==phone(y))return false;
+ const coords=[a?.lng,a?.lat,b?.lng,b?.lat];if(coords.some(v=>v==null||!Number.isFinite(Number(v))))return false;
+ const [ax,ay,bx,by]=coords.map(Number);
+ return Math.hypot((ax-bx)*111195*Math.cos((ay+by)*Math.PI/360),(ay-by)*111195)<=15;
+}
 export function sameFacility(a,b){
  const x=normalizeFacilityRecord(a),y=normalizeFacilityRecord(b);
  if(!x.name||!y.name||!fold(x.name)||fold(x.name)!==fold(y.name))return false;
