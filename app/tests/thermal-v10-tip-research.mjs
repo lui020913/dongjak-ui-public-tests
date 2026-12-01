@@ -7,7 +7,7 @@ const policy=html.match(/\/\* DJ_INTERACTION_FOCUS_START \*\/([\s\S]*?)\/\* DJ_I
 assert.ok(policy);
 const css=['style.css','v840-coordinated-ui.css','v854-integrated-ui.css','v869-safety-home-tip.css','map-search-refinement.css'].map(p=>read('../src/'+p)).join('\n')+'\n'+read('../src/mobile-next.css');
 const idleHelpers=read('../src/idle-ui-work.mjs').replaceAll('export function','function');
-const tipJS=idleHelpers+'\n'+read('../src/gpu-lab.mjs').replaceAll('export function','function')+'\n'+read('../src/v854-tip-marquee.js').replace("import {gpuLabFlags} from './gpu-lab.mjs';",'').replace("import {setClassIfChanged} from './idle-ui-work.mjs';",'').replace('export function','function');
+const tipJS=idleHelpers+'\n'+read('../src/v854-tip-marquee.js').replace("import {setClassIfChanged} from './idle-ui-work.mjs';",'').replace('export function','function');
 const fadeJS=read('../src/map-toolbar-crossfade.js').replace('export function','function');
 for(const engine of [chromium,webkit]){
  const browser=await engine.launch();
