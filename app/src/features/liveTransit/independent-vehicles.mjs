@@ -37,6 +37,8 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
    if(atlasChanged)sprites.clear();
    const zoom=map.getZoom(),size=map.getCanvas?.(),w=size?.clientWidth||parent.clientWidth,h=size?.clientHeight||parent.clientHeight,dpr=map.getPixelRatio?.()||1,bearing=map.getBearing?.()||0;
    if(!w||!h){clear();return false;}
+   // Do not allocate a full-screen DPR canvas when no vehicle is visible.
+   // Retain the native-source suppression contract (true = canvas owner).
    const next=[],center=map.getCenter?.();
    for(const f of collection.features){
     const p=f.properties,metro=p.mode==='metro';if(zoom<(metro?metroMinZoom:p.tracked?TRACKED_BUS_MIN_ZOOM:busMinZoom))continue;
@@ -49,6 +51,7 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
     const beam=metro&&p.headingKnown?sprite('beam-'+p.trainFacing,()=>createTrainBeamSprite(p.trainFacing),3):null;
     next.push({f,x:pos.x-Math.sin(rot)*offset,y:pos.y+Math.cos(rot)*offset,scale,rot,image,beam,key:metro?p.trainIcon:busId});
    }
+   if(!next.length){if(active&&hits.length){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}hits=[];signature='';cameraSignature='';active=true;if(!canvas.hidden)canvas.hidden=true;return true;}
    const cameraKey=JSON.stringify([w,h,dpr,zoom,center?.lng,center?.lat,bearing]);
    const key=JSON.stringify([cameraKey,next.map(vehiclePaintKey)]);
    if(active&&!atlasChanged&&signature===key)return true;
@@ -63,7 +66,7 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
    const visible=partial?next.filter(n=>vehicleIntersects(n,region)):next;
    try{for(const n of visible)if(n.beam)paint(n,n.beam,interpolateStops([11,.75,13.2,.9,15.5,1,18,1,22,1],zoom));
    for(const n of visible)paint(n,n.image);}finally{ctx.restore();}
-   hits=next;signature=key;cameraSignature=cameraKey;active=true;canvas.hidden=!next.length;
+   hits=next;signature=key;cameraSignature=cameraKey;active=true;if(canvas.hidden)canvas.hidden=false;
    map.fire?.('dongjak:lab-vehicle-frame');return true;
   }catch{failed=true;clear();return false;}
  }

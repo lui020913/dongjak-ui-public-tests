@@ -369,7 +369,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       busObservations=updateBusObservations(next.bus,busObservations);
       payload=next;lastUpdate=Date.now();if(opts.streamBuses){busIndex=indexBusCells(next.bus||[]);updateBusStream(true);}else updateBusMotion(next.bus,lastUpdate);render(true);clearTimeout(rendering);rendering=0;scheduleRender();
       const items=calculate(Date.now(),true).features;
-      const node=map.getContainer?.();if(node?.dataset){const motions=[...busMotions.values()];node.dataset.djLiveBusDiagnostics=JSON.stringify({feed:next.bus?.length||0,visible:streamRows.length,active:motions.filter(m=>busMotionActive(m,Date.now())).length,routeMatched:motions.filter(m=>m.match).length,predicted:motions.filter(m=>m.prediction||m.roadPrediction).length,atStop:motions.filter(m=>m.atStop).length,latestObservation:Math.max(0,...motions.map(m=>Number(m.observedAt)||0))});}
+      const node=map.getContainer?.();if(opts.renderDiagnostics!==false&&node?.dataset){const motions=[...busMotions.values()];node.dataset.djLiveBusDiagnostics=JSON.stringify({feed:next.bus?.length||0,visible:streamRows.length,active:motions.filter(m=>busMotionActive(m,Date.now())).length,routeMatched:motions.filter(m=>m.match).length,predicted:motions.filter(m=>m.prediction||m.roadPrediction).length,atStop:motions.filter(m=>m.atStop).length,latestObservation:Math.max(0,...motions.map(m=>Number(m.observedAt)||0))});}
       emit({status:'ok',metro:items.filter(f=>f.properties.mode==='metro').length,
         bus:items.filter(f=>f.properties.mode==='bus').length,warnings:next.warnings||[],availability:next.availability||{},quotaUntil:quotaActive()?metroQuotaUntil:0});
     }catch(e){if(request===ac&&started&&!destroyed)emit({status:'error',error:String(e?.message||e),quotaUntil:quotaActive()?metroQuotaUntil:0});}finally{clearTimeout(timeout);if(request===ac)request=null;}
@@ -395,7 +395,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     try{
       const rendered=independentActive?[]:map.queryRenderedFeatures({layers:[LIVE_METRO_LAYER]});
       const count=String(independentActive?independent.count('metro'):new Set(rendered.map(f=>f.properties.id)).size);if(node.dataset.djLiveTrainRendered!==count)node.dataset.djLiveTrainRendered=count;
-      node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getDisplayedRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
+      if(opts.renderDiagnostics!==false)node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getDisplayedRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
     }catch{}
   }
   const onIdle=()=>{
@@ -436,7 +436,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     scheduleRender();
     poll=setInterval(()=>{if(!opts.streamBuses)void refresh();else if(visible.metro)void refresh('metro');},pollMs);if(opts.streamBuses)busPoll=setInterval(()=>{if(visible.bus&&busFeedReady())void refresh('bus');},20000);void refresh();
   }
-  function stop(){started=false;request?.abort();request=null;clearTimeout(rendering);rendering=0;clearInterval(poll);clearInterval(busPoll);renderGeneration++;renderPending=false;wasBelowVisibleZoom=false;
+  function stop(){if(!started&&!payload&&!display.features.length&&!request&&!rendering&&!poll&&!busPoll)return;started=false;request?.abort();request=null;clearTimeout(rendering);rendering=0;clearInterval(poll);clearInterval(busPoll);poll=busPoll=0;renderGeneration++;renderPending=false;wasBelowVisibleZoom=false;
     map.off?.('style.load',onStyleReload);map.off?.('idle',onIdle);map.off?.('render',measureRenderedTrains);map.off?.('click',handleMapClick);map.off?.('zoom',onZoom);map.off?.('zoomend',onZoomEnd);map.off?.('move',onCamera);map.off?.('moveend',onCameraEnd);
     if(opts.streamBuses){map.off?.('moveend',onBusMoveEnd);map.off?.('dongjak:bus-selection-change',onBusSelection);}
     independent?.clear();independentActive=false;

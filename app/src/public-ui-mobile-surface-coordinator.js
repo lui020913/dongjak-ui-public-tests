@@ -1,3 +1,4 @@
+import {setAttributeIfChanged,setHiddenIfChanged,rendererOnlyMutation} from './idle-ui-work.mjs';
 /**
  * Review candidate, not automatically imported by the Production bridge.
  * Local presentation only: no API calls, data, authentication, or location reads.
@@ -120,10 +121,10 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
         schedule();
       });
     }
-    mapOptionsButton.classList.add('dj-v794-tool','dj832-native');
-    mapOptionsButton.dataset.dj832Label='지도 옵션';
+    if(!mapOptionsButton.classList.contains('dj-v794-tool')||!mapOptionsButton.classList.contains('dj832-native'))mapOptionsButton.classList.add('dj-v794-tool','dj832-native');
+    setAttributeIfChanged(mapOptionsButton,'data-dj832-label','지도 옵션');
     const open=app.classList.contains('map-controls-open');
-    mapOptionsButton.dataset.active=open?'true':'false';
+    setAttributeIfChanged(mapOptionsButton,'data-active',open);
     if(mapOptionsButton.getAttribute('aria-expanded')!==String(open))mapOptionsButton.setAttribute('aria-expanded',String(open));
     const night=doc.getElementById('dj-v794-night');
     const expectedNext=night?.parentElement===scroller?night.nextSibling:null;
@@ -207,7 +208,7 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
         // Native scale docking owns both rows. This module only positions the
         // dismiss button against the actual TIP rectangle, never competing
         // for scale/TIP coordinates or altering the measured distance.
-        const close=ensureTipClose();close.hidden=false;
+        const close=ensureTipClose();setHiddenIfChanged(close,false);
         important(close,'position','fixed');important(close,'top',Math.round(tipRect.top+(tipRect.height-34)/2)+'px');
         important(close,'right',Math.round(Math.max(0,win.innerWidth-tipRect.right)+7)+'px');important(close,'left','auto');
         important(close,'width','34px');important(close,'height','34px');
@@ -217,7 +218,7 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
     }else{
       if(scale&&scale.dataset.djUserHudOffset){scale.style.removeProperty('translate');delete scale.dataset.djUserHudOffset;}
       set('--dj-user-tip-left',null);set('--dj-user-tip-bottom',null);
-      if(tipClose)tipClose.hidden=true;
+      setHiddenIfChanged(tipClose,true);
     }
     // The native nearby-information sheet already owns permission/error/results.
     // Do not leave a generic explanatory surface on top of it.
@@ -247,7 +248,7 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
   if(win.ResizeObserver){resize=new win.ResizeObserver(schedule);resize.observe(nav);}
   if(win.MutationObserver){
     observer=new win.MutationObserver(mutations=>{
-      if(mutations.some(m=>m.type==='childList'||m.attributeName==='hidden'||(m.target===app&&m.attributeName==='data-tab')))schedule();
+      if(mutations.some(m=>!rendererOnlyMutation(m)&&(m.type==='childList'||m.attributeName==='hidden'||(m.target===app&&m.attributeName==='data-tab'))))schedule();
     });
     observer.observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-tab']});
   }

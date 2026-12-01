@@ -1,3 +1,4 @@
+import {setAttributeIfChanged} from '../../idle-ui-work.mjs';
 import {METRO_QUOTA_NOTICE} from './quota-state.js';
 /** v8.2.7 integration with the EXISTING Dongjak MapLibre map and verified station geometry. */
 import {railGeojson,stationsGeojson,FIXED_RAIL_STATION_ORDER} from '../../fixed-rail-data.js';
@@ -200,8 +201,8 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     const active=isMap&&!document.hidden&&(state.metro||state.bus);
     const allowMetro=state.metro&&app.dataset.baseMetro!=='off';
     const allowBus=state.bus&&app.dataset.baseBus!=='off';
-    btnMetro?.setAttribute('aria-pressed',String(state.metro));
-    btnBus?.setAttribute('aria-pressed',String(state.bus));
+    setAttributeIfChanged(btnMetro,'aria-pressed',state.metro);
+    setAttributeIfChanged(btnBus,'aria-pressed',state.bus);
     overlay.setModes({metro:allowMetro,bus:allowBus});
     if(active&&(allowMetro||allowBus))overlay.start();else overlay.stop();
     if(!state.metro&&!state.bus)setStatus('기본 OFF · 켜면 약 60초마다 공식 API 조회');
