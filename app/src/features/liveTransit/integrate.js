@@ -209,7 +209,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBo
     const allowBus=state.bus&&app.dataset.baseBus!=='off';
     setAttributeIfChanged(btnMetro,'aria-pressed',state.metro);
     setAttributeIfChanged(btnBus,'aria-pressed',state.bus);
-    if(!allowBus||!isMap)popupTracker.closeBus();
+    if(!isMap||!allowBus&&popupTracker.getTrackedBusRoute())popupTracker.closeBus();
     overlay.setModes({metro:allowMetro,bus:allowBus});
     if(active&&(allowMetro||allowBus))overlay.start();else overlay.stop();
     if(!state.metro&&!state.bus)setStatus('기본 OFF · 켜면 약 60초마다 공식 API 조회');
