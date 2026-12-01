@@ -17,12 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6d2b3e6b918c54bd41b6f864c0fece44bb8654d3
+          ref: 509d52998dd57ffbef8755735bc91618f9da687e
           path: baseline
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: d845b4903b73659e63e09a8d0051c62d2e361980
+          ref: 5ffbcd9e6fe30ec0bd55a6c7d80f0c0e15eff3c5
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v4
