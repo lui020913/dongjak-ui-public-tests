@@ -3,7 +3,7 @@ export function installRenderWorkProbe(map){
  const counts=Object.create(null),sources=new Map(),undo=[];
  const add=(key,amount=1)=>{counts[key]=(counts[key]||0)+amount;};
  const byteLength=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:ArrayBuffer.isView(value)||value instanceof ArrayBuffer?value.byteLength:0;
- const bufferBytes=(key,args)=>{const offset=key==='bufferData'?1:2,value=args[offset];let n=byteLength(value);if(ArrayBuffer.isView(value)&&Number.isFinite(args[offset+2])&&args[offset+2]>0)n=args[offset+2]*(value.BYTES_PER_ELEMENT||1);else if(ArrayBuffer.isView(value)&&Number.isFinite(args[offset+1])&&args[offset+1]>0&&key==='bufferSubData')n=Math.max(0,n-args[offset+1]*(value.BYTES_PER_ELEMENT||1));return n;};
+ const bufferBytes=(key,args)=>{const value=args[key==='bufferData'?1:2],offset=args[3],length=args[4];const n=byteLength(value);if(!ArrayBuffer.isView(value))return n;const unit=value.BYTES_PER_ELEMENT||1,remaining=Math.max(0,n-(Number.isFinite(offset)&&offset>0?offset*unit:0));return Number.isFinite(length)&&length>0?Math.min(remaining,length*unit):remaining;};
  const events=['styledata','sourcedata','idle','dongjak:selected-bus-frame'];
  for(const event of events){
    const listener=e=>{add(event);if(event==='sourcedata'&&e?.sourceId){const key=String(e.sourceId);if(sources.has(key)||sources.size<32)sources.set(key,(sources.get(key)||0)+1);else add('otherSourceEvents');}};
