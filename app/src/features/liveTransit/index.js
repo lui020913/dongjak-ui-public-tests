@@ -275,7 +275,9 @@ export function attachLiveTransitOverlay(map,opts={}){
       }
       if(f.properties.mode==='bus'){
         const observation=busObservations.get(f.properties.id);
-        f.properties.heading=road?.heading??sampled?.heading??observation?.heading??0;
+        const axis=road?.heading??sampled?.heading??observation?.heading??priorById.get(f.properties.id)?.heading??0;
+         const reference=sampled?.heading??priorById.get(f.properties.id)?.heading;
+         f.properties.heading=road&&!road.headingKnown&&Number.isFinite(reference)&&Math.abs(((axis-reference+540)%360)-180)>90?(axis+180)%360:axis;
         f.properties.headingKnown=Boolean(sampled?.headingKnown||observation?.headingKnown||road?.headingKnown);
         f.properties.tracked=f.properties.id===trackedBusId();
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내':'실측 GPS · 노선 및 도로 보정';}

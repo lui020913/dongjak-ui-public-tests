@@ -58,11 +58,16 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const observedCoord=coord;
  const road=props.roadIndex?.matchVehicle(coord,props.headingKnown?props.heading:null,25);
  const inferredHeading=props.headingKnown?props.heading:road?.edge?.oneway?((road.heading+(road.edge.oneway===-1?180:0))%360):null;
+ // Road axis is usable for drawing even when forward travel is unknown.
+ // Keep directional certainty separate so an ambiguous axis cannot enable prediction.
+ const axis=match?.heading??road?.heading;
+ const reference=Number.isFinite(inferredHeading)?inferredHeading:from?.heading;
+ const visualHeading=Number.isFinite(axis)?(Number.isFinite(reference)&&Math.abs(delta(axis,reference))>90?(axis+180)%360:axis):inferredHeading??from?.heading??0;
  const projected=match&&from?projectOnLine(match.data.coords,from.coordinates):null;
  const fromMeters=prior?.match?.data===match?.data&&from?.meters!=null?from.meters:projected?.errorMeters<=15?projected.meters:null;
  const along=match&&fromMeters!=null&&Math.abs(match.meters-fromMeters)<=1000;
  const animate=from&&distance>=1&&distance<=1000&&(along||distance<=300);
- return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.headingKnown?match.heading:inferredHeading??match?.heading??0,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
+ return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?duration:0,heading:match?.headingKnown?match.heading:visualHeading,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
 export function addBusPrediction(m,prior,at,previousAt){
