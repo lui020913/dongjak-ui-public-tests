@@ -1,0 +1,116 @@
+name: Thermal v8-v10 paired workload and covered map QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-v8-v10-paired.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-v8-v10-paired-20261201'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 35
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4de2601a1bff09a7248a953dce85f1f7e5127eca
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 27664a67a22ebe2f36dee8453cfdf851b7ffca43
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build exact revisions with QA-only map access
+        run: |
+          set -eu
+          for variant in baseline candidate; do
+            cd "$GITHUB_WORKSPACE/$variant/app"
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='src/main.js';let s=readFileSync(p,'utf8');
+          for(const [a,b] of [
+           ['installSolidMapLines(map);','globalThis.__qaMap=map;\ninstallSolidMapLines(map);'],
+           ['try{installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}','try{globalThis.__qaLive=installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice:toast,renderLab:djRenderLab});}']
+          ]){if(s.split(a).length!==2)throw Error('QA anchor drift');s=s.replace(a,b);}
+          writeFileSync(p,s);
+          const q='src/transport-map.js',source=readFileSync(q,'utf8'),anchor='  const resetBusRoutePreview=()=>{';
+          if(source.split(anchor).length!==2)throw Error('QA bus anchor drift');
+          writeFileSync(q,source.replace(anchor,'  globalThis.__qaBus=busRouteOverlay;\n'+anchor));
+          NODE
+            npm ci --no-audit --no-fund
+            npm run build
+          done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps chromium
+      - name: Compare identical viewport, active train and fully opaque composer
+        working-directory: candidate/app
+        run: |
+          set -eu
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite preview --host 127.0.0.1 --port 4195 --strictPort) >/tmp/v7-baseline.log 2>&1 &
+          (npx vite preview --host 127.0.0.1 --port 4196 --strictPort) >/tmp/v7-candidate.log 2>&1 &
+          for port in 4195 4196; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const report=[];
+          async function sample(variant,port,round){
+           const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block'});
+           await ctx.addInitScript(()=>{
+            localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:true,bus:false}));
+            let calls=0,records=0,targets={},observers={};const Native=MutationObserver;
+            window.MutationObserver=class extends Native{constructor(cb){const owner=String(new Error().stack).split(String.fromCharCode(10)).slice(2,5).join(' ').slice(0,350);super((rs,o)=>{calls++;records+=rs.length;observers[owner]=(observers[owner]||0)+1;for(const r of rs){const n=r.target,tag=(n.id||n.tagName||n.nodeName)+' '+(typeof n.className==='string'?n.className.slice(0,100):'')+' '+r.type+' '+(r.attributeName||'');targets[tag]=(targets[tag]||0)+1;}return cb(rs,o);});}};
+            window.__v7Mutations=()=>({calls,records});
+            window.__v7MutationTrace=()=>{const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,25);const out={targets:top(targets),observers:top(observers)};targets={};observers={};return out;};
+           });
+           await ctx.route('**/api/transport/live-vehicles*',route=>{const now=new Date().toISOString();return route.fulfill({json:{ok:true,metro:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:'2',observedAt:now,eventAt:now}],bus:[],warnings:[],availability:{metro:true}}});});
+           const routeId='100100112',coords=[[126.9468,37.502834],[126.9474,37.502834],[126.9482,37.502834],[126.9492,37.502834]],stops=[{seq:1,stationId:'1',name:'QA A',lng:coords[0][0],lat:coords[0][1]},{seq:2,stationId:'2',name:'QA B',lng:coords[3][0],lat:coords[3][1]}];
+           await ctx.route('**/api/transport/bus/route-path*',route=>route.fulfill({json:{ok:true,routeId,coordinates:coords,stops}}));
+           await ctx.route('**/api/transport/live-vehicles*',route=>{const now=new Date().toISOString(),url=new URL(route.request().url());const bus=url.searchParams.get('routeId')===routeId?[{id:'qa-selected-bus',routeId,longitude:126.9471,latitude:37.502834,observedAt:now,receivedAt:now,sectionOrder:1,nextStopId:'2',nextStopEtaSeconds:90,atStop:false,vehicleNumber:'0001'}]:[];return route.fulfill({json:{ok:true,metro:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:'2',observedAt:now,eventAt:now}],bus,warnings:[],availability:{metro:true,bus:true}}});});
+           const page=await ctx.newPage();
+           try{
+            await page.goto('http://127.0.0.1:'+port+'/',{waitUntil:'domcontentloaded',timeout:60000});
+            const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});if(await menu.isVisible())await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();
+            const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+            await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+            if(await startup.isVisible()&&await next.isVisible())await next.click();await startup.waitFor({state:'hidden',timeout:45000});
+            const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();await onboarding.waitFor({state:'hidden',timeout:45000});
+            await page.waitForFunction(()=>window.__qaMap&&window.__qaLive?.overlay&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+            await page.evaluate(()=>{const m=__qaMap;m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};m.jumpTo({center:[126.94791,37.502834],zoom:15.5,pitch:0,bearing:0});});
+            await page.waitForFunction(()=>__qaMap.isStyleLoaded()&&__qaMap.areTilesLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+            await page.evaluate(()=>__qaLive.overlay.refresh());await page.waitForFunction(()=>__qaLive.overlay.getStatus().features>0,{},{timeout:60000});
+            await page.waitForFunction(()=>window.__qaBus,{},{timeout:30000});
+            await page.evaluate(async()=>{await __qaBus.select({routeId:'100100112',route:'150',routeType:3});__qaBus.setMapVisible(true);});
+            await page.waitForFunction(()=>__qaBus.getRouteVehicles().length>0,{},{timeout:30000});
+            await page.evaluate(()=>{let frames=0,vehicleFrames=0,selectedFrames=0,selectedWrites=0;const source=__qaMap.getSource('dj-selected-bus-route-vehicles'),original=source.setData.bind(source);source.setData=(...args)=>{selectedWrites++;return original(...args);};__qaMap.on('render',()=>frames++);__qaMap.on('dongjak:lab-vehicle-frame',()=>vehicleFrames++);__qaMap.on('dongjak:selected-bus-frame',()=>selectedFrames++);window.__v7Snapshot=()=>({frames,vehicleFrames,selectedFrames,selectedWrites,...__v7Mutations(),dpr:__qaMap.getPixelRatio(),zoom:__qaMap.getZoom(),pitch:__qaMap.getPitch(),features:__qaLive.overlay.getStatus().features,buses:__qaBus.getRouteVehicles().length});});
+            const windowSample=async(label)=>{await page.evaluate(()=>__v7MutationTrace());const a=await page.evaluate(()=>__v7Snapshot());await page.waitForTimeout(5000);const b=await page.evaluate(()=>__v7Snapshot());assert.equal(b.dpr,3);assert.ok(b.features>0);assert.ok(b.buses>0);const delta=Object.fromEntries(['frames','vehicleFrames','selectedFrames','selectedWrites','calls','records'].map(k=>[k,b[k]-a[k]]));const trace=await page.evaluate(()=>__v7MutationTrace());console.log('V7_MUTATION_TRACE',JSON.stringify({variant,label,...trace}));report.push({variant,round,label,...delta,zoom:b.zoom,pitch:b.pitch,dpr:b.dpr,features:b.features,trace});};
+            await windowSample('moving-train');
+            const reportButton=page.locator('#djNext-report');await reportButton.click({timeout:20000});
+            const portal=page.locator('#dj-community-editor-portal');await portal.waitFor({state:'visible'});await page.waitForFunction(()=>{const p=document.getElementById('dj-community-editor-portal');return p&&!p.hidden&&!p.dataset.composeMotion&&Number(getComputedStyle(p).opacity)>.99;});
+            await windowSample('covered');
+            await portal.locator('#community-compose-close').click();await portal.waitFor({state:'hidden'});await page.waitForFunction(()=>document.getElementById('app').dataset.tab==='map');await windowSample('resumed');
+            await page.evaluate(()=>__qaMap.jumpTo({pitch:45,zoom:17.8}));await page.waitForFunction(()=>__qaMap.isStyleLoaded()&&__qaMap.areTilesLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+            const pitched=await page.evaluate(()=>{const m=__qaMap;const layers=m.getStyle().layers.filter(l=>l.type==='fill-extrusion'&&m.getLayoutProperty(l.id,'visibility')!=='none').map(l=>l.id);return {pitch:m.getPitch(),dpr:m.getPixelRatio(),layers:layers.length,rendered:layers.length?m.queryRenderedFeatures({layers}).length:0};});report.push({variant,round,label:'pitched-buildings',...pitched});assert.equal(pitched.pitch,45);assert.equal(pitched.dpr,3);assert.ok(pitched.rendered>0,'actual extrusion visible');
+           }finally{await ctx.close();}
+          }
+          try{for(let round=1;round<=2;round++){for(const [variant,port] of (round===1?[['baseline',4195],['candidate',4196]]:[['candidate',4196],['baseline',4195]]))await sample(variant,port,round);}console.log('THERMAL_V8_V10_PAIRED',JSON.stringify(report));for(let round=1;round<=2;round++){const a=report.find(x=>x.round===round&&x.variant==='baseline'&&x.label==='covered'),b=report.find(x=>x.round===round&&x.variant==='candidate'&&x.label==='covered'),c=report.find(x=>x.round===round&&x.variant==='candidate'&&x.label==='resumed');assert.ok(a.selectedFrames>0,'baseline selected route must be moving');assert.equal(b.selectedWrites,0,'fully covered selected route should not write vehicle source');assert.equal(b.selectedFrames,0,'fully covered selected route should not draw');assert.ok(c.selectedFrames>0,'selected route rendering must resume');}}
+          finally{mkdirSync('../../thermal-v8-v10-evidence',{recursive:true});writeFileSync('../../thermal-v8-v10-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-v8-v10-paired-evidence
+          path: thermal-v8-v10-evidence/
+          retention-days: 7
