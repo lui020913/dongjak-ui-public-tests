@@ -32,7 +32,7 @@ import {fetchOfficialRailPaths,withMappedLine4} from './rail-official-shapes.js'
 import {setDisplayedRailPaths} from './features/liveTransit/geometry.js';
 import {isMedianBusStopName,medianStopBaseName,busStopDisplayName} from './median-bus-stops.js';
 import {busCoverageSamples} from './bus-coverage-grid.js';
-import {deduplicateBusStops,representedNativeBusStops,nativeBusFallbackNeeded,selectBusMarkerInventory,busTileFallbackFilter,busFilterInsideDistrict,busFilterNearDistrict,BUS_BORDER_BUFFER_METERS} from './bus-stop-dedup.js';
+import {deduplicateBusStops,representedNativeBusStops,nativeBusFallbackNeeded,selectBusMarkerInventory,busTileFallbackFilter,busFilterInsideDistrict,busFilterNearDistrict,BUS_BORDER_BUFFER_METERS,nativeBusRenderFilter} from './bus-stop-dedup.js';
 import {busDisplayGrouping,BUS_GROUP_SPLIT_ZOOM,BUS_GROUP_EXPAND_ZOOM} from './bus-display-grouping.mjs';
 import {createStreamArrivalFade,streamOpacity} from './map-stream-arrivals.mjs';
 import {officialStaticBusPlaces} from './static-bus-stops.js';
@@ -1195,9 +1195,9 @@ export function installBasemapBusStopFallback(map,districtGeometry=null){
   if(!poi)return false;
   try{
     const layer={id,type:'symbol',source:poi.source,'source-layer':'poi',minzoom:15.5,
-      filter:busFilterInsideDistrict(
+      filter:nativeBusRenderFilter(busFilterInsideDistrict(
         ['any',['==',['get','class'],'bus'],['==',['get','subclass'],'bus_stop'],['==',['get','subclass'],'bus_station']],
-        districtGeometry),
+        districtGeometry)),
       layout:{'icon-image':'dj-bus-blue-marker',
         'icon-size':['interpolate',['linear'],['zoom'],16.4,0.262,18.2,0.331,20,0.393],
         'icon-allow-overlap':true,'icon-ignore-placement':true,'icon-padding':1,
@@ -1947,7 +1947,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
     if(!fallbackNeeded||currentVisibleBusStops.length>0){
       // Never display the native POI and its imported GeoJSON copy together,
       // even when the tile has no feature ID or its position has shifted.
-      const hidden=['==',1,0],signature=JSON.stringify(hidden);
+      const hidden=nativeBusRenderFilter(['==',1,0]),signature=JSON.stringify(hidden);
       if(map.getLayoutProperty?.('dj-basemap-bus-pictogram','visibility')!=='none')map.setLayoutProperty?.('dj-basemap-bus-pictogram','visibility','none');
       if(lastTileFallbackFilter!==signature||JSON.stringify(map.getFilter?.('dj-basemap-bus-pictogram'))!==signature){
         try{map.setFilter('dj-basemap-bus-pictogram',hidden);lastTileFallbackFilter=signature;lastFallbackInventory='';}catch(error){console.debug('[정류장 단일 표시]',error?.message||error);}
@@ -1964,7 +1964,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
     if(inventory===lastFallbackInventory&&JSON.stringify(map.getFilter?.('dj-basemap-bus-pictogram'))===lastTileFallbackFilter)return;
     const geographic=busTileFallbackFilter([...currentVisibleBusStops,...anonymous],null,{allScoped:true,radiusMeters:8});
     const base=nativeIds.length?['all',geographic,['!',['in',['to-string',['id']],['literal',nativeIds]]]]:geographic;
-    const filter=cityScope()?busFilterInsideDistrict(base,boundary):busFilterNearDistrict(base,boundary);
+    const filter=nativeBusRenderFilter(cityScope()?busFilterInsideDistrict(base,boundary):busFilterNearDistrict(base,boundary));
     const signature=JSON.stringify(filter);
     if(lastTileFallbackFilter===signature&&JSON.stringify(map.getFilter?.('dj-basemap-bus-pictogram'))===signature){lastFallbackInventory=inventory;return;}
     try{map.setFilter('dj-basemap-bus-pictogram',filter);lastTileFallbackFilter=signature;lastFallbackInventory=inventory;}

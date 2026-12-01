@@ -1,3 +1,4 @@
+import {LABEL_HALO_MAX_PX} from './map-label-halo.js';
 import {promoteReadable3DLabelLayers} from './readable-3d-labels.js';
 /**
  * Labels for five Han River crossings. An approximate reference is used only
@@ -161,7 +162,7 @@ export function installHangangBridgeLabels(map,{fetchImpl=globalThis.fetch}={}){
       'text-allow-overlap':true,'text-ignore-placement':true,'text-optional':true,'text-padding':4,
       'text-anchor':'center','text-offset':[0,0],
       'text-pitch-alignment':'viewport','text-rotation-alignment':'viewport'},
-    paint:{'text-color':'#31586e','text-halo-color':'#fff','text-halo-width':2.5}});
+    paint:{'text-color':'#31586e','text-halo-color':'#fff','text-halo-width':LABEL_HALO_MAX_PX}});
   // Other components add building/extrusion layers after this module initializes.
   // Keep bridge names above those later layers (without DOM markers).
   const labelIds=['dj-hangang-bridge-geometry-labels','dj-hangang-bridge-osm-labels'];
@@ -178,8 +179,8 @@ export function installHangangBridgeLabels(map,{fetchImpl=globalThis.fetch}={}){
       try{
         if(map.getPaintProperty?.(id,'text-color')!==ink)map.setPaintProperty(id,'text-color',ink);
         if(map.getPaintProperty?.(id,'text-halo-color')!==halo)map.setPaintProperty(id,'text-halo-color',halo);
-        if(map.getPaintProperty?.(id,'text-halo-width')!==(dark?2.7:2.5))
-          map.setPaintProperty(id,'text-halo-width',dark?2.7:2.5);
+        if(map.getPaintProperty?.(id,'text-halo-width')!==LABEL_HALO_MAX_PX)
+          map.setPaintProperty(id,'text-halo-width',LABEL_HALO_MAX_PX);
       }catch(error){console.debug('[교량명] 테마 색상 유지',error?.message);}
     }
   };
