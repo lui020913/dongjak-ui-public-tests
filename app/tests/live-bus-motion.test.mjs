@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchBusObservation,makeBusMotion,sampleBusMotion,createBusRouteCache} from '../src/live-bus-motion.js';
+import {matchBusObservation,makeBusMotion,sampleBusMotion,addBusPrediction,busMotionActive,createBusRouteCache} from '../src/live-bus-motion.js';
 import {projectOnLine} from '../src/features/liveTransit/geometry.js';
 const A=[126.95,37.5],B=[126.951,37.5],C=[126.951,37.501];
 const route={routeId:'100100123',coordinates:[A,B,C],stops:[{seq:1,stationId:'1',lng:A[0],lat:A[1]},{seq:2,stationId:'2',lng:B[0],lat:B[1]},{seq:3,stationId:'3',lng:C[0],lat:C[1]}]};
@@ -20,4 +20,17 @@ test('route cache deduplicates concurrent requests and does not fetch during ani
  let calls=0;const cache=createBusRouteCache(async()=>{calls++;return {ok:true,json:async()=>route}});
  const [a,b]=await Promise.all([cache.load(route.routeId),cache.load(route.routeId)]);
  assert.equal(a,b);assert.equal(calls,1);assert.equal(cache.get(route.routeId),route);await cache.load(route.routeId);assert.equal(calls,1);cache.destroy();
+});
+
+test('moving bus predicts continuously from last rendered position, stays on route and stops at next stop',()=>{
+ const first=makeBusMotion(null,[126.9501,37.5],route,{sectionOrder:1,nextStopId:'2'},1000);
+ const next=makeBusMotion(first,[126.9504,37.5],route,{sectionOrder:1,nextStopId:'2'},11000,3000);
+ const motion=addBusPrediction(next,first,11000,1000);
+ assert.ok(motion.prediction);
+ assert.deepEqual(sampleBusMotion(motion,11000).coordinates,sampleBusMotion(first,11000).coordinates);
+ const a=sampleBusMotion(motion,15000),b=sampleBusMotion(motion,23000);
+ assert.ok(b.meters>a.meters);
+ assert.ok(projectOnLine(route.coordinates,b.coordinates).errorMeters<.01);
+ assert.ok(sampleBusMotion(motion,90000).meters<=motion.match.sectionEnd+.01);
+ assert.equal(busMotionActive(motion,90000),false);
 });

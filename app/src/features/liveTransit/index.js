@@ -212,7 +212,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       const prior=busMotions.get(id),props={...b,...observation};
       const target=observation?.coord??coord;
       const at=observation?.at??Date.parse(b.observedAt||b.receivedAt||'');
-      if(prior?.observedAt===at&&prior.route===route&&route)continue;
+      if(prior&&at<=prior.observedAt&&prior.route===route)continue;
       const m=makeBusMotion(prior,target,route,props,now,opts.streamBuses?Math.min(4000,Math.max(1000,(at-(prior?.observedAt??at))/5)):4000);
       busMotions.set(id,{...(opts.streamBuses?addBusPrediction(m,prior,at,prior?.observedAt):m),observedAt:at,route});
       if(!route&&/^\d{5,15}$/.test(String(b.routeId??'')))void routeCache.load(b.routeId).then(loaded=>{

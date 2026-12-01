@@ -48,7 +48,7 @@ export function matchBusObservation(coord,route,props={},prior=null){
  if(!sign&&prior?.data===data&&Math.abs(q.meters-prior.meters)>=12&&Math.abs(q.meters-prior.meters)<1500)sign=Math.sign(q.meters-prior.meters);
  if(!sign&&props.headingKnown){const h=tangent(data,q.meters);sign=Math.abs(delta(h,props.heading))<=90?1:-1;}
  if(!sign&&prior?.data===data)sign=prior.sign||0;
- return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,sectionEnd:next?.projection.meters};
+ return {data,meters:q.meters,point:q.point,sign,heading:tangent(data,q.meters,sign||1),headingKnown:!!sign,sectionEnd:next?.projection.meters??(sign?data.stops.map(s=>s.projection.meters).filter(v=>(v-q.meters)*sign>3).sort((a,b)=>(a-b)*sign)[0]:undefined)};
 }
 export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const match=matchBusObservation(coord,route,props,prior?.match);
@@ -66,12 +66,21 @@ export function addBusPrediction(m,prior,at,previousAt){
  const travel=(match.meters-old.meters)*match.sign,speed=travel/dt;
  const remaining=(match.sectionEnd-match.meters)*match.sign;
  if(speed<.8||speed>22||remaining<5||travel>1500)return m;
- const distance=Math.min(remaining,120,speed*20);
- return {...m,prediction:{meters:match.meters+distance*match.sign,duration:distance/speed*1000}};
+ // Start at the already displayed point, rather than replaying the GPS jump.
+ // Blend the observation error into the speed, and stop at the next known stop.
+ const from=prior?sampleBusMotion(prior,m.started):null;
+ const offset=from?.meters!=null?(from.meters-match.meters)*match.sign:0;
+ if(Math.abs(offset)>150||from?.meters==null)return m;
+ const initial=Math.max(0,Math.min(match.data.length,from.meters));
+ const horizon=Math.min(30,Math.max(20,dt*1.25));
+ const forward=Math.max(0,Math.min((match.sectionEnd-initial)*match.sign,240,speed*horizon-offset));
+ if(forward<.5)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,initial),heading: tangent(match.data,initial,match.sign),match:{...match,meters:match.meters},holdMeters:initial};
+ const displaySpeed=Math.min(22,speed*1.5,Math.max(speed*.35,speed-offset/8));
+ return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+forward*match.sign,duration:Math.min(horizon,forward/displaySpeed)*1000}};
 }
 export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||0);}
 export function sampleBusMotion(m,now){
- if(m.prediction&&now>=m.started+m.duration){const f=Math.min(1,Math.max(0,(now-m.started-m.duration)/m.prediction.duration));const meters=m.match.meters+(m.prediction.meters-m.match.meters)*f;return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,m.match.sign),headingKnown:true,estimated:f>0};}
+ if(m.prediction&&now>=m.started+m.duration){const f=Math.min(1,Math.max(0,(now-m.started-m.duration)/m.prediction.duration));const origin=m.prediction.fromMeters??m.match.meters;const meters=origin+(m.prediction.meters-origin)*f;return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,m.match.sign),headingKnown:true,estimated:f>0};}
  const f=m.duration>0?Math.max(0,Math.min(1,(now-m.started)/m.duration)):1;
  if(m.along&&m.from&&m.match){
   const meters=m.from.meters+(m.match.meters-m.from.meters)*f;
@@ -79,7 +88,7 @@ export function sampleBusMotion(m,now){
   return {coordinates:linePointAtMeters(m.match.data.coords,meters),meters,heading:tangent(m.match.data,meters,sign),headingKnown:m.headingKnown};
  }
  if(m.from&&f<1){const a=m.from.coordinates,b=m.target;return {coordinates:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],heading:(m.from.heading+delta(m.from.heading,m.heading)*f+360)%360,headingKnown:m.headingKnown};}
- return {coordinates:m.target,meters:m.match?.meters,heading:m.heading,headingKnown:m.headingKnown};
+ return {coordinates:m.target,meters:m.holdMeters??m.match?.meters,heading:m.heading,headingKnown:m.headingKnown,estimated:m.holdMeters!=null};
 }
 // One bounded route cache per overlay; never fetch on animation frames.
 export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/transport/bus/route-path'){
