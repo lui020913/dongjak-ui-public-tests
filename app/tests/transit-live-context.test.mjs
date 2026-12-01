@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setLiveBusContext,liveBusContext,busArrivalVehicleId,metroVehicleId,linkBusArrival,linkMetroArrival} from '../src/transit-live-context.mjs';
+import {createLiveObservationStore,decorateContextBus,setLiveBusContext,liveBusContext,busArrivalVehicleId,metroVehicleId,linkBusArrival,linkMetroArrival} from '../src/transit-live-context.mjs';
 import {parseSeoulBusArrival,parseSeoulSubwayArrival} from '../src/transport-data.js';
 import {sharedLiveScope} from '../functions/api/transport/live-vehicles.js';
 import {routeVehicleGroups} from '../src/bus-route-detail-model.mjs';
@@ -38,4 +38,24 @@ test('conflicting official stop identifiers do not falsely place a bus near the 
  const stops=[{seq:1,stationId:'a'},{seq:2,stationId:'b'},{seq:3,stationId:'c'}];
  const v={id:'bus:1',nextStopId:'c',sectionOrder:1};
  assert.deepEqual(routeVehicleGroups(stops,[v]).unplaced,[v]);
+});
+
+test('newer scoped client snapshots propagate without erasing other lines or regressing',()=>{
+ const now=Date.parse('2026-12-01T10:19:30Z'),store=createLiveObservationStore({now:()=>now}),events=[];
+ const unsubscribe=store.subscribe(r=>events.push(r.scope));
+ const payload=(scope,at,rows)=>({ok:true,updatedAt:at,observations:{bus:{[scope]:at}},bus:rows});
+ const first='2026-12-01T10:19:00Z',second='2026-12-01T10:19:20Z';
+ store.accept(payload('100100752',first,[{id:'bus:1',routeId:'100100752'}]));
+ store.accept(payload('100100751',first,[{id:'bus:2',routeId:'100100751'}]));
+ store.accept(payload('100100752',second,[{id:'bus:3',routeId:'100100752'}]));
+ const old=store.accept(payload('100100752',first,[{id:'bus:1',routeId:'100100752'}]));
+ assert.equal(old.bus[0].id,'bus:3');assert.equal(store.read('bus','100100751').rows[0].id,'bus:2');
+ assert.deepEqual(events,['100100752','100100751','100100752']);
+ unsubscribe();store.accept(payload('100100752','2026-12-01T10:19:25Z',[]));
+ assert.equal(store.read('bus','100100752').rows.length,0);assert.equal(events.length,3);
+});
+test('context route labels remain human-readable after a scoped position response',()=>{
+ setLiveBusContext([{routeId:'100100752',route:'752',routeType:'3'}]);
+ assert.deepEqual(decorateContextBus({id:'bus:1',routeId:'100100752',routeName:'100100752'}),{id:'bus:1',routeId:'100100752',routeName:'752',routeType:'3'});
+ setLiveBusContext([]);
 });
