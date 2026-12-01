@@ -3,10 +3,10 @@ import {setClassIfChanged} from './idle-ui-work.mjs';
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
   const media=win.matchMedia('(max-width:699px)'),reduced=win.matchMedia('(prefers-reduced-motion: reduce)');
-  let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null;
+  let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null,holdTimer=null;
   const tip=()=>doc.getElementById('dj840-map-tip');
   const stop=()=>{
-    if(motion)win.cancelAnimationFrame(motion);motion=0;
+    if(motion)win.cancelAnimationFrame(motion);motion=0;if(holdTimer!==null)win.clearTimeout(holdTimer);holdTimer=null;
     tracked?.style.removeProperty('transform');tracked=null;
   };
   function measure(){
@@ -43,6 +43,7 @@ export function installTipMarquee(doc=document,win=window){
     const start=win.performance.now();
     // Important transform is intentional: older production styles override CSS
     // animation transforms. Only the text itself moves, never the TIP/X/lane.
+    const wakeAt=seconds=>{holdTimer=win.setTimeout(()=>{holdTimer=null;motion=win.requestAnimationFrame(frame);},Math.max(0,start+seconds*1000-win.performance.now()));};
     const frame=now=>{
       motion=0;
       if(disposed||doc.hidden||node.hidden||!node.classList.contains('is-visible')||tracked!==copy){stop();lastKey='';return;}
@@ -52,9 +53,9 @@ export function installTipMarquee(doc=document,win=window){
       else if(t>=1+travelSeconds&&t<2+travelSeconds)progress=1;
       else if(t>=2+travelSeconds&&t<durationSeconds)progress=1-(t-2-travelSeconds)/travelSeconds;
       copy.style.setProperty('transform',`translate3d(${(-overflow*Math.max(0,Math.min(1,progress))).toFixed(2)}px,0,0)`,'important');
-      if(t<durationSeconds)motion=win.requestAnimationFrame(frame);
+      if(t<1)wakeAt(1);else if(t>=1+travelSeconds&&t<2+travelSeconds)wakeAt(2+travelSeconds);else if(t<durationSeconds)motion=win.requestAnimationFrame(frame);
     };
-    motion=win.requestAnimationFrame(frame);
+    wakeAt(1);
   }
   const schedule=()=>{if(disposed||raf)return;raf=win.requestAnimationFrame(measure);};
   function attach(){
