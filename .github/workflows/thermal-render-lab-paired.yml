@@ -1,4 +1,4 @@
-name: Render lab extended settled-idle measurement
+name: Integrated thermal v6 settled idle and moving train
 on:
   pull_request:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - uses: actions/checkout@v4
         with:
-          ref: d1f3acbbe7c80f5b4c08b631751dd6d4ba4157a6
+          ref: 67ff38f57a6af581bf32e3fdad985fefd1567a77
           path: candidate
           persist-credentials: false
       - name: Rebuild exact candidate with temporary QA access only
@@ -54,7 +54,7 @@ jobs:
           const origin='http://127.0.0.1:4195';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
           const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
-          const report={origin,notes:'Exact d1f3acb candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
+          const report={origin,notes:'Exact 67ff38f candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
           const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
           async function sample(mode,scenario){
             const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
@@ -90,7 +90,8 @@ jobs:
               await page.waitForFunction(s=>{const v=window.__qaLive.overlay.getStatus();return v.lastUpdate>0&&(s==='empty'?v.features===0:v.features>0);},scenario,{timeout:90000});
               // Separate initial tile arrivals from genuinely settled idle.
               await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&m.areTilesLoaded()&&!m.isMoving();},{},{timeout:120000,polling:500});
-              await page.waitForTimeout(45000);
+              if(scenario==='empty')await page.waitForTimeout(45000);
+              else await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
               const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),zoom:window.__qaMap.getZoom(),status:window.__qaLive.overlay.getStatus(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
               assert.equal(initial.diagnostic.flags.enabled,true);
               assert.equal(initial.diagnostic.flags.idle,mode==='all');
@@ -147,7 +148,7 @@ jobs:
                 window.__djRenderLab.reset();
                 window.__qaTrace={finish(){running=false;observer?.disconnect();for(const fn of listeners)fn();for(const fn of restore.reverse())fn();return {counts,samples,events,states,times,tasks,elapsed:Math.round(performance.now()-start)};}};
               });
-              await page.waitForTimeout(90000);
+              await page.waitForTimeout(scenario==='empty'?90000:25000);
               const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),trace:window.__qaTrace.finish(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
               const item={mode,scenario,feedRequests:calls,initial,result,pageErrors:errors};
               report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify({...item,result:{...result,trace:undefined}}));
@@ -155,15 +156,16 @@ jobs:
               console.log('SETTLED_IDLE_WINDOWS',mode,JSON.stringify([0,30000,60000].map(start=>({start,frames:result.trace.times.filter(t=>t>=start&&t<start+30000).length}))));
               for(const [key,stack] of Object.entries(result.trace.samples).sort((a,b)=>result.trace.counts[b[0]]-result.trace.counts[a[0]]).slice(0,35))console.log('REPAINT_STACK',mode,key,result.trace.counts[key],JSON.stringify(stack));
               await page.screenshot({path:out+'/'+scenario+'-'+mode+'.png'});
-              assert.ok(result.diagnostic.seconds>=89);
+              assert.ok(result.diagnostic.seconds>=(scenario==='empty'?89:24));
+              assert.equal(errors.length,0,'Uncaught page errors');
               assert.ok(calls>0,'The subway feed must actually be requested');
             }finally{await ctx.close();}
           }
           try{
-            for(const scenario of ['empty'])for(const mode of ['baseline','all']){
+            for(const scenario of ['empty','moving'])for(const mode of ['baseline','all']){
               try{await sample(mode,scenario);}catch(error){report.samples.push({mode,scenario,error:String(error.message)});persist();console.log('RENDER_LAB_ERROR',mode,scenario,String(error.message));}
             }
-            const pairs=['empty'].map(scenario=>{
+            const pairs=['empty','moving'].map(scenario=>{
               const a=report.samples.find(x=>x.mode==='baseline'&&x.scenario===scenario&&x.result),b=report.samples.find(x=>x.mode==='all'&&x.scenario===scenario&&x.result);
               if(!a||!b)return {scenario,comparable:false,reason:'missing sample'};
               const ad=a.result.diagnostic,bd=b.result.diagnostic;
@@ -177,9 +179,11 @@ jobs:
               const c=sample.result.trace.counts;
               const bridge=(c['map.setPaintProperty:dj-hangang-bridge-geometry-labels.text-halo-width']||0)+(c['map.setPaintProperty:dj-hangang-bridge-osm-labels.text-halo-width']||0);
               const bus=c['map.setFilter:dj-basemap-bus-pictogram']||0;
-              console.log('OWNER_CONVERGENCE',sample.mode,JSON.stringify({bridge,bus,frames:sample.result.diagnostic.still,previousRun:46547969860}));
+              console.log('OWNER_CONVERGENCE',sample.mode,sample.scenario,JSON.stringify({bridge,bus,frames:sample.result.diagnostic.still,previousRun:46547969860}));
               assert.ok(bridge<=2,'Bridge halo must not cycle in settled camera');
               assert.ok(bus<=5,'Canonical bus filter must not be reapplied continuously');
+              if(sample.scenario==='moving'){assert.equal(sample.result.rendered,'1');if(sample.mode==='all')assert.ok(sample.result.diagnostic.vehicleFrames>0,'Train canvas must visibly animate');}
+              if(sample.scenario==='empty'&&sample.mode==='all')assert.ok(sample.result.diagnostic.still<=5,'Settled empty map should be nearly idle');
             }
           }finally{persist();await browser.close();}
           NODE
