@@ -47,8 +47,10 @@ export function parseSeoulResponse(body,service){
  if(!value||typeof value!=='object')throw new Error('서울시 API 응답 형식 또는 서비스명을 확인해 주세요.');
  const code=value.RESULT?.CODE||'';
  if(code && !['INFO-000','INFO-200'].includes(code))throw new Error('서울시 API 오류: '+code);
- const total=Number(value.list_total_count||0);
+ if(value.list_total_count==null&&code!=='INFO-200')throw new Error('서울시 API 전체 건수 누락');
+ const total=Number(value.list_total_count??0);
  if(!Number.isSafeInteger(total)||total<0)throw new Error('서울시 API 전체 건수가 올바르지 않습니다.');
+ if(total>0&&!Array.isArray(value.row))throw new Error('서울시 API 행 목록 누락');
  return {total,rows:Array.isArray(value.row)?value.row:[],code};
 }
 const tidy=(v,n=180)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);

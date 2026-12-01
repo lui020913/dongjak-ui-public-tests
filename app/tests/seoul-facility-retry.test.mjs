@@ -56,36 +56,24 @@ test('repeated abort returns sanitized error without exposing API key',async()=>
   });
   assert.equal(calls,3);
 });
-test('cross-page duplicate MGTNO counts once as stored while preserving upsert attempts',async()=>{
-  let calls=0;
-  let storedCount=0,syncArgs=null;
-  const db={
-    prepare(sql){
-      return {bind(...args){
-        return {sql,args,async run(){
-          if(sql.includes('INSERT INTO seoul_facility_sync'))syncArgs=args;
-          return {success:true};
-        }};
-      }};
-    },
-    async batch(stmts){
-      for(const s of stmts){
-        if(s.sql.includes('INSERT INTO seoul_facilities'))storedCount++;
-        if(s.sql.includes('INSERT INTO seoul_facility_sync'))syncArgs=s.args;
-      }
-      return [];
-    }
-  };
-  const result=await withFetch(async()=>{
-    calls++;
-    return jsonResponse(calls===1?Array(1000).fill(validRow):[validRow],1001);
-  },()=>syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source));
-  assert.equal(calls,2);
-  assert.equal(storedCount,2,'one unique row in each source page');
-  assert.equal(result.received,1001);
-  assert.equal(result.upserted,2);
-  assert.equal(result.stored,1);
-  assert.equal(syncArgs[3],1,'metadata row_count should equal number of distinct stored IDs');
+test('complete snapshot stages rows and publishes only in final atomic batch',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ const result=await withFetch(async()=>jsonResponse([validRow]),()=>syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source));
+ assert.equal(result.stored,1);assert.equal(batches.length,2);
+ assert.match(batches[0][0].sql,/INSERT INTO seoul_facility_stage/);
+ assert.match(batches[1][0].sql,/INSERT INTO seoul_facilities/);
+ assert.match(batches[1][1].sql,/DELETE FROM seoul_facilities/);
+ assert.equal(batches[1][2].args[3],1);
+});
+test('duplicate source IDs abort instead of publishing an incomplete snapshot',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ await withFetch(async()=>jsonResponse([validRow,validRow]),()=>assert.rejects(syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source),/식별자 누락 또는 중복/));
+ assert.equal(batches.length,0);
+});
+test('short page or changing total cannot delete existing facilities',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ await withFetch(async()=>jsonResponse([validRow],2),()=>assert.rejects(syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source),/불완전한/));
+ assert.equal(batches.length,0);
 });
 test('failed sync records a safe stage-specific diagnostic without deleting old data',async()=>{
   const calls=[];
