@@ -24,7 +24,18 @@ export function createBusRoadIndex(features=[]){
    for(let x=Math.floor(Math.min(a[0],b[0])*X/CELL);x<=Math.floor(Math.max(a[0],b[0])*X/CELL);x++)for(let y=Math.floor(Math.min(a[1],b[1])*Y/CELL);y<=Math.floor(Math.max(a[1],b[1])*Y/CELL);y++){const k=key(x,y);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(edge);}
   }
  }
- return {size:seen.size,place(stop){
+ return {size:seen.size,matchVehicle(p,heading=null,maxDistance=38){
+  if(!valid(p))return null;const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL);let best=null,score=Infinity;
+  for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const e of cells.get(key(i,j))||[]){
+   const t=Math.max(0,Math.min(1,((p[0]-e.a[0])*X*e.dx+(p[1]-e.a[1])*Y*e.dy)/(e.len*e.len)));
+   const q=[e.a[0]+e.dx*t/X,e.a[1]+e.dy*t/Y],d=meters(p,q);if(d>maxDistance)continue;
+   const angle=(Math.atan2(e.dx,e.dy)*180/Math.PI+360)%360;
+   const diff=Number.isFinite(heading)?Math.abs(((angle-heading+540)%360)-180):0;
+   const axis=Math.min(diff,180-diff);if(Number.isFinite(heading)&&axis>55)continue;
+   const cost=d+axis*.22+(e.cls==='service'?12:0)+(t===0||t===1?2:0);
+   if(cost<score){score=cost;best={point:q,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e};}
+  }return best;
+ },place(stop){
   const p=[stop.lng,stop.lat];if(!valid(p))return p;
   const preferred=mainRoadIds.has(String(stop.arsId||''));
   const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL);let best=null,score=Infinity;
