@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.306",
+  "application_version": "9.2.307",
   "public_work_branch": "main",
-  "purpose": "PR #668: 버스 탑뷰 복원, 전체 줌 15.7 및 선택 노선 15.3, 공식 노선 기반 25m 위치 보정 및 방향 계산, 관측 사이 4초 노선 이동 보간, 선택 차량 위치 따라가기 및 수동 조작 시 해제. 소스 CI 46558993929 및 보호 모바일 호환성 46558993946 성공. main 병합 1cc8181653f13196463ec8e22f45a2f5602ca59b 기반. 기존 운영 변경 및 보호 Preview·phone QA·Production 검증 유지.",
-  "attempt": 553,
+  "purpose": "PR #671: 실제 도로 타일 기반 버스 위치 및 노선 선형 보정, 도로 연결성과 방향 검증, 실측 기반 제한적 추정 이동, 공간 셀 단위 버스 스트리밍 및 화면 밖 노선 요청 취소, 정지 시 반복 렌더링 절감. 소스 CI 46563070962 및 보호 모바일 호환성 46563070935 성공. main 병합 55473d7d6dcd49e731fa40c09bc5a9b10d0944e6 기반. 기존 운영 변경 및 보호 Preview·phone QA·Production 검증 유지. 별도 발열 실험 워크플로는 변경하지 않음.",
+  "attempt": 554,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
