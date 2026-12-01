@@ -1,5 +1,5 @@
 import {openPlaceDetails} from './place-details.js';
-import {isMarkerOccluded} from './map-marker-occlusion.js';
+import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation} from './map-marker-occlusion.js';
 import {koreanOSMName} from './korean-labels.js';
 
 // 대학 대표 마커. 중앙대학교는 후문이나 도로명주소 포인트가 아닌
@@ -160,18 +160,17 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
     }catch(error){console.debug('[대학 중복] 원본 레이블 숨김 제외:',layer.id,error);}
   }
   function syncZoom(){
-    const zoom=map.getZoom();
+    const zoom=map.getZoom(),moving=map.isMoving?.()===true;
+    const nativeLabels=Boolean(map.getLayer?.('dongjak-featured-place-names'));
+    let context;
+    const occluded=(place,el)=>{if(context===undefined)context=markerOcclusionContext(map);return isMarkerOccluded(map,place.lng,place.lat,el,context);};
     for(const {marker,place} of markers.values()){
       const el=marker.getElement();
-      const overlappedByVectorSchool=place.kind!=='university'&&hasMatchingSchoolInTiles(map,place);
       // Native MapLibre labels take over for universities, avoiding a duplicated HTML badge.
-      const usesNativePlaceLabel=place.kind==='university'&&Boolean(map.getLayer?.('dongjak-featured-place-names'));
-      const visible=!usesNativePlaceLabel&&map.isMoving?.()!==true && zoom>=(place.kind==='university'?12.7:15.1) &&
-        !overlappedByVectorSchool && !isMarkerOccluded(map,place.lng,place.lat,el);
-      el.style.display=visible?'flex':'none';
-      el.style.visibility=visible?'visible':'hidden';
-      el.classList.toggle('compact',zoom<15.5);
-      el.classList.toggle('label-hidden',place.kind==='university' ? false : zoom<15.9);
+      const usesNativePlaceLabel=place.kind==='university'&&nativeLabels;
+      const eligible=!usesNativePlaceLabel&&!moving&&zoom>=(place.kind==='university'?12.7:15.1);
+      const visible=eligible&&!(place.kind!=='university'&&hasMatchingSchoolInTiles(map,place))&&!occluded(place,el);
+      applyMarkerPresentation(el,visible,{'compact':zoom<15.5,'label-hidden':place.kind==='university'?false:zoom<15.9});
     }
   }
   // Recheck after MapLibre reprojects DOM markers, including style/layout changes.

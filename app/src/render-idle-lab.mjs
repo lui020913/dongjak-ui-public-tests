@@ -1,3 +1,4 @@
+import {installRenderWorkProbe} from './render-work-probe.mjs';
 // Phone release defaults to the verified optimized modes; explicit query overrides allow comparison.
 export function renderLabFlags(search='',{production=false}={}){
  const requested=new URLSearchParams(search).get('render-lab');
@@ -11,9 +12,10 @@ export function wantTerrain({flatExperiment,pitch,pitching=false}){
 }
 export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>performance.now()}={}){
  if(!flags.enabled)return null;
+ const probe=installRenderWorkProbe(map);
  let start=now(),frames=0,still=0,moving=0,vehicles=0,sourceWrites=0,calculations=0;
- const snapshot=()=>({seconds:Math.round((now()-start)/100)/10,frames,still,moving,vehicleFrames:vehicles,vehicleSourceWrites:sourceWrites,vehicleCalculations:calculations,terrain:!!map.getTerrain?.(),pitch:map.getPitch?.(),dpr:map.getPixelRatio?.(),buildingMode:app.dataset.djNativeBuildingStream,flags});
- const reset=()=>{start=now();frames=still=moving=vehicles=sourceWrites=calculations=0;};
+ const snapshot=()=>({seconds:Math.round((now()-start)/100)/10,frames,still,moving,vehicleFrames:vehicles,vehicleSourceWrites:sourceWrites,vehicleCalculations:calculations,terrain:!!map.getTerrain?.(),pitch:map.getPitch?.(),dpr:map.getPixelRatio?.(),buildingMode:app.dataset.djNativeBuildingStream,flags,work:probe.snapshot()});
+ const reset=()=>{start=now();frames=still=moving=vehicles=sourceWrites=calculations=0;probe.reset();};
  map.on('render',()=>{frames++;if(map.isMoving?.())moving++;else still++;});
  map.on('dongjak:lab-vehicle-frame',()=>vehicles++);
  map.on('dongjak:lab-vehicle-write',()=>sourceWrites++);
@@ -24,7 +26,7 @@ export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>
  const details=doc.createElement('div'),refresh=doc.createElement('button'),clear=doc.createElement('button'),close=doc.createElement('button');
  refresh.textContent='측정값 확인';clear.textContent='측정 시작/초기화';close.textContent='닫기';
  for(const b of [refresh,clear,close]){b.type='button';b.style.margin='7px 4px 0 0';}
- const show=()=>{const v=snapshot();details.textContent='측정 '+v.seconds+'초\n지도 전체 '+v.frames+'프레임 · 정지 '+v.still+' · 이동 '+v.moving+'\n차량 계산 '+v.vehicleCalculations+' · 별도 캔버스 '+v.vehicleFrames+'\n차량 지도 소스 갱신 '+v.vehicleSourceWrites+'\n지형 '+(v.terrain?'ON':'OFF')+' · DPR '+v.dpr+' · 기울기 '+v.pitch+'\n건물 '+(v.buildingMode||'-');};
+ const show=()=>{const v=snapshot();details.textContent='측정 '+v.seconds+'초\n지도 전체 '+v.frames+'프레임 · 정지 '+v.still+' · 이동 '+v.moving+'\n차량 계산 '+v.vehicleCalculations+' · 별도 캔버스 '+v.vehicleFrames+'\n차량 지도 소스 갱신 '+v.vehicleSourceWrites+'\n지형 '+(v.terrain?'ON':'OFF')+' · DPR '+v.dpr+' · 기울기 '+v.pitch+'\n건물 '+(v.buildingMode||'-')+'\nWebGL draw '+((v.work.counts['gl.drawArrays']||0)+(v.work.counts['gl.drawElements']||0)+(v.work.counts['gl.drawArraysInstanced']||0)+(v.work.counts['gl.drawElementsInstanced']||0))+' · context '+(v.work.glObserved?'ON':'unavailable')+'\n'+JSON.stringify(v.work.counts)+'\n'+JSON.stringify(v.work.sources);};
  refresh.onclick=show;clear.onclick=()=>{reset();panel.hidden=true;};close.onclick=()=>{panel.hidden=true;};button.onclick=()=>{show();panel.hidden=!panel.hidden;};
  panel.append(details,refresh,clear,close);doc.body.append(button,panel);
  return {snapshot,reset};

@@ -14,17 +14,32 @@ export function markerHiddenAtScreenPoint({x,y,width,height,nav=null,margin=22}=
   if(x<margin||x>width-margin||y<margin||y>height-margin)return true;
   return Boolean(nav&&x>=nav.left-margin&&x<=nav.right+margin&&y>=nav.top-margin&&y<=nav.bottom+margin);
 }
-export function isMarkerOccluded(map,lng,lat,element=null){
-  if(!map?.project||!map?.getContainer||typeof document==='undefined')return true;
+// Capture shared screen geometry once per synchronous marker batch, never across frames.
+export function markerOcclusionContext(map,doc=globalThis.document,style=globalThis.getComputedStyle){
+  if(!map?.getContainer||!doc||!style)return null;
   try{
-    const point=map.project([lng,lat]),rect=map.getContainer().getBoundingClientRect();
-    const obstacles=[];
+    const rect=map.getContainer().getBoundingClientRect(),obstacles=[];
     for(const selector of ['#bottom-nav','.topbar','#map-tools-toggle','#overview-sheet','.map-actions','#night-visibility-float','.map-advanced-controls','#weather-widget']){
-      const e=document.querySelector(selector);
-      if(!e||getComputedStyle(e).display==='none'||e.hidden)continue;
+      const e=doc.querySelector(selector);
+      if(!e||style(e).display==='none'||e.hidden)continue;
       const r=e.getBoundingClientRect();
       obstacles.push({left:r.left-rect.left-10,top:r.top-rect.top-10,right:r.right-rect.left+10,bottom:r.bottom-rect.top+10});
     }
+    return {rect,obstacles};
+  }catch{return null;}
+}
+export function applyMarkerPresentation(el,visible,classes={}){
+  const display=visible?'flex':'none',visibility=visible?'visible':'hidden';
+  if(el.style.display!==display)el.style.display=display;
+  if(el.style.visibility!==visibility)el.style.visibility=visibility;
+  for(const [name,on] of Object.entries(classes))if(el.classList.contains(name)!==Boolean(on))el.classList.toggle(name,Boolean(on));
+}
+export function isMarkerOccluded(map,lng,lat,element=null,context=undefined){
+  if(!map?.project||!map?.getContainer||typeof document==='undefined')return true;
+  try{
+    const shared=context===undefined?markerOcclusionContext(map):context;
+    if(!shared)return true;
+    const point=map.project([lng,lat]),{rect,obstacles}=shared;
     const label=element?.querySelector?.('.dongjak-education-name,.dongjak-landmark-name');
     const labelHidden=Boolean(label?.getAttribute?.('hidden')||label?.classList?.contains('label-hidden')||element?.classList?.contains('label-hidden'));
     const naturalWidth=Math.max(40,element?.offsetWidth||0,element?.getBoundingClientRect?.().width||0);
