@@ -37,6 +37,37 @@ jobs:
           mkdir -p "$work/dist" "$work/functions/api" "$work/functions/lib"
           cp app/functions/api/facility-provider-test.js "$work/functions/api/"
           cp app/functions/lib/facility-provider-lookup.mjs "$work/functions/lib/"
+          # Generate an independent short-lived runner credential; never read a
+          # Cloudflare secret or embed the credential itself in the deployment.
+          umask 077
+          python3 - "$work/functions/api/facility-provider-test.js" "$RUNNER_TEMP/naver-probe-header" <<'PY'
+          import hashlib, pathlib, secrets, sys, time
+          target=pathlib.Path(sys.argv[1])
+          header=pathlib.Path(sys.argv[2])
+          token=secrets.token_hex(32)
+          header.write_text('Authorization: Bearer '+token+'\n')
+          digest=hashlib.sha256(token.encode()).hexdigest()
+          expires=int(time.time()*1000)+15*60*1000
+          old='export async function onRequestPost(context){return probeNaver(context);}'
+          source=target.read_text()
+          assert source.count(old)==1
+          replacement="""
+          export async function onRequestPost(context){
+            const token=context.request.headers.get('Authorization')?.replace(/^Bearer /,'');
+            if(Date.now()>EXPIRY || typeof token!=='string' || !/^[a-f0-9]{64}$/.test(token))return respond({status:'unauthorized'},401);
+            const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
+            const hash=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+            if(!await sameSecret(hash,'DIGEST'))return respond({status:'unauthorized'},401);
+            return probeNaver({request:context.request,env:{
+              NAVER_HUB_CLIENT_ID:context.env.NAVER_HUB_CLIENT_ID,
+              NAVER_HUB_CLIENT_SECRET:context.env.NAVER_HUB_CLIENT_SECRET,
+              FACILITY_PROVIDER_TEST_TOKEN:token
+            }});
+          }
+          """.replace('EXPIRY',str(expires)).replace('DIGEST',digest)
+          target.write_text(source.replace(old,replacement))
+          PY
+          node --check "$work/functions/api/facility-provider-test.js"
           jq -n --arg sha "$CANDIDATE" '{source_commit:$sha,release_status:"ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"}' > "$work/dist/manifest.json"
           printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Isolated Naver connection test</title><p>Operator-only diagnostic. No map app or production promotion.</p>' > "$work/dist/index.html"
       - name: Deploy isolated diagnostic only and verify no Production change
@@ -65,7 +96,24 @@ jobs:
           after="$(curl -fsS --max-time 30 -H "$auth" "$api/deployments?env=production&per_page=1" | jq -er '.result[0].id')"
           test "$before" = "$after"
           echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
-          echo "Unauthenticated calls rejected; Production unchanged. Authenticated operator test remains necessary." >> "$GITHUB_STEP_SUMMARY"
+          echo "Unauthenticated calls rejected; Production unchanged." >> "$GITHUB_STEP_SUMMARY"
+          # Exactly one authenticated fixed-query call; only sanitized status is logged.
+          result="$RUNNER_TEMP/naver-probe-result.json"
+          http="$(curl -sS --max-time 20 -o "$result" -w '%{http_code}' -X POST "$url/api/facility-provider-test" -H "@$RUNNER_TEMP/naver-probe-header")"
+          rm -f "$RUNNER_TEMP/naver-probe-header"
+          if [ "$http" = 200 ] && jq -e '.provider=="naver" and .status=="ok" and .authenticated==true and .validResponse==true' "$result" >/dev/null; then
+            echo "NAVER live authentication and regional search response: PASS (HTTP 200)." >> "$GITHUB_STEP_SUMMARY"
+            echo "NAVER live authentication and regional search response: PASS (HTTP 200)."
+          else
+            status="$(jq -r 'if (.status | IN("unauthorized","not_configured","http_error","invalid_response","request_failed")) then .status else "unexpected_response" end' "$result" 2>/dev/null || echo unexpected_response)"
+            upstream="$(jq -r 'if (.upstreamStatus|type)=="number" and .upstreamStatus>=100 and .upstreamStatus<=599 then .upstreamStatus else "n/a" end' "$result" 2>/dev/null || echo n/a)"
+            echo "NAVER live probe: FAIL (HTTP $http; status=$status; upstream=$upstream)." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::NAVER live probe failed (HTTP $http; status=$status; upstream=$upstream)"
+            exit 1
+          fi
+          final="$(curl -fsS --max-time 30 -H "$auth" "$api/deployments?env=production&per_page=1" | jq -er '.result[0].id')"
+          test "$before" = "$final"
+          echo "Production deployment identity unchanged after authenticated probe." >> "$GITHUB_STEP_SUMMARY"
       - name: Cleanup
         if: always()
-        run: rm -rf "$RUNNER_TEMP/naver-connection" "$RUNNER_TEMP/naver-deploy.log"
+        run: rm -rf "$RUNNER_TEMP/naver-connection" "$RUNNER_TEMP/naver-deploy.log" "$RUNNER_TEMP/naver-probe-header" "$RUNNER_TEMP/naver-probe-result.json"
