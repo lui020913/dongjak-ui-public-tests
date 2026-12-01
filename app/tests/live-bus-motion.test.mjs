@@ -58,3 +58,21 @@ test('unmatched official path uses measured velocity along a verified road edge 
  assert.ok(sampleBusMotion(motion,90000).coordinates[0]<=B[0]+1e-9);
  assert.equal(busMotionActive(motion,90000),false);
 });
+
+ test('unknown travel direction retains the horizontal road axis without claiming forward direction',()=>{
+ const roadIndex={matchVehicle:()=>({edge:{a:A,b:B,oneway:0},heading:90})};
+ const m=makeBusMotion(null,[126.9505,37.5],null,{roadIndex,headingKnown:false},1000);
+ assert.equal(sampleBusMotion(m,1000).heading,90);
+ assert.equal(sampleBusMotion(m,1000).headingKnown,false);
+ assert.equal(addBusPrediction(m,null,1000,undefined).roadPrediction,undefined);
+ const prior=makeBusMotion(null,[126.9505,37.5],null,{heading:270,headingKnown:true},1000);
+ const stopped=makeBusMotion(prior,[126.9505,37.5],null,{roadIndex,atStop:true},2000);
+ assert.equal(sampleBusMotion(stopped,2000).heading,270);
+ assert.equal(sampleBusMotion(stopped,2000).headingKnown,false);
+ });
+ test('independent canvas rotates unknown-direction buses by their visual road axis',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../src/features/liveTransit/independent-vehicles.mjs',import.meta.url),'utf8');
+ assert.ok(src.includes('(Number.isFinite(p.heading)?p.heading:0)-bearing'));
+ assert.ok(!src.includes('p.headingKnown?p.heading:0'));
+ });
