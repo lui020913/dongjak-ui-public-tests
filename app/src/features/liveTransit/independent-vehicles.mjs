@@ -63,7 +63,7 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.save();
    if(partial){ctx.beginPath();ctx.rect(region.x,region.y,region.w,region.h);ctx.clip();ctx.clearRect(region.x,region.y,region.w,region.h);}else ctx.clearRect(0,0,w,h);
    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-   const paint=(n,img,alpha=1)=>{ctx.save();ctx.translate(n.x,n.y);ctx.rotate(n.rot);ctx.globalAlpha=alpha;const iw=img.canvas.width/img.ratio*n.scale,ih=img.canvas.height/img.ratio*n.scale;ctx.drawImage(img.canvas,-iw/2,-ih/2,iw,ih);ctx.restore();};
+   const paint=(n,img,alpha=1)=>{ctx.save();ctx.translate(n.x,n.y);ctx.rotate(n.rot);ctx.globalAlpha=alpha*(n.f?.properties?.planned===true?.45:1);const iw=img.canvas.width/img.ratio*n.scale,ih=img.canvas.height/img.ratio*n.scale;ctx.drawImage(img.canvas,-iw/2,-ih/2,iw,ih);ctx.restore();};
    const visible=partial?next.filter(n=>vehicleIntersects(n,region)):next;
    try{for(const n of visible)if(n.beam)paint(n,n.beam,interpolateStops([11,.75,13.2,.9,15.5,1,18,1,22,1],zoom));
    for(const n of visible)paint(n,n.image);}finally{ctx.restore();}

@@ -63,7 +63,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       const follow=textNode(doc,'button','dj-live-bus-follow','위치 따라가기');follow.type='button';
       follow.style.cssText='display:block;width:100%;margin-top:10px;padding:9px 12px;border:1px solid #bed8cc;border-radius:10px;background:#eaf4ef;color:#176b58;font-weight:700';
       root.append(head,detail,stamp,follow);
-      const update=data=>{safeText(head,`${data.name||'버스'} · 운행 차량`);safeText(detail,[data.accuracyText||'버스 위치정보 API 좌표',liveArrivalSummary(data)].filter(Boolean).join(' · '));const date=new Date(data.observedAt||data.receivedAt);safeText(stamp,Number.isFinite(date.getTime())?`${data.observedAt?'측정':'수신'} 기준 ${date.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})} · 위치 갱신 지연 가능`:'수신 시각 미확인');};
+      const update=data=>{safeText(head,`${data.name||'버스'} · ${data.planned?'예상 운행':'운행 차량'}`);safeText(detail,[data.accuracyText||'버스 위치정보 API 좌표',liveArrivalSummary(data)].filter(Boolean).join(' · '));const date=new Date(data.observedAt||data.receivedAt);safeText(stamp,Number.isFinite(date.getTime())?`${data.observedAt?'측정':'수신'} 기준 ${date.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})} · 위치 갱신 지연 가능`:'수신 시각 미확인');};
       update(info);
       const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'290px',offset:16}).setLngLat(info.coordinates).setDOMContent(root).addTo(map);
       const item={popup,id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true};
@@ -85,15 +85,15 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       safeText(badge,data.line||'지하철');badge.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(data.color||'')?data.color:'#526d64';
       // White on dark badge colors; dark on the gold/bright cyan lines.
       badge.style.color=['4호선','9호선','신림선'].includes(data.line)?'#112421':'#fff';
-      const number=String(data.vehicleLabel||'').replace(/호$/,'');safeText(heading,number?number+'호 열차':'열차 번호 미제공');
-      safeText(notice,[data.positionSource==='arrival'?'실시간 도착정보 기반 추정 · GPS 아님':'역 정보 기반 추정 · GPS 아님',liveArrivalSummary(data)].filter(Boolean).join(' · '));
+      const number=String(data.vehicleLabel||'').replace(/호$/,'');safeText(heading,data.planned?'시간표 기반 예상 열차':number?number+'호 열차':'열차 번호 미제공');
+      safeText(notice,[data.planned?'시간표·학습 기반 예상 운행 · 실제 위치 아님':data.positionSource==='arrival'?'실시간 도착정보 기반 추정 · GPS 아님':'역 정보 기반 추정 · GPS 아님',liveArrivalSummary(data)].filter(Boolean).join(' · '));
       safeText(values.destination,destinationLabel(data.destination));safeText(values.station,stationLabel(data.station));
       safeText(values.state,labelStatus[data.status]||'상태 미확인');
       const direction=railDirectionLabel(data.line,data.travelDirection);
       const next=data.nextStation&&stationLabel(data.nextStation)!==stationLabel(data.station)?stationLabel(data.nextStation)+' 방면':'';
       safeText(values.next,[direction,next].filter(Boolean).join(' · ')||'미확인');
       values.next.parentElement.hidden=false;
-      const date=new Date(data.observedAt);safeText(stamp,Number.isFinite(date.getTime())?'수신 '+date.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}):'수신 시각 미확인');
+      const date=new Date(data.observedAt);safeText(stamp,data.planned?'실시간 위치 미확인':Number.isFinite(date.getTime())?'수신 '+date.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}):'수신 시각 미확인');
     };
     update(info);
     const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'min(286px, calc(100vw - 36px))',offset:12})
@@ -184,7 +184,8 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
     onVehicleMiss:()=>popupTracker.close(),
     onStatus:info=>{
       const limited=showQuota(info.quotaUntil||overlay.getStatus().metroQuotaUntil);
-      if(limited){setStatus(METRO_QUOTA_NOTICE+(state.bus&&info.status==='ok'?` · 버스 ${info.bus}대`:state.bus&&info.status==='error'?' · 버스 위치 조회 실패':''));return;}
+      if(limited){setStatus(METRO_QUOTA_NOTICE+' · 시간표 기반 예상 운행 표시'+(state.bus&&info.status==='ok'?` · 버스 ${info.bus}대`:state.bus&&info.status==='error'?' · 버스 위치 조회 실패':''));return;}
+      if(state.bus&&info.busQuotaUntil>Date.now()){setStatus('버스 API 한도 도달 · 확인된 시간표 기반 예상 운행');return;}
       if(info.status==='ok'){
         const line=[];
         if(state.metro)line.push(map.getZoom?.()<METRO_LIVE_MIN_ZOOM?'열차: 지도 확대 시 표시':`지하철 ${info.metro}대`);
