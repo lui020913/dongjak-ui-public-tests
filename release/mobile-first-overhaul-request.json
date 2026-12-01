@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.323",
+  "application_version": "9.2.324",
   "public_work_branch": "main",
-  "purpose": "PR #703 verified thermal phase 1: batched marker screen measurements, hidden school query elimination, shared geometry shortcut, opt-in WebGL work counters",
-  "attempt": 573,
+  "purpose": "PR #705 verified thermal phase 2: idle building worker lifecycle, exact tile output buffer reuse, diagnostic-only checkpoints",
+  "attempt": 574,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
