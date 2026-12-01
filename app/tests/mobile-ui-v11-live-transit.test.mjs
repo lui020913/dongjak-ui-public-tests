@@ -184,3 +184,14 @@ test('metro zoom out and back preserves event clock and avoids a duplicate provi
  assert.equal(calls,1);assert(haversineMeters(first,map.getSource(LIVE_SOURCE).data.features[0].geometry.coordinates)>0);
  }finally{overlay.destroy();}
 });
+
+
+test('tracked bus popup survives a missing snapshot and resumes only the exact bus',()=>{
+ const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());
+ tracker.open({id:'bus:150',mode:'bus',routeId:'100100150',name:'150',coordinates:A,observedAt:new Date(NOW).toISOString()});
+ const pop=Popup.created.at(-1);assert.equal(tracker.getTrackedBusRoute(),'100100150');
+ tracker.render(collection());assert(pop.opened);assert(flatten(pop.node).includes('갱신 대기'));
+ tracker.render(collection({...feature({id:'bus:other',mode:'bus'}),geometry:{coordinates:B}}));assert(pop.opened);
+ tracker.render(collection({...feature({id:'bus:150',mode:'bus',name:'150',routeId:'100100150'}),geometry:{coordinates:C}}));assert.deepEqual(pop.moves.at(-1),C);
+ tracker.close();assert.equal(tracker.getTrackedBusRoute(),null);
+});
