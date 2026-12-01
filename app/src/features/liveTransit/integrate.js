@@ -7,16 +7,14 @@ import {railGeojson,stationsGeojson,FIXED_RAIL_STATION_ORDER} from '../../fixed-
 import {attachLiveTransitOverlay,LIVE_METRO_LAYER,LIVE_BUS_LAYER} from './index.js';
 import {railDirectionLabel} from './train-lanes.js';
 export const LIVE_PREF_KEY='dongjak_live_vehicle_options_v827';
-// Live vehicle displays are mutually exclusive; static transport layers
-// remain independent. For an old dual-enabled preference, bus wins because
-// it was opt-in while metro was enabled by default.
+// Both live layers are independent; preserve saved preferences.
 export function normalizeLiveVehicleSelection(raw){
   const bus=raw?.bus===true;
-  return {metro:!bus&&(typeof raw?.metro==='boolean'?raw.metro:true),bus};
+  return {metro:typeof raw?.metro==='boolean'?raw.metro:true,bus};
 }
 export function toggleLiveVehicleSelection(current,mode){
   if(mode!=='metro'&&mode!=='bus')return normalizeLiveVehicleSelection(current);
-  return {metro:mode==='metro'&&!current.metro,bus:mode==='bus'&&!current.bus};
+  const next=normalizeLiveVehicleSelection(current);return {...next,[mode]:!next[mode]};
 }
 // Start showing vehicles at a neighborhood zoom, rather than only at street level.
 export const METRO_LIVE_MIN_ZOOM=13.0;
@@ -118,7 +116,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
 }
 export function prefetchDongjakLiveBus(app){
  if(!app||app.dataset.tab!=='map'||globalThis.document?.hidden)return;
- try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');const state=normalizeLiveVehicleSelection(saved);if(state.bus&&app.dataset.baseBus!=='off'){void startupSnapshotFeed.prefetch(transitSnapshotUrl('bus'));void startupBusFeed.prefetch(busStartupUrl());}else if(state.metro&&app.dataset.baseMetro!=='off')void startupSnapshotFeed.prefetch(transitSnapshotUrl('metro'));}catch{}
+ try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');const state=normalizeLiveVehicleSelection(saved);if(state.bus&&app.dataset.baseBus!=='off'){void startupSnapshotFeed.prefetch(transitSnapshotUrl('bus'));void startupBusFeed.prefetch(busStartupUrl());}if(state.metro&&app.dataset.baseMetro!=='off')void startupSnapshotFeed.prefetch(transitSnapshotUrl('metro'));}catch{}
 }
 const installedLiveTransit=new WeakMap();
 export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice=()=>{},renderLab={}}){
@@ -222,7 +220,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,onNotice
   for(const [button,mode] of [[btnMetro,'metro'],[btnBus,'bus']])button?.addEventListener('click',()=>{
     Object.assign(state,toggleLiveVehicleSelection(state,mode));
     try{localStorage.setItem(LIVE_PREF_KEY,JSON.stringify(state));}catch{}
-    sync();if(app.dataset.tab==='map'&&!document.hidden)void overlay.refresh();
+    sync();
   });
   const observer=new MutationObserver(sync);
   observer.observe(app,{attributes:true,attributeFilter:['data-tab']});
