@@ -43,8 +43,6 @@ jobs:
           writeFileSync(p,s);
           // Standalone browser fixture imports the unchanged production modules.
           writeFileSync('thermal-marker-fixture.html','<!doctype html><html><head><meta charset="utf-8"></head><body><div id="fixture-map" style="width:390px;height:844px"></div><script type="module">import {installEducationLayer} from "/src/education-layer.js"; window.__fixtureInstall=installEducationLayer;</script></body></html>');
-          // Expose the actual app map and production module in QA builds only.
-          s=readFileSync(p,'utf8');writeFileSync(p,s+'\nwindow.__qaSchoolInstall=installEducationLayer;\n');
           NODE
             npm ci --no-audit --no-fund
             npm run build
@@ -57,9 +55,15 @@ jobs:
           set -eu
           (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite --host 127.0.0.1 --port 4195 --strictPort) >/tmp/thermal-base.log 2>&1 &
           (npx vite --host 127.0.0.1 --port 4196 --strictPort) >/tmp/thermal-candidate.log 2>&1 &
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite preview --host 127.0.0.1 --port 4197 --strictPort) >/tmp/thermal-base-preview.log 2>&1 &
+          (npx vite preview --host 127.0.0.1 --port 4198 --strictPort) >/tmp/thermal-candidate-preview.log 2>&1 &
           for port in 4195 4196; do
             for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/thermal-marker-fixture.html" >/dev/null && break; sleep 1; done
             curl -fsS "http://127.0.0.1:$port/thermal-marker-fixture.html" >/dev/null
+          done
+          for port in 4197 4198; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
           done
           node --input-type=module <<'NODE'
           import {chromium} from '@playwright/test';
@@ -71,7 +75,7 @@ jobs:
           async function markerFixture(variant,port){
             const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
             try{
-              await page.route('**/api/interpreter*',r=>r.fulfill({json:{elements:schoolRows}}));
+              await page.route('**/api/interpreter*',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json:{elements:schoolRows}}));
               await page.goto('http://127.0.0.1:'+port+'/thermal-marker-fixture.html');
               await page.waitForFunction(()=>typeof window.__fixtureInstall==='function');
               const result=await page.evaluate(async()=>{
@@ -126,7 +130,7 @@ jobs:
             for(const i of [0,1]){assert.ok(a.windows[i].queries>0);assert.equal(b.windows[i].queries,0);}
             assert.ok(b.windows[2].rectReads<a.windows[2].rectReads,'shared layout measurements');
             assert.equal(b.windows[2].mutations,0,'unchanged marker presentation');
-            for(const [variant,port] of [['baseline',4195],['candidate',4196],['candidate',4196],['baseline',4195]])await actualMap(variant,port);
+            for(const [variant,port] of [['baseline',4197],['candidate',4198],['candidate',4198],['baseline',4197]])await actualMap(variant,port);
             console.log('THERMAL_V11_V17_PAIRED',JSON.stringify(report.map(x=>x.kind==='marker'?{...x,windows:x.windows.map(w=>({...w,visible:w.visible.length}))}:x)));
           }finally{mkdirSync('../../thermal-v11-v17-evidence',{recursive:true});writeFileSync('../../thermal-v11-v17-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
           NODE
