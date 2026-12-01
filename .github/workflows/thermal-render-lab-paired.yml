@@ -1,4 +1,4 @@
-name: Render lab idle repaint attribution
+name: Render lab extended settled-idle measurement
 on:
   pull_request:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - uses: actions/checkout@v4
         with:
-          ref: 05296fd89c4749a737c4c7fa22a0cd15ad025388
+          ref: d1f3acbbe7c80f5b4c08b631751dd6d4ba4157a6
           path: candidate
           persist-credentials: false
       - name: Rebuild exact candidate with temporary QA access only
@@ -54,7 +54,7 @@ jobs:
           const origin='http://127.0.0.1:4195';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
           const out='../../thermal-render-lab-evidence';mkdirSync(out,{recursive:true});
-          const report={origin,notes:'Exact 05296fd candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
+          const report={origin,notes:'Exact d1f3acb candidate rebuilt locally, with temporary QA map/overlay references. Software-rendered Chromium, iPhone-shaped viewport, DPR locked to 3; synthetic subway events. Not deployed artifact, physical iPhone temperature, or GPU power. Local server building fast path differs from HTTPS deployment.',samples:[]};
           const persist=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
           async function sample(mode,scenario){
             const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
@@ -88,7 +88,9 @@ jobs:
               // Require the same actual route data and visible feature, not merely a fetch.
               await page.evaluate(async()=>{await window.__qaLive.overlay.refresh();});
               await page.waitForFunction(s=>{const v=window.__qaLive.overlay.getStatus();return v.lastUpdate>0&&(s==='empty'?v.features===0:v.features>0);},scenario,{timeout:90000});
-              await page.waitForTimeout(12000);
+              // Separate initial tile arrivals from genuinely settled idle.
+              await page.waitForFunction(()=>{const m=window.__qaMap;return m.isStyleLoaded()&&m.areTilesLoaded()&&!m.isMoving();},{},{timeout:120000,polling:500});
+              await page.waitForTimeout(45000);
               const initial=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),zoom:window.__qaMap.getZoom(),status:window.__qaLive.overlay.getStatus(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null,basemap:document.querySelector('#app')?.dataset.djBasemapSource}));
               assert.equal(initial.diagnostic.flags.enabled,true);
               assert.equal(initial.diagnostic.flags.idle,mode==='all');
@@ -145,14 +147,15 @@ jobs:
                 window.__djRenderLab.reset();
                 window.__qaTrace={finish(){running=false;observer?.disconnect();for(const fn of listeners)fn();for(const fn of restore.reverse())fn();return {counts,samples,events,states,times,tasks,elapsed:Math.round(performance.now()-start)};}};
               });
-              await page.waitForTimeout(40000);
+              await page.waitForTimeout(90000);
               const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),trace:window.__qaTrace.finish(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
               const item={mode,scenario,feedRequests:calls,initial,result,pageErrors:errors};
               report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify({...item,result:{...result,trace:undefined}}));
               console.log('REPAINT_COUNTS',mode,JSON.stringify({counts:result.trace.counts,events:result.trace.events,states:result.trace.states,elapsed:result.trace.elapsed}));
+              console.log('SETTLED_IDLE_WINDOWS',mode,JSON.stringify([0,30000,60000].map(start=>({start,frames:result.trace.times.filter(t=>t>=start&&t<start+30000).length}))));
               for(const [key,stack] of Object.entries(result.trace.samples).sort((a,b)=>result.trace.counts[b[0]]-result.trace.counts[a[0]]).slice(0,35))console.log('REPAINT_STACK',mode,key,result.trace.counts[key],JSON.stringify(stack));
               await page.screenshot({path:out+'/'+scenario+'-'+mode+'.png'});
-              assert.ok(result.diagnostic.seconds>=39);
+              assert.ok(result.diagnostic.seconds>=89);
               assert.ok(calls>0,'The subway feed must actually be requested');
             }finally{await ctx.close();}
           }
