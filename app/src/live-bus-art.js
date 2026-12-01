@@ -22,8 +22,8 @@ export function ensureNeutralBusImage(map){
 
 import {classifyBusRoute,BUS_CATEGORY_COLOR} from './bus-route-colors.mjs';
 
-export const LIVE_BUS_MIN_ZOOM=16.5;
-export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],16.5,.85,18,1.05,20,1.25];
+export const LIVE_BUS_MIN_ZOOM=15.7;
+export const BUS_ICON_SIZE=['interpolate',['linear'],['zoom'],15.3,.68,16.5,.85,18,1.05,20,1.25];
 export const BUS_ICON_EXPRESSION=['step',['zoom'],['coalesce',['get','busIconSmall'],NEUTRAL_BUS_IMAGE],16,['coalesce',['get','busIcon'],NEUTRAL_BUS_IMAGE]];
 export function busArtCategory(route,type=''){
  const c=classifyBusRoute(route,type);
@@ -45,20 +45,12 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  const short=category==='village',top=short?20:5,bottom=short?148:163;
  const rr=(x,y,w,h,r,fill,stroke=null)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();}};
  const body=busArtColor(category),glass='#26343b';
- // Until genuine travel direction is known, show a compact front-view vehicle, never a north-facing long bus.
- if(!known){
-  rr(13,55,58,58,13,body,'rgba(23,38,45,.38)');
-  rr(20,63,44,19,5,glass);
-  rr(20,102,10,4,2,'#fff');rr(54,102,10,4,2,'#fff');
-  if(label){g.font='bold 22px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,42,92,49);}
-  const image=g.getImageData(0,0,width,height);return {width,height,data:new Uint8Array(image.data)};
- }
  rr(13,top,58,bottom-top,13,body,'rgba(23,38,45,.38)');
  rr(20,top+8,44,bottom-top-16,9,body,'rgba(0,0,0,.12)');
  for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
  // The unknown-heading version has matching end caps instead of implying travel direction.
  const end=(y)=>rr(19,y,46,12,4,glass);
- end(top+10);{
+ end(top+10);if(!known)end(bottom-22);else{
   rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
   rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
  }
