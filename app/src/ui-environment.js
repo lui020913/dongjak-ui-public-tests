@@ -202,7 +202,9 @@ export function initTheme({map,app}){
           });
         }
         const original=supplementalLabelBaseline.get(id);
-        const desired={'text-color':mapLabelLightPaint.color,'text-halo-color':mapLabelLightPaint.halo,'text-halo-width':mapLabelLightPaint.width};
+        // Dedicated bridge and bus-label owners retain their palette; generic text scaling still applies.
+        const ownedPaint=id==='dj-hangang-bridge-osm-labels'||id==='dj-hangang-bridge-geometry-labels'||BUS_STOP_LABEL_IDS.includes(id);
+        const desired=ownedPaint?{}:{'text-color':mapLabelLightPaint.color,'text-halo-color':mapLabelLightPaint.halo,'text-halo-width':mapLabelLightPaint.width};
         for(const [key,value] of Object.entries(desired)){
           const current=read(key);
           if(JSON.stringify(current)!==JSON.stringify(value))map.setPaintProperty(id,key,value);
@@ -359,6 +361,10 @@ export function districtScopedSymbol(layer={}){
  const id=String(layer.id||'');
  return layer.type==='symbol'&&id!=='neighbor-district-names'&&
  layer.source!=='transport-metro-geographic-markers'&&
+ // The transport renderer already enforces district/350m border or Seoul scope,
+ // deduplication and fail-closed fallback. Never wrap its owned filters again.
+ id!=='dj-basemap-bus-pictogram'&&id!=='dongjak-zoom-busstop-names'&&
+ !id.startsWith('transport-bus-')&&
  // The five curated Han River crossing labels are intentionally anchored on
  // the river, outside the district polygon. Keep only these owned labels.
  id!=='dj-hangang-bridge-osm-labels'&&id!=='dj-hangang-bridge-geometry-labels'&&
