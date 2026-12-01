@@ -1,0 +1,71 @@
+name: Naver connection isolated Preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/naver-connection-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: naver-connection-isolated-preview
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CANDIDATE: 4e165885ea56cda2799c7274bc9bda8416f0d3fa
+      CI_RUN: '46633826513'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verify exact source CI and assemble minimal diagnostic Preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="fix/facility-freshness-20261201" and .path==".github/workflows/public-app-pr.yml" and .event=="pull_request" and .status=="completed" and .conclusion=="success" and any(.pull_requests[]; .number==688 and .head.sha==$sha)' >/dev/null
+          work="$RUNNER_TEMP/naver-connection"
+          mkdir -p "$work/dist" "$work/functions/api" "$work/functions/lib"
+          cp app/functions/api/facility-provider-test.js "$work/functions/api/"
+          cp app/functions/lib/facility-provider-lookup.mjs "$work/functions/lib/"
+          jq -n --arg sha "$CANDIDATE" '{source_commit:$sha,release_status:"ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"}' > "$work/dist/manifest.json"
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Isolated Naver connection test</title><p>Operator-only diagnostic. No map app or production promotion.</p>' > "$work/dist/index.html"
+      - name: Deploy isolated diagnostic only and verify no Production change
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          project=dongjak-walk-safety-preview
+          branch=naver-connection-preview
+          url="https://$branch.$project.pages.dev"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl -fsS --max-time 30 -H "$auth" "$api" | jq -e '.success==true and .result.production_branch=="main"' >/dev/null
+          before="$(curl -fsS --max-time 30 -H "$auth" "$api/deployments?env=production&per_page=1" | jq -er '.result[0].id')"
+          cd "$RUNNER_TEMP/naver-connection"
+          if ! npx --yes wrangler@4 pages deploy dist --project-name="$project" --branch="$branch" --commit-hash="$CANDIDATE" >"$RUNNER_TEMP/naver-deploy.log" 2>&1; then echo "::error::Isolated Preview deployment failed"; exit 1; fi
+          verified=0
+          for n in $(seq 1 12); do
+            if curl -fsS --max-time 15 "$url/manifest.json?run=$GITHUB_RUN_ID-$n" | jq -e --arg sha "$CANDIDATE" '.source_commit==$sha and .release_status=="ISOLATED_NAVER_CONNECTION_TEST_NOT_PRODUCTION"' >/dev/null &&
+              test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$url/api/facility-provider-test")" = 401; then verified=1; break; fi
+            sleep 5
+          done
+          test "$verified" = 1
+          after="$(curl -fsS --max-time 30 -H "$auth" "$api/deployments?env=production&per_page=1" | jq -er '.result[0].id')"
+          test "$before" = "$after"
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Unauthenticated calls rejected; Production unchanged. Authenticated operator test remains necessary." >> "$GITHUB_STEP_SUMMARY"
+      - name: Cleanup
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/naver-connection" "$RUNNER_TEMP/naver-deploy.log"
