@@ -42,11 +42,11 @@ export function busRouteRoofLabel(route){
 }
 // Reference-inspired orthographic bus: front points NORTH (zero map bearing).
 // No shadow, badge, or route-specific asset downloads; register each sprite once.
-export function topViewBusArt(category,label='',known=true,doc=globalThis.document){
+export function topViewBusArt(category,label='',known=true,doc=globalThis.document,flipLabel=false){
  const canvas=doc?.createElement?.('canvas');if(!canvas)return null;
  const width=84,height=168;canvas.width=width;canvas.height=height;
  const g=canvas.getContext?.('2d');if(!g||typeof g.roundRect!=='function')return null;
- const short=category==='village',top=short?20:5,bottom=short?148:163;
+ const top=5,bottom=163;
  const rr=(x,y,w,h,r,fill,stroke=null)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();}};
  const body=busArtColor(category),glass='#26343b';
  rr(13,top,58,bottom-top,13,body,'rgba(23,38,45,.38)');
@@ -54,12 +54,12 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
  // The unknown-heading version has matching end caps instead of implying travel direction.
  const end=(y)=>rr(19,y,46,12,4,glass);
- end(top+10);if(!known)end(bottom-22);else{
+ end(top+10);{
   rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
   rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
  }
  // Unobstructed roof: the route number occupies the body length.
- if(label){const available=bottom-top-48;g.save?.();g.translate?.(42,(top+bottom)/2);g.rotate?.(Math.PI/2);
+ if(label){const available=bottom-top-48;g.save?.();g.translate?.(42,(top+bottom)/2);g.rotate?.(flipLabel?-Math.PI/2:Math.PI/2);
   g.font='bold 44px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
   const size=Math.min(44,44*available/Math.max(1,g.measureText(label).width));g.font='bold '+size+'px system-ui, sans-serif';
   g.fillStyle=category==='airport'||category==='circular'?'#20352c':'#fff';g.fillText(label,0,0,available);g.restore?.();
@@ -73,10 +73,10 @@ export function withBusHeadlights(sprite,category,known=true){
  const horizontal=new Uint8Array(w*h*4);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)horizontal.set(data.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+h-1-y)*4);
  const front=withTrainHeadlights({width:h,height:w,data:horizontal},'right');
- const lit=(known?front:withTrainHeadlights(front,'left')).data;
+ const lit=front.data;
  const height=h+pad*2,out=new Uint8Array(w*height*4);
- const beam=createTrainBeamSprite('right'),scale=w/96,nose=pad+(category==='village'?20:5);
- for(let y=0;known&&y<nose;y++)for(let x=0;x<w;x++){
+ const beam=createTrainBeamSprite('right'),scale=w/96,nose=pad+5;
+ for(let y=0;y<nose;y++)for(let x=0;x<w;x++){
   const bx=Math.round((beam.width-1)/2+44+(nose-y)/scale),by=Math.round((beam.height-1)/2+(x-(w-1)/2)/scale);
   if(bx>=0&&bx<beam.width&&by>=0&&by<beam.height){const i=(by*beam.width+bx)*4;out.set(beam.data.subarray(i,i+4),(y*w+x)*4);}
  }
@@ -85,7 +85,7 @@ export function withBusHeadlights(sprite,category,known=true){
 }
 export function busMapIconProperties(map,route,type='',known=false){
  const category=busArtCategory(route,type),label=busRouteRoofLabel(route);
- const prefix='dj-live-topbus-v2-'+category+'-'+(known?'headed':'neutral');
+ const prefix='dj-live-topbus-v3-'+category+'-'+(known?'headed':'neutral');
  const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,withBusHeadlights(art,category,known),{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
  const busIcon=register(label?prefix+'-'+encodeURIComponent(label):prefix,label);
  return {busIcon,busIconSmall:busIcon};

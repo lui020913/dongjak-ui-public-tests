@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.314",
+  "application_version": "9.2.315",
   "public_work_branch": "main",
-  "purpose": "PR #683 road center matching and GPS displacement motion; source CI and protected compatibility passed; physical device unverified.",
-  "attempt": 564,
+  "purpose": "PR #685 unified bus artwork and upright flat-map labels",
+  "attempt": 565,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
