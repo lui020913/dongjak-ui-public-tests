@@ -1,4 +1,4 @@
-name: Render lab paired idle measurement
+name: Render lab idle repaint attribution
 on:
   pull_request:
     branches: [main]
@@ -38,7 +38,7 @@ jobs:
           p.write_text(s.replace(a,'globalThis.__qaMap=map;\n'+a).replace(b,b.replace('try{installDongjakLiveTransit','try{globalThis.__qaLive=installDongjakLiveTransit')))
           PY
           npm ci --no-audit --no-fund
-          npm run build
+          npm run build -- --minify false
           npx playwright install --with-deps chromium
       - name: Measure matched local candidate baseline and all flags
         working-directory: candidate/app
@@ -95,21 +95,71 @@ jobs:
               assert.equal(initial.diagnostic.pitch,0);
               assert.equal(initial.diagnostic.terrain,mode==='baseline');
               assert.equal(initial.basemap,'openfreemap-bright');
-              await page.evaluate(()=>window.__djRenderLab.reset());
-              await page.waitForTimeout(25000);
-              const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
+              // Count real invalidation calls without adding any animation loop.
+              await page.evaluate(()=>{
+                const m=window.__qaMap, counts={}, samples={}, events={}, states={}, listeners=[], restore=[], times=[], tasks=[];
+                let start=performance.now(),running=true;
+                const bump=(o,k)=>{o[k]=(o[k]||0)+1;};
+                const wrap=(obj,key,label,describe=()=>'',trackStack=true)=>{
+                  const original=obj?.[key];if(typeof original!=='function')return;
+                  const own=Object.hasOwn(obj,key);
+                  obj[key]=function(...args){
+                    if(running){
+                      let detail='';try{detail=describe(args);}catch{}
+                      const tag=label+(detail?':'+detail:'');bump(counts,tag);
+                      if(trackStack&&(!samples[tag]||samples[tag].length<2)){
+                        const stack=String(new Error().stack||'').split('\n').slice(2,11).map(s=>s.trim());
+                        const a=samples[tag]||(samples[tag]=[]);if(!a.some(x=>JSON.stringify(x)===JSON.stringify(stack)))a.push(stack);
+                      }
+                    }
+                    return original.apply(this,args);
+                  };
+                  restore.push(()=>{if(own)obj[key]=original;else delete obj[key];});
+                };
+                for(const k of ['triggerRepaint','_triggerRepaint','_update','resize','setTerrain','setSky','setLight','setProjection','jumpTo','easeTo','setStyle','setPadding','setCenter','setZoom','setBearing','setPitch','addLayer','removeLayer','moveLayer','addSource','removeSource','setFilter','setPaintProperty','setLayoutProperty','setFeatureState','removeFeatureState','setLayerZoomRange','addImage','updateImage','removeImage']){
+                  const args=['setPaintProperty','setLayoutProperty'].includes(k)?a=>String(a[0])+'.'+String(a[1]):['addLayer','addSource','removeLayer','removeSource','moveLayer','setFilter','setLayerZoomRange','addImage','updateImage','removeImage'].includes(k)?a=>String(a[0]?.id??a[0]):k==='_update'?a=>String(a[0]):()=>'';wrap(m,k,'map.'+k,args);
+                }
+                const wrapped=new WeakSet();
+                const sources=()=>{
+                  for(const id of Object.keys(m.getStyle()?.sources||{})){
+                    const src=m.getSource(id);if(!src||wrapped.has(src))continue;wrapped.add(src);
+                    for(const k of ['setData','updateData','setTiles','setUrl','reload','setCoordinates','updateImage'])wrap(src,k,'source.'+k,()=>id);
+                  }
+                };
+                sources();
+                const listen=(event,fn)=>{m.on(event,fn);listeners.push(()=>m.off(event,fn));};
+                for(const event of ['styledata','styledataloading','sourcedata','sourcedataloading','data','dataloading','idle','move','resize','error'])listen(event,e=>{
+                  if(!running)return;
+                  bump(events,event+':'+(e.sourceId||'')+':'+(e.sourceDataType||'')+':'+(e.isSourceLoaded??''));
+                  if(event==='styledata')sources();
+                });
+                wrap(m,'_render','engine._render',()=>'',false);
+                listen('render',()=>{
+                  if(!running)return;
+                  times.push(Math.round(performance.now()-start));
+                  const state=[m._styleDirty,m._sourcesDirty,m._placementDirty,m.repaint,m.isMoving?.(),m.areTilesLoaded?.(),m.isStyleLoaded?.(),m.style?.hasTransitions?.()].map(v=>String(v)).join('|');
+                  bump(states,state);
+                });
+                let observer;try{observer=new PerformanceObserver(list=>{for(const e of list.getEntries())tasks.push({time:Math.round(e.startTime-start),duration:Math.round(e.duration)});});observer.observe({entryTypes:['longtask']});}catch{}
+                window.__djRenderLab.reset();
+                window.__qaTrace={finish(){running=false;observer?.disconnect();for(const fn of listeners)fn();for(const fn of restore.reverse())fn();return {counts,samples,events,states,times,tasks,elapsed:Math.round(performance.now()-start)};}};
+              });
+              await page.waitForTimeout(40000);
+              const result=await page.evaluate(()=>({diagnostic:window.__djRenderLab.snapshot(),trace:window.__qaTrace.finish(),train:document.querySelector('#map')?.dataset.djLiveTrainDiagnostics||null,rendered:document.querySelector('#map')?.dataset.djLiveTrainRendered||null}));
               const item={mode,scenario,feedRequests:calls,initial,result,pageErrors:errors};
-              report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify(item));
+              report.samples.push(item);persist();console.log('RENDER_LAB_SAMPLE',JSON.stringify({...item,result:{...result,trace:undefined}}));
+              console.log('REPAINT_COUNTS',mode,JSON.stringify({counts:result.trace.counts,events:result.trace.events,states:result.trace.states,elapsed:result.trace.elapsed}));
+              for(const [key,stack] of Object.entries(result.trace.samples).sort((a,b)=>result.trace.counts[b[0]]-result.trace.counts[a[0]]).slice(0,35))console.log('REPAINT_STACK',mode,key,result.trace.counts[key],JSON.stringify(stack));
               await page.screenshot({path:out+'/'+scenario+'-'+mode+'.png'});
-              assert.ok(result.diagnostic.seconds>=24);
+              assert.ok(result.diagnostic.seconds>=39);
               assert.ok(calls>0,'The subway feed must actually be requested');
             }finally{await ctx.close();}
           }
           try{
-            for(const scenario of ['empty','stationary','moving'])for(const mode of ['baseline','all']){
+            for(const scenario of ['empty'])for(const mode of ['baseline','all']){
               try{await sample(mode,scenario);}catch(error){report.samples.push({mode,scenario,error:String(error.message)});persist();console.log('RENDER_LAB_ERROR',mode,scenario,String(error.message));}
             }
-            const pairs=['empty','stationary','moving'].map(scenario=>{
+            const pairs=['empty'].map(scenario=>{
               const a=report.samples.find(x=>x.mode==='baseline'&&x.scenario===scenario&&x.result),b=report.samples.find(x=>x.mode==='all'&&x.scenario===scenario&&x.result);
               if(!a||!b)return {scenario,comparable:false,reason:'missing sample'};
               const ad=a.result.diagnostic,bd=b.result.diagnostic;
