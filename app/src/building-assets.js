@@ -1,33 +1,35 @@
+import {createIdleResourceRelease} from './idle-resource-release.mjs';
 import {loadBuildingTileFeatures as loadLocally} from './building-assets-core.js';
 
 // Keep network parsing, review checksums and geometry trims off the UI thread.
 // The worker returns a single structured-clone graph, preserving the feature
 // identities used as keys by displayGeometries and reviewCandidates.
-export function createBuildingTileLoader({makeWorker=()=>new Worker(new URL('./building-assets.worker.js',import.meta.url),{type:'module'}),local=loadLocally,timeoutMs=45000}={}){
+export function createBuildingTileLoader({makeWorker=()=>new Worker(new URL('./building-assets.worker.js',import.meta.url),{type:'module'}),local=loadLocally,timeoutMs=45000,idleReleaseMs=180000,scheduleIdle=setTimeout,cancelIdle=clearTimeout}={}){
   let worker=null,disabled=false,sequence=0;
   const pending=new Map();
+  const stop=()=>{const old=worker;worker=null;try{old?.terminate();}catch{}};
+  const idle=createIdleResourceRelease(()=>{if(!pending.size)stop();},{delayMs:idleReleaseMs,schedule:scheduleIdle,cancel:cancelIdle});
   const finish=(id,callback)=>{
     const entry=pending.get(id);
     if(!entry)return;
-    pending.delete(id);clearTimeout(entry.timer);callback(entry);
+    pending.delete(id);clearTimeout(entry.timer);callback(entry);if(!pending.size&&worker)idle.arm();
   };
   const disable=()=>{
     disabled=true;
-    try{worker?.terminate();}catch{}
-    worker=null;
+    idle.clear();stop();
     for(const id of [...pending.keys()])finish(id,entry=>entry.rejectInfrastructure());
   };
   function getWorker(){
     if(disabled)return null;
+    idle.clear();
     if(worker)return worker;
     try{
-      worker=makeWorker();
+      const active=worker=makeWorker();
       worker.onmessage=({data})=>{
-        if(!data||!pending.has(data.id))return;
+        if(worker!==active||!data||!pending.has(data.id))return;
         finish(data.id,entry=>data.error!==undefined?entry.reject(new Error(data.error)):entry.resolve(data.result));
       };
-      worker.onerror=disable;
-      worker.onmessageerror=disable;
+      worker.onerror=worker.onmessageerror=()=>{if(worker===active)disable();};
       return worker;
     }catch{disable();return null;}
   }
