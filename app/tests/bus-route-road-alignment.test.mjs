@@ -29,3 +29,8 @@ test('nearby parallel road does not replace a connected route with an invented c
  const result=alignBusRouteToRoads([[126.9501,37.50001],[126.9504,37.50008],[126.9507,37.50003],[126.9509,37.50001]],idx);
  assert.ok(result.matched>0);assert.ok(result.coordinates.every(p=>Math.abs(p[1]-37.5)<1e-7));
 });
+
+test('single nearest road fast path preserves exact stable sorted candidate, including ties and one-way restrictions',()=>{
+ const index=createBusRoadIndex([road([A,B,C]),road([[126.95,37.5002],[126.951,37.5002]],{oneway:1}),road([[126.95,37.4998],[126.951,37.4998]],{class:'service'})]);
+ for(let i=0;i<15;i++)for(const direction of [null,0,90,180,270])for(const distance of [24,38,65]){const p=[126.95+i*.00008,37.50005];assert.deepEqual(index.matchVehicle(p,direction,distance),index.routeCandidates(p,direction,distance,4)[0]??null);}
+});

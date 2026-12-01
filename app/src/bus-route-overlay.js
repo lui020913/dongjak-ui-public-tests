@@ -4,6 +4,7 @@ import {busBadgeColor} from './bus-route-colors.mjs';
 import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from './live-bus-art.js';
 import {visibleBusRoadIndex} from './bus-roadside-placement.mjs';
 import {alignBusRouteToRoads} from './bus-route-road-alignment.mjs';
+import {createRoadAlignmentWorker} from './road-alignment-worker-client.mjs';
 import {indexBusCells,busesInViewport} from './live-bus-stream.js';
 import {segmentLearning} from './transit-segment-learning.mjs';
 import {makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from './live-bus-motion.js';
@@ -41,32 +42,50 @@ export function busRouteColor(type,route=''){
   if(route)return busBadgeColor(route,type);
   return ({'1':'#52B5E5','2':'#4a9c39','3':'#3566c1','4':'#3d9b46','5':'#e5b928','6':'#c63d42','7':'#2b9d65','8':'#3566c1','9':'#3566c1'})[String(type)]||'#267f92';
 }
-export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehicleFetcher=null,onState=()=>{}}){
+export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehicleFetcher=null,onState=()=>{},workerAlignment=new URLSearchParams(globalThis.location?.search||'').get('thermal-v10')==='road-worker'}){
   let active=null,sequence=0,controller=null,geometry=empty(),vehicles=empty(),vehicleController=null,vehicleTimer=null,lastVehicleRows=[];
   const previousVehicles=new Map(),baseVisibility=new Map(),motions=new Map();
   let motionTimer=null,renderedVehicles=empty(),roadIndex=null,roadIndexAt=0,selectedId=null,vehicleIndex=null,visibleIds=null;
-  let alignedGeometry=null,alignedIndex=null,alignmentTimer=null,lastGeometryWrite=null;
+  let alignedGeometry=null,alignedIndex=null,alignmentTimer=null,lastGeometryWrite=null,lastVehicleWrite=null,presentationPaused=false;
+  const alignWorker=workerAlignment?createRoadAlignmentWorker():null;
+  let roadFeatures=null,pendingAlignment=null;
+  const applyAlignment=(result,line,index)=>{alignedIndex=index;alignedGeometry=result.matched?{...geometry,features:geometry.features.map(f=>f===line?{...f,geometry:{...f.geometry,coordinates:result.coordinates}}:f)}:geometry;return alignedGeometry;};
   function displayedGeometry(){
     const line=geometry.features.find(f=>f.geometry.type==='LineString');
     if(!line||!roadIndex?.size)return geometry;
     if(alignedGeometry&&alignedIndex===roadIndex)return alignedGeometry;
-    const result=alignBusRouteToRoads(line.geometry.coordinates,roadIndex,map.getBounds?.());
-    alignedIndex=roadIndex;alignedGeometry=result.matched?{...geometry,features:geometry.features.map(f=>f===line?{...f,geometry:{...f.geometry,coordinates:result.coordinates}}:f)}:geometry;
-    return alignedGeometry;
+    if(alignWorker&&roadFeatures){
+      if(!pendingAlignment){
+        const index=roadIndex,seq=sequence,sourceGeometry=geometry,b=map.getBounds?.();
+        const bounds=[b?.getWest?.(),b?.getEast?.(),b?.getSouth?.(),b?.getNorth?.()];
+        const pending=alignWorker.run({features:roadFeatures,coordinates:line.geometry.coordinates,bounds});
+        pendingAlignment=pending;
+        pending.then(result=>{
+          if(pendingAlignment!==pending)return;
+          pendingAlignment=null;
+          if(seq!==sequence||geometry!==sourceGeometry||roadIndex!==index)return;
+          applyAlignment(result??alignBusRouteToRoads(line.geometry.coordinates,index,b),line,index);
+          if(mapVisible)writeRouteGeometry();
+        });
+      }
+      return alignedGeometry||geometry;
+    }
+    return applyAlignment(alignBusRouteToRoads(line.geometry.coordinates,roadIndex,map.getBounds?.()),line,roadIndex);
   }
   function writeRouteGeometry(){
     const source=map.getSource(BUS_ROUTE_SOURCE);if(!source)return;
     const data=mapVisible?displayedGeometry():empty();
+    if(lastGeometryWrite?.source===source&&lastGeometryWrite.data===data)return;
     const signature=JSON.stringify(data);
-    if(lastGeometryWrite?.source===source&&lastGeometryWrite.signature===signature)return;
-    source.setData(data);lastGeometryWrite={source,signature};
+    if(lastGeometryWrite?.source===source&&lastGeometryWrite.signature===signature){lastGeometryWrite.data=data;return;}
+    source.setData(data);lastGeometryWrite={source,signature,data};
   }
   function scheduleRouteAlignment(){
     if(!active||active.status!=='shown'||!mapVisible||globalThis.document?.hidden||alignmentTimer!==null||map.isMoving?.())return;
     alignmentTimer=setTimeout(()=>{alignmentTimer=null;if(!active||!mapVisible||map.isMoving?.())return;updateVehicleScope();writeRouteGeometry();},180);
   }
   function updateVehicleScope(){
-    if(!roadIndex||Date.now()-roadIndexAt>=1200){roadIndex=visibleBusRoadIndex(map);roadIndexAt=Date.now();}
+    if(!roadIndex||Date.now()-roadIndexAt>=1200){roadIndex=visibleBusRoadIndex(map,alignWorker?features=>{roadFeatures=features;}:undefined);roadIndexAt=Date.now();}
     visibleIds=new Set(busesInViewport(vehicleIndex,map.getBounds?.(),selectedId).map(b=>String(b.id)));
   }
   const stopMotion=()=>{if(motionTimer!==null)clearTimeout(motionTimer);motionTimer=null;};
@@ -108,7 +127,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
     }
   }
   function drawVehicles(){
-    if(!vehicleFetcher)return;
+    if(!vehicleFetcher||presentationPaused||globalThis.document?.hidden){stopMotion();return;}
     try{
       if(!map.getSource(VEHICLES)){if(!vehicles.features.length)return;map.addSource(VEHICLES,{type:'geojson',data:mapVisible?vehicles:empty()});}
       const neutral=ensureNeutralBusImage(map);
@@ -129,7 +148,9 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         p.etaMinutes=busEtaMinutes(p,cache.get(active?.id),motion,sample,coords,now,segmentLearning);
         return {...f,geometry:{...f.geometry,coordinates:road?.point??coords},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
       }):[]};
-      renderedVehicles=decorated;map.getSource(VEHICLES).setData(decorated);map.fire?.('dongjak:selected-bus-frame',{collection:decorated});
+      const source=map.getSource(VEHICLES),signature=JSON.stringify(decorated);
+      renderedVehicles=decorated;
+      if(lastVehicleWrite?.source!==source||lastVehicleWrite.signature!==signature){source.setData(decorated);lastVehicleWrite={source,signature};map.fire?.('dongjak:selected-bus-frame',{collection:decorated});}
       stopMotion();if(show&&!globalThis.document?.hidden&&decorated.features.some(f=>busMotionActive(motions.get(f.properties.id),now)))motionTimer=setTimeout(drawVehicles,64);
     }catch{}
   }
@@ -164,9 +185,12 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
     if(!vehicleFetcher)return;
     void refreshVehicles();vehicleTimer=setInterval(()=>void refreshVehicles(),BUS_ROUTE_VEHICLE_REFRESH_MS);
   }
-  const onVisibility=()=>{if(!globalThis.document?.hidden)void refreshVehicles();};
+  const onVisibility=()=>{if(globalThis.document?.hidden)stopMotion();else{drawVehicles();void refreshVehicles();}};
+  function setPresentationPaused(value){const next=Boolean(value);if(next===presentationPaused)return;presentationPaused=next;if(next)stopMotion();else drawVehicles();}
+  const onCovered=e=>setPresentationPaused(e.detail?.covered===true);
+  globalThis.window?.addEventListener?.('dongjak:composer-map-covered',onCovered);
   globalThis.document?.addEventListener?.('visibilitychange',onVisibility);
-  const onStyle=()=>{baseVisibility.clear();roadIndex=null;alignedIndex=null;lastGeometryWrite=null;draw();drawVehicles();scheduleRouteAlignment();};
+  const onStyle=()=>{baseVisibility.clear();roadIndex=null;alignedIndex=null;lastGeometryWrite=null;lastVehicleWrite=null;draw();drawVehicles();scheduleRouteAlignment();};
   const onZoomEnd=()=>{if(active){updateVehicleScope();writeRouteGeometry();drawVehicles();scheduleRouteAlignment();}};
   const onMoveEnd=e=>{if(active&&(e?.originalEvent||Date.now()-roadIndexAt>=1200)){updateVehicleScope();writeRouteGeometry();drawVehicles();scheduleRouteAlignment();}};
   const onVehicleClick=e=>{if(!mapVisible||!map.getLayer(VEHICLE_LAYER))return;const hit=map.queryRenderedFeatures?.(e.point,{layers:[VEHICLE_LAYER,TRACKED_ROUTE_BUS_LAYER].filter(id=>map.getLayer(id))})?.[0];const f=hit&&renderedVehicles.features.find(x=>x.properties.id===hit.properties.id);if(f){selectedId=f.properties.id;map.fire?.('dongjak:selected-bus-click',{info:{...f.properties,coordinates:f.geometry.coordinates}});}};
@@ -176,7 +200,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
   map.on?.('idle',onIdle);
   map.on?.('style.load',onStyle);
   function clear(){
-    sequence++;if(alignmentTimer!==null)clearTimeout(alignmentTimer);alignmentTimer=null;alignedGeometry=null;alignedIndex=null;controller?.abort();controller=null;vehicleController?.abort();vehicleController=null;if(vehicleTimer!==null)clearInterval(vehicleTimer);vehicleTimer=null;active=null;geometry=empty();vehicles=empty();lastVehicleRows=[];previousVehicles.clear();motions.clear();stopMotion();selectedId=null;vehicleIndex=null;visibleIds=null;roadIndex=null;selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();onState(null);
+    sequence++;pendingAlignment=null;alignWorker?.cancel();roadFeatures=null;if(alignmentTimer!==null)clearTimeout(alignmentTimer);alignmentTimer=null;alignedGeometry=null;alignedIndex=null;controller?.abort();controller=null;vehicleController?.abort();vehicleController=null;if(vehicleTimer!==null)clearInterval(vehicleTimer);vehicleTimer=null;active=null;geometry=empty();vehicles=empty();lastVehicleRows=[];previousVehicles.clear();motions.clear();stopMotion();selectedId=null;vehicleIndex=null;visibleIds=null;roadIndex=null;selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();onState(null);
   }
   async function select({routeId,route,routeType}){
     const id=String(routeId||'');
@@ -209,10 +233,10 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       active=null;onState({id,route,status:'error',code:error?.code||'ROUTE_PATH_UPSTREAM'});
     }finally{clearTimeout(timer);if(controller===ac)controller=null;}
   }
-  return {select,clear,refreshVehicles,setMapVisible(value){mapVisible=Boolean(value);if(mapVisible&&active&&vehicles.features.length)selectedVehicles.set(map,active.id);else selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();},getActive:()=>active,
+  return {select,clear,refreshVehicles,setPresentationPaused,setMapVisible(value){mapVisible=Boolean(value);if(mapVisible&&active&&vehicles.features.length)selectedVehicles.set(map,active.id);else selectedVehicles.delete(map);syncStopFilters();draw();drawVehicles();},getActive:()=>active,
     hasVisibleRouteStops:()=>mapVisible&&geometry.features.some(f=>f.geometry.type==='Point'),
     getRouteStops:()=>active?.status==='shown'?(cache.get(active.id)?.stops||[]):[],
     getRouteVehicles:()=>vehicles.features.map(f=>({...f.properties,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})),
     getRouteCoordinates:()=>geometry.features.find(feature=>feature.geometry?.type==='LineString')?.geometry?.coordinates||[],
-    destroy(){unsubscribeObservations();clear();map.off?.('style.load',onStyle);map.off?.('idle',onIdle);map.off?.('zoomend',onZoomEnd);map.off?.('moveend',onMoveEnd);map.off?.('click',VEHICLE_LAYER,onVehicleClick);map.off?.('click',TRACKED_ROUTE_BUS_LAYER,onVehicleClick);map.off?.('dongjak:bus-selection-change',onSelection);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);}};
+    destroy(){unsubscribeObservations();clear();alignWorker?.destroy();map.off?.('style.load',onStyle);map.off?.('idle',onIdle);map.off?.('zoomend',onZoomEnd);map.off?.('moveend',onMoveEnd);map.off?.('click',VEHICLE_LAYER,onVehicleClick);map.off?.('click',TRACKED_ROUTE_BUS_LAYER,onVehicleClick);map.off?.('dongjak:bus-selection-change',onSelection);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);globalThis.window?.removeEventListener?.('dongjak:composer-map-covered',onCovered);}};
 }

@@ -3,10 +3,12 @@ import {setClassIfChanged} from './idle-ui-work.mjs';
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
   const media=win.matchMedia('(max-width:699px)'),reduced=win.matchMedia('(prefers-reduced-motion: reduce)');
-  let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null;
+  const compositor=new URLSearchParams(win.location?.search||'').get('thermal-v10')==='compositor';
+  let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null,animation=null,restoreAnimation=null;
   const tip=()=>doc.getElementById('dj840-map-tip');
   const stop=()=>{
     if(motion)win.cancelAnimationFrame(motion);motion=0;
+    animation?.cancel();animation=null;restoreAnimation?.();restoreAnimation=null;
     tracked?.style.removeProperty('transform');tracked=null;
   };
   function measure(){
@@ -39,6 +41,17 @@ export function installTipMarquee(doc=document,win=window){
     const durationSeconds=travelSeconds*2+2;
     node.dataset.djTipReadUntil=String(Date.now()+Math.max(10000,moving?(durationSeconds+2)*1000:10000));
     if(!moving)return;
+    // Explicit research mode only; the existing rAF path remains the fallback.
+    if(compositor&&typeof copy.animate==='function'){
+      const saved=[copy,viewport].map(element=>({element,value:element.style.getPropertyValue('animation'),priority:element.style.getPropertyPriority('animation')}));
+      restoreAnimation=()=>{for(const {element,value,priority} of saved){if(value)element.style.setProperty('animation',value,priority);else element.style.removeProperty('animation');}};
+      try{
+        for(const {element} of saved)element.style.setProperty('animation','none','important');
+        const total=durationSeconds*1000,transform=x=>'translate3d('+x+'px,0,0)';
+        animation=copy.animate([{transform:transform(0),offset:0},{transform:transform(0),offset:1000/total},{transform:transform(-overflow),offset:(1000+travelSeconds*1000)/total},{transform:transform(-overflow),offset:(2000+travelSeconds*1000)/total},{transform:transform(0),offset:1}],{duration:total,easing:'linear',fill:'both'});
+        return;
+      }catch{animation?.cancel();animation=null;restoreAnimation?.();restoreAnimation=null;}
+    }
     copy.style.setProperty('transform','translate3d(0,0,0)','important');
     const start=win.performance.now();
     // Important transform is intentional: older production styles override CSS

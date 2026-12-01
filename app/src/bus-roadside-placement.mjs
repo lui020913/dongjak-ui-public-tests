@@ -25,7 +25,7 @@ export function createBusRoadIndex(features=[]){
   }
  }
  function routeCandidates(p,heading=null,maxDistance=38,limit=4){
-  if(!valid(p))return [];const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL),out=[],visited=new Set();
+  if(!valid(p))return [];const x=Math.floor(p[0]*X/CELL),y=Math.floor(p[1]*Y/CELL),out=[],visited=new Set();let best=null;
   for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const e of cells.get(key(i,j))||[]){
    if(visited.has(e.id))continue;visited.add(e.id);
    const t=Math.max(0,Math.min(1,((p[0]-e.a[0])*X*e.dx+(p[1]-e.a[1])*Y*e.dy)/(e.len*e.len)));
@@ -35,8 +35,10 @@ export function createBusRoadIndex(features=[]){
    const axis=Math.min(diff,180-diff);if(Number.isFinite(heading)&&axis>70)continue;
    const reverse=Number.isFinite(heading)&&e.oneway&&(e.oneway===1?diff>90:diff<90);if(reverse)continue;
    const cost=d+axis*.22+(e.cls==='service'?22:major.has(e.cls)?0:5)+(t===0||t===1?2:0);
-   out.push({point:q,t,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e,cost});
-  }return out.sort((a,b)=>a.cost-b.cost).slice(0,limit);
+   if(limit===1&&best&&cost>=best.cost)continue;
+   const candidate={point:q,t,heading:Number.isFinite(heading)&&diff>90?(angle+180)%360:angle,headingKnown:Number.isFinite(heading),distance:d,edge:e,cost};
+   if(limit===1)best=candidate;else out.push(candidate);
+  }return limit===1?(best?[best]:[]):out.sort((a,b)=>a.cost-b.cost).slice(0,limit);
  }
  return {size:seen.size,edges,routeCandidates,matchVehicle(p,heading=null,maxDistance=38){
   return routeCandidates(p,heading,maxDistance,1)[0]??null;
@@ -60,8 +62,9 @@ export function createBusRoadIndex(features=[]){
   return [+(q[0]+(p[0]-q[0])*offset/d).toFixed(7),+(q[1]+(p[1]-q[1])*offset/d).toFixed(7)];
  }};
 }
-export function visibleBusRoadIndex(map){
+export function visibleBusRoadIndex(map,capture){
  const sources=new Set((map.getStyle?.()?.layers||[]).filter(l=>l['source-layer']==='transportation'&&l.source).map(l=>l.source));
  const features=[];for(const source of sources){try{features.push(...(map.querySourceFeatures(source,{sourceLayer:'transportation'})||[]));}catch{}}
+ if(capture)capture(features.map(f=>({geometry:f.geometry,properties:f.properties})));
  return createBusRoadIndex(features);
 }

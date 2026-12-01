@@ -36,7 +36,7 @@ export function installCoordinatedShell(doc=document,win=window){
  guideToggle.addEventListener('click',onGuideToggle);
  tipGuide.append(guideToggle,guideList);
  if(guide){const body=guide.querySelector('.dj856-guide-body');const anchor=body?.querySelector('.map-gesture-guide-remember');if(anchor)anchor.before(tipGuide);else (body||guide).append(tipGuide);}
- let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,tipDeadlineTimer=0,disposed=false;
+ let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,tipDeadlineTimer=0,tipScheduledDeadline=null,disposed=false;
  label.hidden=true;
  const isIdleMap=()=>app.dataset.tab==='map'&&app.dataset.communityPicking!=='true'&&app.dataset.djPriVisible!=='true'&&!hasOpenMapWindow(doc,app)
    &&app.dataset.dj860AutoResolved==='true'&&app.dataset.djHudGuideHandoff!=='true'
@@ -102,12 +102,14 @@ export function installCoordinatedShell(doc=document,win=window){
  app.addEventListener('animationend',sync,true);
  // Schedule at the actual reading deadline instead of polling twice a second.
  function scheduleTipDeadline(){
-   if(tipDeadlineTimer){win.clearTimeout(tipDeadlineTimer);tipDeadlineTimer=0;}
-   if(disposed||doc.hidden||app.dataset.tab!=='map'||app.dataset.djPriVisible==='true'||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer)return;
+   if(disposed||doc.hidden||app.dataset.tab!=='map'||app.dataset.djPriVisible==='true'||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer){if(tipDeadlineTimer)win.clearTimeout(tipDeadlineTimer);tipDeadlineTimer=0;tipScheduledDeadline=null;return;}
    if(!label.dataset.djTipReadUntil)label.dataset.djTipReadUntil=String(Date.now()+10000);
    const deadline=Number(label.dataset.djTipReadUntil);
+   if(tipDeadlineTimer&&tipScheduledDeadline===deadline)return;
+   if(tipDeadlineTimer)win.clearTimeout(tipDeadlineTimer);
+   tipScheduledDeadline=deadline;
    tipDeadlineTimer=win.setTimeout(()=>{
-     tipDeadlineTimer=0;
+     tipDeadlineTimer=0;tipScheduledDeadline=null;
      if(disposed||doc.hidden||!isIdleMap()||label.hidden||!label.classList.contains('is-visible')||tipFadeTimer)return;
      if(Date.now()<Number(label.dataset.djTipReadUntil)){scheduleTipDeadline();return;}
      advanceTip();sync();
