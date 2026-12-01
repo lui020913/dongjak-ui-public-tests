@@ -69,9 +69,10 @@ test('location picker snapshots the actual destination and ignores late duplicat
  assert.match(start,/communityPickerReturnTab=returnTab/);
  assert.ok(start.indexOf('communityPickerReturnTab=')<start.indexOf("navigate('map'"));
  const resume=section('function resumeCommunityLocationDraft()', 'function selectCommunityLocation(');
- assert.ok(resume.indexOf('const returnTab=communityPickerReturnTab')<resume.indexOf('clearCommunityLocationPick()'));
- assert.match(resume,/communityComposerFromMap=returnTab==='map'/);
- assert.ok(resume.indexOf('communityComposerFromMap=returnTab')<resume.indexOf('openCommunityComposer(true)'));
+ assert.ok(resume.indexOf('const returnTab=')<resume.indexOf('clearCommunityLocationPick()'));
+ assert.match(resume,/dataset\.communityOrigin\?\?communityPickerReturnTab/);
+ assert.match(resume,/communityComposerFromMap=destination==='map'/);
+ assert.ok(resume.indexOf('communityComposerFromMap=destination')<resume.indexOf('openCommunityComposer(true)'));
  const report=section('onReport:()=>{','function makeCEl(');
  assert.ok(report.indexOf('if(communityComposerPortal?.isOpen()||communityPickMode||app.inert)return')<report.indexOf('communityComposerFromMap='));
  const toggle=section("document.getElementById('community-compose-toggle').addEventListener","document.getElementById('community-compose-close').addEventListener");
@@ -89,5 +90,5 @@ test('draft picker establishes the paint gate before navigation and removes stal
  test('composer owns the destination and blocks delayed background map activation',()=>{
  assert.match(main,/if\(app.inert\|\|navMode==='gps'\)return/);
  assert.match(main,/portal\.dataset\.communityOrigin=communityComposerFromMap\?'map':'participate'/);
- assert.match(main,/app\.inert&&document\.getElementById\('dj-community-editor-portal'\)\?\.hidden===false&&tab!==app\.dataset\.tab/);
+ assert.match(main,/app\.inert&&document\.getElementById\('dj-community-editor-portal'\)\?\.hidden===false&&tab!==app\.dataset\.tab&&!resumeCommunityDraft/);
  });

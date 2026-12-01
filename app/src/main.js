@@ -2151,7 +2151,7 @@ let firstMapEntryPending = true;
 function navigate(tab,{suppressOverview=false,resumeCommunityDraft=false,preserveCommunityComposer=false}={}) {
   // The body portal makes the app inert. Only its explicit picker/close
   // actions may leave the underlying tab, after dismissing the portal.
-  if(app.inert&&document.getElementById('dj-community-editor-portal')?.hidden===false&&tab!==app.dataset.tab)return;
+  if(app.inert&&document.getElementById('dj-community-editor-portal')?.hidden===false&&tab!==app.dataset.tab&&!resumeCommunityDraft)return;
   // All non-navigation destinations are unavailable until guidance ends.
   if(app.classList.contains('route-guiding')&&tab!=='map')return;
   const initialMapEntry = tab === 'map' && firstMapEntryPending;
@@ -2374,8 +2374,14 @@ function openCommunityComposer(open,{animate=true}={}) {
   }
   if(open){
     if(communityComposerPortal?.isOpen())return;
-    communityComposerPortal.open({animate});
-    if(communityComposerPortal.portal)communityComposerPortal.portal.dataset.communityOrigin=communityComposerFromMap?'map':'participate';
+    const destination=communityComposerFromMap?'map':'participate';
+    app.dataset.communityDraftReturning=destination;
+    try{
+      if(app.dataset.tab!==destination)navigate(destination,{resumeCommunityDraft:true,suppressOverview:destination==='map'});
+      if(app.dataset.tab!==destination)return;
+      communityComposerPortal.open({animate});
+      if(communityComposerPortal.portal)communityComposerPortal.portal.dataset.communityOrigin=communityComposerFromMap?'map':'participate';
+    }finally{delete app.dataset.communityDraftReturning;}
     return;
   }
   if(!communityComposerPortal?.isOpen())return;
@@ -2449,6 +2455,7 @@ function clearCommunityLocationPick(){
   document.getElementById('community-map-prompt').textContent='지도에서 연결할 위치를 선택해 주세요.';
   const hint=document.getElementById('community-map-hint');
   hint.hidden=true;
+  delete hint.dataset.communityOrigin;
   hint.style.removeProperty('--dj-community-picker-bottom');
   communityPickerDockObserver?.disconnect();communityPickerDockObserver=null;
   window.removeEventListener('resize',syncCommunityPickerDock);
@@ -2463,16 +2470,20 @@ function cancelCommunityTabMotion(){
   window.dispatchEvent(new Event('dongjak:cancel-tab-transition'));
 }
 function resumeCommunityLocationDraft(){
-  const returnTab=communityPickerReturnTab??(communityComposerFromMap?'map':'participate');
-  clearCommunityLocationPick();
-  cancelCommunityTabMotion();
-  communityComposerFromMap=returnTab==='map';
-  if(!communityComposerFromMap||!window.matchMedia('(max-width:699px)').matches)navigate('participate',{resumeCommunityDraft:true});
-  else if(app.dataset.tab!=='map')navigate('map',{suppressOverview:true});
-  // Do not reopen the draft over an unintended destination if a competing
-  // navigation guard prevented the synchronous tab change.
-  if(app.dataset.tab!==(communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate'))return;
-  openCommunityComposer(true);
+  const returnTab=document.getElementById('community-map-hint')?.dataset.communityOrigin??communityPickerReturnTab??communityComposerPortal?.portal?.dataset.communityOrigin??(communityComposerFromMap?'map':'participate');
+  const destination=returnTab==='map'&&window.matchMedia('(max-width:699px)').matches?'map':'participate';
+  // Keep the semantic destination protected while legacy panels are hidden
+  // and before the body portal becomes visible again.
+  app.dataset.communityDraftReturning=destination;
+  try{
+    clearCommunityLocationPick();
+    cancelCommunityTabMotion();
+    communityComposerFromMap=destination==='map';
+    if(!communityComposerFromMap||!window.matchMedia('(max-width:699px)').matches)navigate('participate',{resumeCommunityDraft:true});
+    else if(app.dataset.tab!=='map')navigate('map',{suppressOverview:true});
+    if(app.dataset.tab!==destination)return;
+    openCommunityComposer(true);
+  }finally{delete app.dataset.communityDraftReturning;}
 }
 function selectCommunityLocation(lngLat) {
   if(!communityPickMode||app.dataset.tab!=='map')return;
@@ -2511,6 +2522,8 @@ document.getElementById('community-map-pick').addEventListener('click',event=>{
   // owns the destination. Ignore duplicate picker activations.
   if(communityPickMode)return;
   const returnTab=communityComposerPortal?.portal?.dataset.communityOrigin==='map'&&communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate';
+  const hint=document.getElementById('community-map-hint');
+  hint.dataset.communityOrigin=returnTab;
   if(routePickMode){routePickMode=null;closeTransitRouteConfirmation();syncRoutePresentation();}
   // Keep the draft but return the live form to its original parent before
   // switching tabs. It will be portaled again after the map pick finishes.

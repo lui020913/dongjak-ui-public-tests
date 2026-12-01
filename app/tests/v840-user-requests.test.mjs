@@ -103,3 +103,17 @@ test('the shared visible-sheet flag prevents stale TIP display',()=>{
  const state=docState('map',false);state.app.dataset.dj910SheetOpen='true';
  assert.equal(hasOpenMapWindow(state.doc,state.app),true);
 });
+
+ test('draft return retains the explicitly committed tab even when legacy panels are temporarily hidden',()=>{
+ const s=docState('participate',false);
+ s.app.dataset.communityDraftReturning='participate';
+ assert.equal(normalizeBottomTabs(s.doc,s.app),'participate');
+ delete s.app.dataset.communityDraftReturning;
+ const get=s.doc.getElementById,portal={hidden:false,dataset:{communityOrigin:'participate'}};
+ s.doc.getElementById=id=>id==='dj-community-editor-portal'?portal:get(id);
+ s.app.dataset.tab='map';
+ assert.equal(normalizeBottomTabs(s.doc,s.app),'participate');
+ assert.equal(s.app.dataset.tab,'participate');
+ portal.hidden=true;
+ assert.equal(normalizeBottomTabs(s.doc,s.app),'map');
+ });

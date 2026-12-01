@@ -238,7 +238,7 @@ jobs:
           compression-level: 0
       # Reproduce both engines of the exact release-blocking report journey before merge.
       - name: Verify community picker return on both browser engines
-        if: ${{ github.head_ref == 'fix/community-picker-interaction-20261201' }}
+        if: ${{ github.head_ref == 'fix/community-picker-interaction-20261201' || github.head_ref == 'fix/community-draft-tab-ownership-20261201' }}
         working-directory: .
         env:
           DONGJAK_TARGET_URL: http://127.0.0.1:4173

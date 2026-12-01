@@ -31,8 +31,13 @@ export function normalizeBottomTabs(doc=document,app=doc.getElementById('app')){
   if(!app)return 'map';
   const page=PRIMARY_PANELS.slice(0,4).filter(id=>id!=='admin-dong-picker')
     .some(id=>visible(doc.getElementById(id)));
-  const active=app.dataset.tab;
-  if(!page&&active!=='map'&&!hasOpenMapWindow(doc,app))app.dataset.tab='map';
+  const composer=doc.getElementById('dj-community-editor-portal');
+  const intended=app.dataset.communityDraftReturning||(!composer?.hidden&&composer?.dataset?.communityOrigin);
+  // The explicit draft destination owns navigation, not transient CSS/DOM
+  // visibility. Never normalize a returning or active composer to the map.
+  if(intended==='participate'||intended==='map'){
+    if(app.dataset.tab!==intended)app.dataset.tab=intended;
+  }else if(!page&&app.dataset.tab!=='map'&&!hasOpenMapWindow(doc,app))app.dataset.tab='map';
   // A calculated path is still shown over the map, but its active context is 'route'.
   // Do not change data-tab: the map renderer relies on it for preview/navigation.
   const showingPath=(app.dataset.tab==='map')&&

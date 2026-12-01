@@ -970,12 +970,14 @@ test('map report fades out over its real destination without reparenting or resi
  await expect(portal).toBeVisible();
  await expect(portal).toHaveAttribute('data-community-origin','participate');
  await expect(page.locator('#app')).toHaveAttribute('data-tab','participate');
+ await page.evaluate(()=>{const app=document.getElementById('app'),hint=document.getElementById('community-map-hint'),portal=document.getElementById('dj-community-editor-portal');window.__communityReturnTrace=[];const record=()=>{window.__communityReturnTrace.push({tab:app.dataset.tab,returning:app.dataset.communityDraftReturning,picking:app.dataset.communityPicking,pickOrigin:hint.dataset.communityOrigin,origin:portal.dataset.communityOrigin,portalHidden:portal.hidden,inert:app.inert});};record();const observer=new MutationObserver(record);for(const n of [app,hint,portal])observer.observe(n,{attributes:true,attributeFilter:['data-tab','data-community-draft-returning','data-community-picking','data-community-origin','hidden','inert']});});
  const title=portal.locator('#community-title');await title.fill('위치 선택 테스트');
  await portal.locator('#community-map-pick').click();
  await expect(portal).toBeHidden();await expect(page.locator('#app')).toHaveAttribute('data-tab','map');
  await expect(page.locator('#community-map-hint')).toBeVisible();
+ await expect(page.locator('#community-map-hint')).toHaveAttribute('data-community-origin','participate');
  await page.locator('#community-map-cancel').click();
- await expect(portal).toBeVisible();await expect(page.locator('#app')).toHaveAttribute('data-tab','participate');
+ try{await expect(portal).toBeVisible();await expect(page.locator('#app')).toHaveAttribute('data-tab','participate');}catch(error){console.log('COMMUNITY_RETURN_TRACE',JSON.stringify(await page.evaluate(()=>window.__communityReturnTrace)));throw error;}
  await expect(title).toHaveValue('위치 선택 테스트');
  await expect(page.locator('#community-map-hint')).toBeHidden();
  await tap(page,portal.locator('#community-compose-close'));await expect(portal).toBeHidden();
