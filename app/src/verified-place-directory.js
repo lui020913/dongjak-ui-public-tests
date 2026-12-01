@@ -1,8 +1,12 @@
 /** Hand-verified public institution listings, not reverse-geocoded guesses.
  * Update each entry after checking the official website; do not use this list
  * for arbitrary businesses or similarly named facilities elsewhere.
+ * A specifically corroborated local legacy alias may be listed with its evidence.
  */
 const places = [
+  // Dongjak-only legacy alias: public medical-list derivatives agree on the
+  // current registered name and address; no claim about a legal closure date.
+  {names:['찬솔약국','신천지약국'],category:'약국',address:'서울특별시 동작구 만양로 86',phone:'02-815-8868',source:'심평원·국립중앙의료원 공개자료 기반 외부 목록 (2026-11-30 정리, 2026-12-01 확인)'},
   {"names":["노량진1동 주민센터","노량진1동주민센터","노량진1동 동주민센터","노량진1동 행정복지센터","노량진1동행정복지센터","노량진제1동 주민센터","노량진제1동주민센터"],"category":"주민센터","address":"서울특별시 동작구 노량진로 190","phone":"02-820-2984","website":"https://www.dongjak.go.kr/portal/main/contents.do?menuNo=200664","source":"동작구청 동주민센터 청사안내"},
   {"names":["노량진2동 주민센터","노량진2동주민센터","노량진2동 동주민센터","노량진2동 행정복지센터","노량진2동행정복지센터","노량진제2동 주민센터","노량진제2동주민센터"],"category":"주민센터","address":"서울특별시 동작구 장승배기로19길 48","phone":"02-812-0903","website":"https://www.dongjak.go.kr/portal/main/contents.do?menuNo=200664","source":"동작구청 동주민센터 청사안내"},
   {"names":["상도1동 주민센터","상도1동주민센터","상도1동 동주민센터","상도1동 행정복지센터","상도1동행정복지센터","상도제1동 주민센터","상도제1동주민센터"],"category":"주민센터","address":"서울특별시 동작구 상도로53길 9","phone":"02-815-3084","website":"https://www.dongjak.go.kr/portal/main/contents.do?menuNo=200664","source":"동작구청 동주민센터 청사안내"},

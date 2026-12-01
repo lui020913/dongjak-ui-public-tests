@@ -151,6 +151,8 @@ export async function onRequestPost({request,env}){
   const facts={name,type,purposeByCategory:facilityPurpose(name,type),address:clean(input.address,180),phone:clean(input.phone,30),
     website:clean(input.website,180),source:clean(input.source,90),visitAdviceByCategory:facilityVisitAdvice(name,type),
     mapNote:clean(input.note,180)};
+  if(/OpenStreetMap|OSM/i.test(facts.source)&&![facts.address,facts.phone,facts.website].some(Boolean))
+    return respond({text:'등록된 위치 외에 시설의 현재 운영 여부와 연락처를 확인하지 못했습니다. 방문 전 최신 시설 정보를 확인해 주세요.',version:API_VERSION,templateFallback:true,disclaimer:'현재 운영 여부 미확인'});
   const preferred=clean(env.WORKERS_AI_PLACE_MODEL,110);
   const model=/^@cf\/[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(preferred)?preferred:DEFAULT_MODEL;
   let key=null;
