@@ -17,12 +17,12 @@ test('no map tiles means the original official geometry is retained',()=>{
  const original=[A,B,C];assert.equal(alignBusRouteToRoads(original,createBusRoadIndex([])).coordinates,original);
 });
 test('do not invent links between grade-separated or disconnected roads',()=>{
- const original=[[126.9509,37.5],[126.951,37.5004],[126.951,37.5008]];
+ // Both anchors are outside the other road's 38m search radius.
+ const original=[[126.9501,37.50002],[126.951,37.5008]];
  const idx=createBusRoadIndex([road([A,B]),road([B,C],{brunnel:'bridge'})]);
  const result=alignBusRouteToRoads(original,idx);
- assert.ok(result.coordinates.length>=2);
- // The first segment cannot join the ground-level and bridge endpoints via a fictitious turn.
- assert.deepEqual(result.coordinates[0],original[0]);
+ assert.equal(result.matched,0);
+ assert.equal(result.coordinates,original,'disconnected road levels must retain the original unverified segment');
 });
 test('nearby parallel road does not replace a connected route with an invented crossover',()=>{
  const idx=createBusRoadIndex([road([A,B]),road([[126.95,37.50015],[126.951,37.50015]])]);
