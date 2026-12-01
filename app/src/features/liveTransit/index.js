@@ -138,7 +138,7 @@ export function preserveMetroEvents(newItems,oldItems=[]){
 export function attachLiveTransitOverlay(map,opts={}){
   if(!map||typeof map.addSource!=='function'||typeof map.getSource!=='function')throw new TypeError('MapLibre instance needed');
   let payload=null,display=empty(),previous=new Map(),busObservations=new Map(),lastUpdate=0;
-  const busMotions=new Map(),routeCache=createBusRouteCache(opts.routeFetcher??globalThis.fetch,opts.busRouteEndpoint);
+  const busMotions=new Map(),routeCache=createBusRouteCache(opts.routeFetcher??(typeof window!=='undefined'?globalThis.fetch:null),opts.busRouteEndpoint);
   let rendering=0,poll=0,started=false,destroyed=false,request=null,renderPending=false,renderGeneration=0;
   let wasBelowVisibleZoom=false,incrementalDisabled=false;
   let visible={metro:true,bus:true},metroQuotaUntil=0;
