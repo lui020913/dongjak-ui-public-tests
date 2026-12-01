@@ -126,7 +126,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
   const onStyle=()=>{baseVisibility.clear();draw();drawVehicles();};
   const onZoomEnd=()=>{if(active)drawVehicles();};
   const onVehicleClick=e=>{if(!mapVisible||!map.getLayer(VEHICLE_LAYER))return;const hit=map.queryRenderedFeatures?.(e.point,{layers:[VEHICLE_LAYER]})?.[0];const f=hit&&renderedVehicles.features.find(x=>x.properties.id===hit.properties.id);if(f)map.fire?.('dongjak:selected-bus-click',{info:{...f.properties,coordinates:f.geometry.coordinates}});};
-  map.on?.('zoomend',onZoomEnd);map.on?.('click',onVehicleClick);
+  map.on?.('zoomend',onZoomEnd);map.on?.('click',VEHICLE_LAYER,onVehicleClick);
   map.on?.('idle',syncStopFilters);
   map.on?.('style.load',onStyle);
   function clear(){
@@ -168,5 +168,5 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
     getRouteStops:()=>active?.status==='shown'?(cache.get(active.id)?.stops||[]):[],
     getRouteVehicles:()=>vehicles.features.map(f=>({...f.properties,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})),
     getRouteCoordinates:()=>geometry.features.find(feature=>feature.geometry?.type==='LineString')?.geometry?.coordinates||[],
-    destroy(){clear();map.off?.('style.load',onStyle);map.off?.('idle',syncStopFilters);map.off?.('zoomend',onZoomEnd);map.off?.('click',onVehicleClick);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);}};
+    destroy(){clear();map.off?.('style.load',onStyle);map.off?.('idle',syncStopFilters);map.off?.('zoomend',onZoomEnd);map.off?.('click',VEHICLE_LAYER,onVehicleClick);globalThis.document?.removeEventListener?.('visibilitychange',onVisibility);}};
 }
