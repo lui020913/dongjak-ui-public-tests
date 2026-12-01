@@ -2456,11 +2456,15 @@ function cancelCommunityTabMotion(){
   window.dispatchEvent(new Event('dongjak:cancel-tab-transition'));
 }
 function resumeCommunityLocationDraft(){
-  const returnTab=communityPickerReturnTab;
+  const returnTab=communityPickerReturnTab??(communityComposerFromMap?'map':'participate');
   clearCommunityLocationPick();
   cancelCommunityTabMotion();
-  if(returnTab)communityComposerFromMap=returnTab==='map';
+  communityComposerFromMap=returnTab==='map';
   if(!communityComposerFromMap||!window.matchMedia('(max-width:699px)').matches)navigate('participate',{resumeCommunityDraft:true});
+  else if(app.dataset.tab!=='map')navigate('map',{suppressOverview:true});
+  // Do not reopen the draft over an unintended destination if a competing
+  // navigation guard prevented the synchronous tab change.
+  if(app.dataset.tab!==(communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate'))return;
   openCommunityComposer(true);
 }
 function selectCommunityLocation(lngLat) {
@@ -2495,8 +2499,10 @@ function confirmCommunityLocation(){
 }
 document.getElementById('community-map-accept').addEventListener('click',confirmCommunityLocation);
 document.getElementById('community-map-pick').addEventListener('click',()=>{
-  // Capture the actual editor destination before the tab is changed to map.
-  communityPickerReturnTab=app.dataset.tab==='participate'?'participate':communityComposerFromMap?'map':'participate';
+  // The composer entry action, not a transient tab during a dissolve,
+  // owns the destination. Ignore duplicate picker activations.
+  if(communityPickMode)return;
+  const returnTab=communityComposerFromMap&&window.matchMedia('(max-width:699px)').matches?'map':'participate';
   if(routePickMode){routePickMode=null;closeTransitRouteConfirmation();syncRoutePresentation();}
   // Keep the draft but return the live form to its original parent before
   // switching tabs. It will be portaled again after the map pick finishes.
@@ -2504,6 +2510,7 @@ document.getElementById('community-map-pick').addEventListener('click',()=>{
   communityComposerPortal?.close();
   communityForm.hidden=true;
   closeCommunityLocation();
+  communityPickerReturnTab=returnTab;
   communityPickMode=true;
   // Set the paint gate BEFORE the tab mutation, not after the old panel
   // becomes eligible for legacy sheet-enter observers.
