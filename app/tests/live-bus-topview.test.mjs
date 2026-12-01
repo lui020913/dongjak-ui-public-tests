@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {busArtCategory,busArtColor,busRouteRoofLabel,busObservationHeading,updateBusObservations,topViewBusArt,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation} from '../src/live-bus-art.js';
+import {busArtCategory,busArtColor,busRouteRoofLabel,busObservationHeading,updateBusObservations,topViewBusArt,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation,withBusHeadlights,TRACKED_BUS_MIN_ZOOM} from '../src/live-bus-art.js';
 
 test('branch and village buses share green while village remains a separate shape; night is blue',()=>{
  assert.equal(busArtCategory('5511'),'branch');assert.equal(busArtCategory('동작03'),'village');
@@ -57,4 +57,13 @@ test('short GPS steps accumulate without pointing north; stale jumps and route c
  assert.equal(changed.headingKnown,false);
  const stale=advanceBusObservation(c,{coord:[126.9503,37.5],at:221000,routeId});
  assert.equal(stale.headingKnown,false);
+});
+
+test('unknown heading still has illuminated ends without a false forward beam',()=>{
+ const width=84,height=168,data=new Uint8Array(width*height*4);
+ for(let y=5;y<163;y++)for(let x=13;x<71;x++)data.set([35,70,120,255],(y*width+x)*4);
+ const a=withBusHeadlights({width,height,data},'trunk',false),b=withBusHeadlights({width,height,data},'trunk',true);
+ assert.equal(a.height,b.height);
+ const bright=y=>{let count=0;for(let k=y;k<y+12;k++)for(let x=13;x<71;x++){const j=(k*width+x)*4;if(a.data[j]>200&&a.data[j+3])count++;}return count;};
+ assert.ok(bright(69)>0);assert.ok(bright(215)>0);assert.equal(TRACKED_BUS_MIN_ZOOM,12.5);
 });
