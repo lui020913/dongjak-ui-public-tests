@@ -1,0 +1,138 @@
+name: Thermal v11-v17 paired render work and marker visibility QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/thermal-v11-v17-paired.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/thermal-v11-v17-paired-20261202'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 35
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6fd222aae1e62cd95c49bacaaec0bcadc6c8eca4
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a607303790a73b5289289b8d4c1dad5bb341dc5a
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build exact revisions with QA-only map access
+        run: |
+          set -eu
+          for variant in baseline candidate; do
+            cd "$GITHUB_WORKSPACE/$variant/app"
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='src/main.js';let s=readFileSync(p,'utf8');
+          for(const [a,b] of [
+           ['installSolidMapLines(map);','globalThis.__qaMap=map;\ninstallSolidMapLines(map);'],
+           ['try{installDongjakLiveTransit(','try{globalThis.__qaLive=installDongjakLiveTransit(']
+          ]){if(s.split(a).length!==2)throw Error('QA anchor drift');s=s.replace(a,b);}
+          writeFileSync(p,s);
+          // Standalone browser fixture imports the unchanged production modules.
+          writeFileSync('thermal-marker-fixture.html','<!doctype html><html><head><meta charset="utf-8"></head><body><div id="fixture-map" style="width:390px;height:844px"></div><script type="module">import {installEducationLayer} from "/src/education-layer.js"; window.__fixtureInstall=installEducationLayer;</script></body></html>');
+          // Expose the actual app map and production module in QA builds only.
+          s=readFileSync(p,'utf8');writeFileSync(p,s+'\nwindow.__qaSchoolInstall=installEducationLayer;\n');
+          NODE
+            npm ci --no-audit --no-fund
+            npm run build
+          done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps chromium
+      - name: Compare school marker work and full map rendering at matched quality
+        working-directory: candidate/app
+        run: |
+          set -eu
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite --host 127.0.0.1 --port 4195 --strictPort) >/tmp/thermal-base.log 2>&1 &
+          (npx vite --host 127.0.0.1 --port 4196 --strictPort) >/tmp/thermal-candidate.log 2>&1 &
+          for port in 4195 4196; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/thermal-marker-fixture.html" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/thermal-marker-fixture.html" >/dev/null
+          done
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const report=[];
+          const schoolRows=Array.from({length:60},(_,i)=>({type:'node',id:i+1,lon:126.947+i*.00001,lat:37.5028,tags:{name:'검증'+i+'초등학교',amenity:'school'}}));
+          async function markerFixture(variant,port){
+            const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
+            try{
+              await page.route('**/api/interpreter*',r=>r.fulfill({json:{elements:schoolRows}}));
+              await page.goto('http://127.0.0.1:'+port+'/thermal-marker-fixture.html');
+              await page.waitForFunction(()=>typeof window.__fixtureInstall==='function');
+              const result=await page.evaluate(async()=>{
+                const container=document.getElementById('fixture-map'),events=new Map();
+                let zoom=16.2,moving=false,queries=0,rectReads=0;
+                const rect=container.getBoundingClientRect.bind(container);container.getBoundingClientRect=()=>{rectReads++;return rect();};
+                const map={getZoom:()=>zoom,isMoving:()=>moving,getContainer:()=>container,getStyle:()=>({layers:[]}),getLayer:id=>id==='dj-civic-poi-school'?{}:null,project:()=>({x:195,y:422}),queryRenderedFeatures(){queries++;return[];},on(k,f){if(!events.has(k))events.set(k,new Set());events.get(k).add(f);},off(k,f){events.get(k)?.delete(f);},once(k,f){const cb=()=>{map.off(k,cb);f();};map.on(k,cb);}};
+                const fire=k=>{for(const f of [...(events.get(k)||[])])f();};
+                class Marker{constructor({element}){this.el=element;}setLngLat(){return this;}addTo(){container.append(this.el);return this;}getElement(){return this.el;}remove(){this.el.remove();}}
+                const dispose=__fixtureInstall({map,maplibregl:{Marker},isDongjak:()=>true});fire('idle');
+                for(let i=0;i<200&&container.querySelectorAll('.dongjak-education-marker').length<63;i++)await new Promise(r=>setTimeout(r,20));
+                await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                const markers=()=>Array.from(container.querySelectorAll('.dongjak-education-marker'));
+                const count=()=>markers().filter(el=>el.style.display==='flex'&&el.style.visibility==='visible').map(el=>el.getAttribute('aria-label')).sort();
+                const run=(label,z,m)=>{zoom=z;moving=m;fire('idle');queries=rectReads=0;const observer=new MutationObserver(()=>{});observer.observe(container,{attributes:true,subtree:true,attributeFilter:['style','class']});for(let i=0;i<10;i++)fire('idle');const mutations=observer.takeRecords().length;observer.disconnect();return {label,queries,rectReads,mutations,visible:count()};};
+                const result={total:markers().length,windows:[run('below-school-zoom',14.8,false),run('moving',16.2,true),run('stationary',16.2,false)]};dispose();return result;
+              });
+              assert.equal(result.total,63,'deterministic school fixture installed');
+              report.push({variant,kind:'marker',...result});
+            }finally{await page.close();}
+          }
+          async function actualMap(variant,port){
+            const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block'});
+            await ctx.addInitScript(()=>{localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:true,bus:false}));});
+            await ctx.route('**/api/transport/live-vehicles*',r=>{const now=new Date().toISOString();return r.fulfill({json:{ok:true,metro:[{id:'qa-train',trainNo:'QA',line:'7호선',station:'상도',destination:'숭실대입구',direction:'0',status:'2',observedAt:now,eventAt:now}],bus:[],warnings:[],availability:{metro:true}}});});
+            const page=await ctx.newPage();
+            try{
+              await page.goto('http://127.0.0.1:'+port+'/',{waitUntil:'domcontentloaded',timeout:60000});
+              const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});if(await menu.isVisible())await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();
+              const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+              await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+              if(await startup.isVisible()&&await next.isVisible())await next.click();await startup.waitFor({state:'hidden',timeout:45000});
+              const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();await onboarding.waitFor({state:'hidden',timeout:45000});
+              await page.waitForFunction(()=>window.__qaMap&&window.__qaLive?.overlay&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+              await page.evaluate(()=>{const m=__qaMap;m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};m.jumpTo({center:[126.94791,37.502834],zoom:15.5,pitch:0,bearing:0});});
+              await page.waitForFunction(()=>__qaMap.isStyleLoaded()&&__qaMap.areTilesLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+              await page.evaluate(()=>__qaLive.overlay.refresh());await page.waitForFunction(()=>__qaLive.overlay.getStatus().features>0,{},{timeout:60000});
+              await page.evaluate(()=>{const m=__qaMap,gl=m.painter?.context?.gl,c={frames:0,draws:0,repaints:0,uploads:0},keys=['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D'];let wrapped=0;for(const k of keys){if(typeof gl?.[k]!=='function')continue;const original=gl[k];try{gl[k]=function(...a){c[k.startsWith('draw')?'draws':'uploads']++;return Reflect.apply(original,this,a);};if(gl[k]!==original)wrapped++;}catch{}}const old=m.triggerRepaint;m.triggerRepaint=function(...a){c.repaints++;return Reflect.apply(old,this,a);};m.on('render',()=>c.frames++);window.__qaWork=()=>({...c,wrapped,dpr:m.getPixelRatio(),features:__qaLive.overlay.getStatus().features});});
+              const a=await page.evaluate(()=>__qaWork());await page.waitForTimeout(5000);const b=await page.evaluate(()=>__qaWork());
+              assert.equal(b.dpr,3);assert.ok(b.features>0);assert.ok(b.wrapped>=2,'WebGL instrumentation available');
+              report.push({variant,kind:'actual-map',dpr:b.dpr,features:b.features,wrapped:b.wrapped,...Object.fromEntries(['frames','draws','repaints','uploads'].map(k=>[k,b[k]-a[k]]))});
+              await page.evaluate(()=>__qaMap.jumpTo({pitch:45,zoom:17.8}));await page.waitForFunction(()=>__qaMap.isStyleLoaded()&&__qaMap.areTilesLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+              const pitched=await page.evaluate(()=>{const m=__qaMap,layers=m.getStyle().layers.filter(l=>l.type==='fill-extrusion'&&m.getLayoutProperty(l.id,'visibility')!=='none').map(l=>l.id);return {pitch:m.getPitch(),dpr:m.getPixelRatio(),layers:layers.length,rendered:layers.length?m.queryRenderedFeatures({layers}).length:0};});
+              assert.equal(pitched.pitch,45);assert.equal(pitched.dpr,3);assert.ok(pitched.rendered>0);
+              report.push({variant,kind:'pitched',...pitched});
+            }finally{await ctx.close();}
+          }
+          try{
+            for(const [variant,port] of [['baseline',4195],['candidate',4196]])await markerFixture(variant,port);
+            const [a,b]=report.filter(r=>r.kind==='marker');
+            for(let i=0;i<3;i++)assert.deepEqual(a.windows[i].visible,b.windows[i].visible,'marker visual parity');
+            for(const i of [0,1]){assert.ok(a.windows[i].queries>0);assert.equal(b.windows[i].queries,0);}
+            assert.ok(b.windows[2].rectReads<a.windows[2].rectReads,'shared layout measurements');
+            assert.equal(b.windows[2].mutations,0,'unchanged marker presentation');
+            for(const [variant,port] of [['baseline',4195],['candidate',4196],['candidate',4196],['baseline',4195]])await actualMap(variant,port);
+            console.log('THERMAL_V11_V17_PAIRED',JSON.stringify(report.map(x=>x.kind==='marker'?{...x,windows:x.windows.map(w=>({...w,visible:w.visible.length}))}:x)));
+          }finally{mkdirSync('../../thermal-v11-v17-evidence',{recursive:true});writeFileSync('../../thermal-v11-v17-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal-v11-v17-paired-evidence
+          path: thermal-v11-v17-evidence/
+          retention-days: 7
