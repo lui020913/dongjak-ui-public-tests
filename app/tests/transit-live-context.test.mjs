@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLiveObservationStore,decorateContextBus,setLiveBusContext,liveBusContext,busArrivalVehicleId,metroVehicleId,linkBusArrival,linkMetroArrival} from '../src/transit-live-context.mjs';
+import {setLiveArrivalContext,liveArrivalSummary,createLiveObservationStore,decorateContextBus,setLiveBusContext,liveBusContext,busArrivalVehicleId,metroVehicleId,linkBusArrival,linkMetroArrival} from '../src/transit-live-context.mjs';
 import {parseSeoulBusArrival,parseSeoulSubwayArrival} from '../src/transport-data.js';
 import {sharedLiveScope} from '../functions/api/transport/live-vehicles.js';
 import {routeVehicleGroups} from '../src/bus-route-detail-model.mjs';
@@ -58,4 +58,24 @@ test('context route labels remain human-readable after a scoped position respons
  setLiveBusContext([{routeId:'100100752',route:'752',routeType:'3'}]);
  assert.deepEqual(decorateContextBus({id:'bus:1',routeId:'100100752',routeName:'100100752'}),{id:'bus:1',routeId:'100100752',routeName:'752',routeType:'3'});
  setLiveBusContext([]);
+});
+
+test('same vehicle but contradictory stop sequence is reported rather than silently reconciled',()=>{
+ const [row]=parseSeoulBusArrival({msgBody:{itemList:[{rtNm:'752',busRouteId:'100100752',vehId1:'123',sectOrd1:'12',staOrd:'17',repTm1:'20261201191900',arrmsg1:'6분 후'}]}});
+ assert.equal(row.arrivalObservedAt,'2026-12-01T10:19:00.000Z');
+ assert.equal(row.arrivalSectionOrder,12);assert.equal(row.arrivalStopOrder,17);
+ assert.equal(linkBusArrival(row,[{id:'bus:123',routeId:'100100752',sectionOrder:16}]).conflict,true);
+ const now=Date.parse('2026-12-01T10:19:30Z');
+ setLiveArrivalContext('bus',{name:'남성역'},[row],now);
+ assert.equal(liveArrivalSummary({mode:'bus',id:'bus:123',routeId:'100100752'},now),'남성역 도착정보: 6분 후');
+ assert.equal(liveArrivalSummary({mode:'bus',id:'bus:123',routeId:'100100752'},now+46000),'');
+ assert.equal(liveArrivalSummary({mode:'bus',id:'bus:123',routeId:'100100751'},now),'');
+ setLiveArrivalContext('bus',null,[]);
+});
+test('later request receipt cannot regress the provider observation for a vehicle',()=>{
+ const now=Date.parse('2026-12-01T10:19:30Z'),store=createLiveObservationStore({now:()=>now});
+ const payload=(stamp,observedAt,sectionOrder)=>({ok:true,observations:{bus:{'100100752':stamp}},bus:[{id:'bus:1',routeId:'100100752',observedAt,sectionOrder}]});
+ store.accept(payload('2026-12-01T10:19:10Z','2026-12-01T10:19:09Z',5));
+ store.accept(payload('2026-12-01T10:19:20Z','2026-12-01T10:19:00Z',4));
+ assert.equal(store.read('bus','100100752').rows[0].sectionOrder,5);
 });

@@ -23,13 +23,19 @@ export function linkBusArrival(row,vehicles=[]){
  const id=row?.arrivalVehicleId;
  if(!id)return {state:'unidentified',vehicle:null};
  const matches=vehicles.filter(v=>String(v.id)===id&&String(v.routeId)===String(row.routeId));
- return matches.length===1?{state:'matched',vehicle:matches[0]}:{state:'unlocated',vehicle:null};
+ if(matches.length!==1)return {state:'unlocated',vehicle:null};
+ const vehicle=matches[0],arrivalOrder=row.arrivalSectionOrder,positionOrder=vehicle.sectionOrder;
+ const conflict=Number.isInteger(arrivalOrder)&&Number.isInteger(positionOrder)&&Math.abs(arrivalOrder-positionOrder)>1;
+ return {state:'matched',vehicle,conflict};
 }
 export function linkMetroArrival(row,trains=[]){
  const id=metroVehicleId(row?.line,row?.trainNo,row?.directionType||row?.direction);
  if(!id)return {state:'unidentified',vehicle:null};
  const matches=trains.filter(v=>metroVehicleId(v.line,v.trainNo,v.direction)===id);
- return matches.length===1?{state:'matched',vehicle:matches[0]}:{state:'unlocated',vehicle:null};
+ if(matches.length!==1)return {state:'unlocated',vehicle:null};
+ const vehicle=matches[0],station=s=>String(s??'').replace(/\s|\([^)]*\)/g,'').replace(/역$/,'');
+ const conflict=['0','1','2'].includes(row.arrivalStatus)&&Boolean(row.station)&&station(row.station)!==station(vehicle.station);
+ return {state:'matched',vehicle,conflict};
 }
 
 // Browser-side canonical observations. A scoped success can replace only its own scope;
@@ -42,7 +48,9 @@ export function createLiveObservationStore({now=Date.now}={}){
   if(!scope||!Number.isFinite(at)||at>now()+10000||now()-at>180000)return null;
   const prior=scopes.get(id);
   if(prior&&prior.at>=at)return prior;
-  const record={mode,scope,rows:[...rows],at,origin};
+  const oldById=new Map((prior?.rows||[]).map(v=>[String(v.id),v]));
+  const resolved=rows.map(v=>{const old=oldById.get(String(v.id)),oldAt=Date.parse(old?.observedAt||old?.receivedAt||''),newAt=Date.parse(v.observedAt||v.receivedAt||'');return old&&Number.isFinite(oldAt)&&oldAt>newAt&&now()-oldAt<=180000?old:v;});
+  const record={mode,scope,rows:resolved,at,origin};
   scopes.set(id,record);
   for(const [k,v] of scopes)if(now()-v.at>180000)scopes.delete(k);
   for(const listener of [...listeners])try{listener(record);}catch{}
@@ -71,3 +79,31 @@ export function createLiveObservationStore({now=Date.now}={}){
  return {accept,read,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
 export const liveObservationStore=createLiveObservationStore();
+
+// Only the currently inspected stop/station supplies ETA context to a vehicle
+// popup. Receipt time limits display lifetime; it is NOT a provider timestamp.
+const arrivalContext={bus:new Map(),metro:new Map()};
+export function setLiveArrivalContext(mode,place,rows=[],receivedAt=Date.now()){
+ if(!Object.hasOwn(arrivalContext,mode))return;
+ const next=new Map(),station=String(place?.name||'').trim();
+ if(station)for(const row of rows){
+  if(row.isPlanned)continue;
+  const id=mode==='bus'?row.arrivalVehicleId:metroVehicleId(row.line,row.trainNo,row.directionType||row.direction);
+  if(!id||!row.message)continue;
+  next.set(id,{station,routeId:row.routeId,receivedAt,row});
+ }
+ arrivalContext[mode]=next;
+}
+export function liveArrivalForVehicle(vehicle,now=Date.now()){
+ const mode=vehicle?.mode;
+ if(!Object.hasOwn(arrivalContext,mode))return null;
+ const record=arrivalContext[mode].get(String(vehicle.id||''));
+ if(!record||now-record.receivedAt>(mode==='bus'?45000:60000)||now<record.receivedAt-10000)return null;
+ if(mode==='bus'&&String(record.routeId)!==String(vehicle.routeId))return null;
+ return record;
+}
+export function liveArrivalSummary(vehicle,now=Date.now()){
+ const record=liveArrivalForVehicle(vehicle,now);
+ if(!record)return '';
+ return record.station+' 도착정보: '+record.row.message;
+}

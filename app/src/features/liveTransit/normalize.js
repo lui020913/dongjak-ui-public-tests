@@ -84,7 +84,7 @@ export function metroToFeatures(metro=[],lines={},now=Date.now(),maxAgeMs=90000,
 export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
   const features=[];
   for(const item of bus){
-    if(!isFresh(item.observedAt||item.receivedAt,now,maxAgeMs))continue;
+    if(!isFresh(item.observedAt||item.receivedAt,now,Math.min(maxAgeMs,150000)))continue;
     const lng=Number(item.longitude), lat=Number(item.latitude);
     if(!validLngLat([lng,lat])||lng<124||lng>132||lat<32||lat>40)continue;
     const line=routes?.[String(item.routeId)];
