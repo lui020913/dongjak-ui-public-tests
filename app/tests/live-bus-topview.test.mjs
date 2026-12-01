@@ -32,14 +32,14 @@ test('top view has a shorter village body and draws actual route label once',()=
  const long=rects[0][3];rects.length=0;
  topViewBusArt('village','동작03',true,doc);
  assert.ok(rects[0][3]<long);assert.deepEqual(labels.map(x=>x[0]),['5511','동작03']);
- assert.equal(LIVE_BUS_MIN_ZOOM,16.5);assert.equal(BUS_ICON_EXPRESSION[0],'step');assert.equal(BUS_ICON_EXPRESSION[3],16);
+ assert.equal(LIVE_BUS_MIN_ZOOM,15.7);assert.equal(BUS_ICON_EXPRESSION[0],'step');assert.equal(BUS_ICON_EXPRESSION[3],16);
 });
 test('both bus overlays align icons and rotation to the map without changing metro alignment',()=>{
  const general=readFileSync(new URL('../src/features/liveTransit/index.js',import.meta.url),'utf8');
  const route=readFileSync(new URL('../src/bus-route-overlay.js',import.meta.url),'utf8');
  for(const s of [general,route]){assert.ok(s.includes("'icon-image':BUS_ICON_EXPRESSION"));assert.ok(s.includes("'icon-rotation-alignment':'map','icon-pitch-alignment':'map'"));}
  assert.ok(general.includes("'icon-rotation-alignment':'viewport','icon-pitch-alignment':'viewport'"));
- assert.ok(general.includes('minzoom:busMinZoom'));assert.ok(route.includes('minzoom:LIVE_BUS_MIN_ZOOM'));
+ assert.ok(general.includes('minzoom:busMinZoom'));assert.ok(route.includes('minzoom:SELECTED_BUS_MIN_ZOOM'));
  assert.ok(general.includes("!includeOffscreen&&!busZoomReady()"));
 });
 
