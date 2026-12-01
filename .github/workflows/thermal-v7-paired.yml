@@ -45,6 +45,8 @@ jobs:
             npm ci --no-audit --no-fund
             npm run build
           done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps chromium
       - name: Compare identical viewport, active train and fully opaque composer
         working-directory: candidate/app
         run: |
