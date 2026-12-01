@@ -64,11 +64,14 @@ test('map tap stages a marker and road address; only explicit confirmation commi
 
 test('location picker snapshots the actual destination and ignores late duplicate report opens',()=>{
  const start=section("document.getElementById('community-map-pick').addEventListener","document.getElementById('community-map-cancel').addEventListener");
- assert.match(start,/communityPickerReturnTab=app\.dataset\.tab==='participate'/);
+ assert.match(start,/const returnTab=communityComposerFromMap&&window\.matchMedia/);
+ assert.match(start,/if\(communityPickMode\)return/);
+ assert.match(start,/communityPickerReturnTab=returnTab/);
  assert.ok(start.indexOf('communityPickerReturnTab=')<start.indexOf("navigate('map'"));
  const resume=section('function resumeCommunityLocationDraft()', 'function selectCommunityLocation(');
  assert.ok(resume.indexOf('const returnTab=communityPickerReturnTab')<resume.indexOf('clearCommunityLocationPick()'));
- assert.match(resume,/if\(returnTab\)communityComposerFromMap=returnTab==='map'/);
+ assert.match(resume,/communityComposerFromMap=returnTab==='map'/);
+ assert.ok(resume.indexOf('communityComposerFromMap=returnTab')<resume.indexOf('openCommunityComposer(true)'));
  const report=section('onReport:()=>{','function makeCEl(');
  assert.ok(report.indexOf('if(communityComposerPortal?.isOpen()||communityPickMode)return')<report.indexOf('communityComposerFromMap='));
  const toggle=section("document.getElementById('community-compose-toggle').addEventListener","document.getElementById('community-compose-close').addEventListener");
