@@ -17,8 +17,8 @@ test('both live bus overlays use shared top-view icons with a direction-neutral 
  topViewBusArt('branch','',false,doc);
  assert.deepEqual(rects[0].slice(0,4),[13,5,58,158]);
  assert.ok(rects.some(a=>a[0]===19&&a[1]===15&&a[2]===46&&a[3]===12));
- assert.ok(rects.some(a=>a[0]===19&&a[1]===141&&a[2]===46&&a[3]===12));
- assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-v2-branch-neutral-5511',busIconSmall:'dj-live-topbus-v2-branch-neutral-5511'});
+ assert.ok(rects.some(a=>a[0]===22&&a[1]===156&&a[2]===7&&a[3]===3));
+ assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-v3-branch-neutral-5511',busIconSmall:'dj-live-topbus-v3-branch-neutral-5511'});
  assert.match(global,/busArt\?\{id:LIVE_BUS_LAYER,type:'symbol'/);
 });
 test('fixed compact stop spacing and overlapping GPS vehicle markers stay on one vertical line',()=>{
