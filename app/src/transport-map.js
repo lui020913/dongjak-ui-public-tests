@@ -1,3 +1,4 @@
+import {setLiveBusContext} from './transit-live-context.mjs';
 import {installMetroStationAccess} from './metro-station-access.mjs';
 import {NAMSEONG_DISPLAY_CENTER,alignNamseongDisplayRail} from './namseong-display-alignment.mjs';
 import {fetchMappedLocalRailPaths,preferMappedLocalRail,displayRailCollection} from './mapped-local-rail.mjs';
@@ -933,12 +934,14 @@ function displayArrivals(container,kind,items,place=null){
   container.replaceChildren();
   if(!items.length){container.append(el('p','transport-empty','현재 제공되는 도착예정 정보가 없습니다.'));return;}
   if(kind!=='subway'){
+    setLiveBusContext(items);
     for(const row of items){
       const item=el('div','transport-arrival-row');
       if(/운행\s*종료|운행\s*중단|막차\s*종료/.test(String(row.message||'')))item.dataset.dj912Ended='true';
       const left=el('div','transport-arrival-main');
       if(/^\d{5,15}$/.test(String(row.routeId||''))){
         item.dataset.busRouteId=String(row.routeId);
+        item.dataset.busArrival=JSON.stringify({routeId:String(row.routeId),message:row.message||'',arrivalVehicleId:row.arrivalVehicleId||''});
         item.dataset.busRouteName=String(row.route||'버스');
         item.dataset.busRouteType=String(row.routeType||row.routeTy||row.busType||'');
         item.setAttribute('role','button');item.setAttribute('tabindex','0');
@@ -1509,6 +1512,10 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
     if(state?.status==='error'&&panel.dataset.djBusRoutePreview==='true'&&!busDetail.isOpen())resetBusRoutePreview();
     routePresentation=state;syncRoutePresentation();
     if(state)busDetail.update(state,busRouteOverlay.getRouteStops(),busRouteOverlay.getRouteVehicles());
+    if(state?.status==='shown'&&['live','empty','error'].includes(state.vehicleStatus)&&busDetail.isOpen()&&routeChoice?.place&&routeChoice.routeId===state.id){
+      const choice=routeChoice;
+      void requestArrival(choice.place).then(result=>{if(routeChoice!==choice||!busDetail.isOpen())return;choice.arrival=result.state==='ok'?result.items.find(r=>String(r.routeId)===choice.routeId)||null:null;busDetail.setArrival(choice.arrival);}).catch(()=>{});
+    }
     if(state?.status==='shown'&&panel.dataset.djBusRoutePreview==='true'&&!panel.hidden&&!busDetail.isOpen()&&lastFittedRouteId!==state.id){
       lastFittedRouteId=state.id;
       requestAnimationFrame(()=>{
@@ -1540,7 +1547,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
     if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
     event.preventDefault();event.stopPropagation();
     lastFittedRouteId=null;
-    const choice={routeId:row.dataset.busRouteId,route:row.dataset.busRouteName,routeType:row.dataset.busRouteType,arsId:String(selected.arsId||'')};
+    const choice={routeId:row.dataset.busRouteId,route:row.dataset.busRouteName,routeType:row.dataset.busRouteType,arsId:String(selected.arsId||''),place:{...selected},arrival:JSON.parse(row.dataset.busArrival||'null')};
     routeChoice=choice;
     if(globalThis.matchMedia?.('(max-width:699px)')?.matches){
       busRouteOverlay.setMapVisible(false);

@@ -1,3 +1,4 @@
+import {liveBusContext} from '../../transit-live-context.mjs';
 import {isMetroDailyQuota,isMixedMetroQuota,metroQuotaRetryMs,METRO_QUOTA_NOTICE} from './quota-state.js';
 /** MapLibre real-time vehicle overlay. Isolated GeoJSON sources and layers; no GPS permission. */
 import {payloadToCollection,LINE_COLORS} from './normalize.js';
@@ -354,7 +355,8 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(typeof opts.getVehicles==='function')next=await opts.getVehicles({signal:ac.signal,modes});
       else {const path=opts.endpoint??'/api/transport/live-vehicles';
         const separator=path.includes('?')?'&':'?';
-        const target=path+separator+'modes='+encodeURIComponent(modes.join(','));
+        const context=modes.includes('bus')?liveBusContext():[];
+        const target=path+separator+'modes='+encodeURIComponent(modes.join(','))+(context.length?'&routeIds='+encodeURIComponent(context.join(',')):'');
         const res=await fetch(target,{signal:ac.signal,cache:'no-store'});const body=await res.json().catch(()=>({}));
         if(!started||destroyed||request!==ac||ac.signal.aborted)return;
         if(isMetroDailyQuota(res.status,body)||isMixedMetroQuota(body))metroQuotaUntil=Date.now()+metroQuotaRetryMs(body.metroQuota??body,res.headers.get('Retry-After'));

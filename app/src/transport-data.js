@@ -1,3 +1,5 @@
+import {busArrivalVehicleId} from './transit-live-context.mjs';
+import {parseSeoulArrivalTime} from './transport-freshness.js';
 /**
  * Seoul bus stationinfo sometimes returns a non-zero msgHeader and an
  * explicit "no results" message for an empty coordinate search. Treat it as
@@ -22,7 +24,9 @@ export function parseSeoulBusArrival(body){
     ...(x.routeType!=null ? {routeType:String(x.routeType)} : {}),
     destination:String(x.adirection??x.stNm??''),
     message:String(x.arrmsg1??x.arrmsg2??'도착정보 없음'),
-    nextMessage:String(x.arrmsg2??'').trim()
+    nextMessage:String(x.arrmsg2??'').trim(),
+    ...(busArrivalVehicleId(x.vehId1)?{arrivalVehicleId:busArrivalVehicleId(x.vehId1)}:{}),
+    ...(busArrivalVehicleId(x.vehId2)?{nextArrivalVehicleId:busArrivalVehicleId(x.vehId2)}:{})
   }));
 }
 const SUBWAY_NAMES={1001:'1호선',1002:'2호선',1003:'3호선',1004:'4호선',1005:'5호선',1006:'6호선',1007:'7호선',1008:'8호선',1009:'9호선',1094:'신림선',1092:'우이신설선'};
@@ -34,7 +38,11 @@ export function parseSeoulSubwayArrival(body){
     const seconds=Number(x.barvlDt);
     let message=String(x.arvlMsg2||'정보 없음');
     if(Number.isFinite(seconds)&&seconds>0 && !/(?:\d+\s*분|\d+\s*초|곧|도착|진입|출발)/.test(message))message=`약 ${Math.ceil(seconds/60)}분 후 · ${message}`;
-    return {line,direction,directionType:String(x.updnLine||'').trim(),destination:String(x.bstatnNm||''),message};
+    const sourceMs=parseSeoulArrivalTime(x.recptnDt);
+    return {line,direction,directionType:String(x.updnLine||'').trim(),destination:String(x.bstatnNm||''),message,
+      ...(String(x.btrainNo??'').trim()?{trainNo:String(x.btrainNo).trim()}:{}),
+      ...(Number.isFinite(sourceMs)?{observedAt:new Date(sourceMs).toISOString()}:{}),
+      ...(x.arvlCd!=null?{arrivalStatus:String(x.arvlCd)}:{})};
   });
 }
 

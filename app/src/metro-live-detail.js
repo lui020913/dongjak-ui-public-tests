@@ -1,3 +1,4 @@
+import {linkMetroArrival} from './transit-live-context.mjs';
 import {WINDOW_MOTION} from './mobile-window-motion.js';
 import {LIVE_LINES,directionCode,directionTitle,stationKey,stationSequence,observedTrains} from './metro-live-detail-model.js';
 let active=null;
@@ -38,7 +39,7 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
    heading.append(make('strong','',key));for(const transfer of transfers(name).filter(l=>l!==line))heading.append(badge(transfer));info.append(heading);
    if(vehicles.length){for(const v of vehicles){placed.add(v.trainNo);const label=make('div','dj-metro-live-train-label');label.append(make('strong','',v.destination||'행선지 미제공'),make('small','',v.trainNo));left.append(label);}const icon=make('span','dj-metro-live-train-icon');icon.setAttribute('aria-label','열차');const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M6 16V6Q6 3 12 3T18 6V16Q18 19 12 19T6 16ZM6 11H18M9 16H9.1M15 16H15.1M9 19L6 22M15 19L18 22M8 21H16');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');svg.append(path);icon.append(svg);rail.append(icon);info.append(make('small','dj-metro-live-train-state',vehicles.map(v=>({'0':'진입','1':'도착','2':'출발','3':'전역 출발'})[v.status]||'상태 미제공').join(' · ')));}
    else rail.append(make('span','dj-metro-live-dot'));
-   if(current){for(const a of arrivals.filter(a=>directionCode(a.directionType||a.direction)===directionCode(dir)&&!a.isPlanned).slice(0,2)){const text=make('div','dj-metro-live-eta');text.append(make('strong','',a.message||'도착정보 없음'),make('span','',a.destination||''));info.append(text);}}
+   if(current){for(const a of arrivals.filter(a=>directionCode(a.directionType||a.direction)===directionCode(dir)&&!a.isPlanned).slice(0,2)){const text=make('div','dj-metro-live-eta');const link=linkMetroArrival(a,trains);text.append(make('strong','',a.message||'도착정보 없음'),make('span','',a.destination||''),make('small','',link.state==='matched'?'열차 '+link.vehicle.trainNo+' · '+link.vehicle.station+' 기준':link.state==='unlocated'?'해당 열차 위치 미확인':'열차 식별정보 미제공'));info.append(text);}}
    r.append(left,rail,info);list.append(r);
   }
   const unmatched=trains.filter(v=>!placed.has(v.trainNo));
