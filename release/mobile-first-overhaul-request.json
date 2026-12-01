@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.313",
+  "application_version": "9.2.314",
   "public_work_branch": "main",
-  "purpose": "PR #682 bus polling and route geometry diagnostics; source CI 46592429561 success, protected compatibility success. Protected Preview and phone QA required; physical device unverified.",
-  "attempt": 563,
+  "purpose": "PR #683 road center matching and GPS displacement motion; source CI and protected compatibility passed; physical device unverified.",
+  "attempt": 564,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {haversineMeters,linePointAtMeters,projectOnLine,pointBetweenStations} from '../src/features/liveTransit/geometry.js';
+import {haversineMeters,linePointAtMeters,projectOnLine,pointBetweenStations,stationProjection} from '../src/features/liveTransit/geometry.js';
 import {busToFeatures,metroToFeatures,payloadToCollection} from '../src/features/liveTransit/normalize.js';
 import {normalizeKST,parseBusResponse,decodeBusPosition,parseMetroResponse,parseMetroArrivalPositions,decodeMetroPayload,selectBusRoutes,onRequestGet} from '../functions/api/transport/live-vehicles.js';
 const NOW=Date.parse('2026-11-13T13:00:00.000Z');
@@ -227,3 +227,5 @@ test('fully covered vehicle presentation keeps feed and snapshot without source 
  const overlay=attachLiveTransitOverlay(map,{stationLines:routes,demandRender:true,renderIntervalMs:16,getVehicles:async()=>{requests++;return {metro:[metro({observedAt:new Date().toISOString()})],bus:[]};}});
  try{overlay.start();await new Promise(r=>setTimeout(r,30));assert.equal(overlay.getStatus().vehicles,1);overlay.setPresentationPaused(true);const before=writes;const prior=requests;await overlay.refresh();await new Promise(r=>setTimeout(r,60));assert.equal(requests,prior+1);assert.equal(writes,before);assert.equal(overlay.getStatus().vehicles,1);overlay.setPresentationPaused(false);assert.ok(writes>before);}finally{overlay.destroy();}
 });
+
+ test('station projection cache preserves exact results and does not cache mutable routes or leak cached objects',()=>{const coords=Object.freeze(line.coordinates.map(p=>Object.freeze([...p]))),point=[126.955,37.511];const expected=projectOnLine(coords,point);assert.deepEqual(stationProjection(coords,point),expected);const hit=stationProjection(coords,point);hit.point[0]=0;assert.deepEqual(stationProjection(coords,point),expected);const mutable=line.coordinates.map(p=>[...p]);stationProjection(mutable,point);mutable[0][1]+=.02;assert.deepEqual(stationProjection(mutable,point),projectOnLine(mutable,point));assert.deepEqual(pointBetweenStations({coordinates:coords},coords[0],coords[2],.4),pointBetweenStations(line,line.coordinates[0],line.coordinates[2],.4));});

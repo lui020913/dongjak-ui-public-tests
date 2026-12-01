@@ -49,10 +49,25 @@ export function projectOnLine(coords, point) {
   }
   return best;
 }
+// The rail graph already caches connected paths. For fallback geometry, only
+// immutable coordinate arrays can safely share station projections across frames.
+// A bounded cache prevents arbitrary point queries growing memory indefinitely.
+const frozenStationProjections=new WeakMap();
+export function stationProjection(coords,point){
+ if(!validLngLat(point)||!Array.isArray(coords)||!Object.isFrozen(coords))return projectOnLine(coords,point);
+ let entry=frozenStationProjections.get(coords);
+ if(!entry){entry={immutable:coords.every(p=>Array.isArray(p)&&Object.isFrozen(p)),hits:new Map()};frozenStationProjections.set(coords,entry);}
+ if(!entry.immutable)return projectOnLine(coords,point);
+ const key=Number(point[0])+':'+Number(point[1]);
+ if(entry.hits.has(key)){const hit=entry.hits.get(key);return hit?{...hit,point:[...hit.point]}:null;}
+ const result=projectOnLine(coords,point);
+ if(entry.hits.size<128)entry.hits.set(key,result?{...result,point:[...result.point]}:null);
+ return result;
+}
 export function pointBetweenStations(route, from, to, fraction) {
   const coordinates=route?.geometry?.coordinates ?? route?.coordinates;
   if (!Array.isArray(coordinates)||coordinates.length<2) return null;
-  const p0=projectOnLine(coordinates, from),p1=projectOnLine(coordinates,to);
+  const p0=stationProjection(coordinates,from),p1=stationProjection(coordinates,to);
   if (!p0||!p1 || p0.errorMeters>180 || p1.errorMeters>180) return null;
   const f=Math.min(1,Math.max(0,Number(fraction)||0));
   return linePointAtMeters(coordinates,p0.meters+(p1.meters-p0.meters)*f);
