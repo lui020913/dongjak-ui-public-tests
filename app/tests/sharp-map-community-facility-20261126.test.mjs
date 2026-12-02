@@ -35,8 +35,9 @@ test('community location exits the feed before showing a guarded marker and uses
 test('facility detail keeps actions and disclosure while allowing content height and wrapping',()=>{
  const main=read('place-details.js'),css=read('mobile-first-layout.css');
  assert.match(main,/installPlaceReviews\(body,p\)/);
- assert.match(main,/hasInsightEvidence\(\)/);
- assert.match(main,/if\(data\.templateFallback/);
+ assert.match(main,/if\(!layerContent&&policeNotice\)/);
+ assert.match(main,/facilityFallbackDescription\(p\.name,p\.type\)/);
+ assert.doesNotMatch(main,/void loadExplanation\(/);
  assert.doesNotMatch(main,/saveButton\.append\(text\('span','저장'/);
  assert.match(main,/saveButton\.innerHTML='<svg/);
  assert.doesNotMatch(main,/shareButton\.append\(text\('span','공유'/);
