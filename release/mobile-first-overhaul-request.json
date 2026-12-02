@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.326",
+  "application_version": "9.2.327",
   "public_work_branch": "main",
-  "purpose": "PR #709 verified bounded directional building prewarm, exact route/tile computation and bounded bus stop snapshot history",
-  "attempt": 576,
+  "purpose": "PR #713 verified GPU sprite scratch reuse, diagnostic lifecycle and deterministic UI regression fixtures",
+  "attempt": 577,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
