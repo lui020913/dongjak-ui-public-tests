@@ -320,7 +320,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(f.properties.planned){f.properties.accuracy='estimated';f.properties.accuracyText=PLAN_NOTICE;}
       if(f.properties.resumedObservation)f.properties.accuracyText='최근 관측값 기반 추정 · 새 위치 조회 중';
       if(f.properties.trackingMissing)f.properties.accuracyText='실시간 위치 갱신 대기 · 마지막 관측 기반';
-      if(f.properties.mode==='bus'&&!f.properties.planned)coords=busLaneDisplayPoint(coords,f.properties.heading,f.properties.headingKnown,roadIndex);
+      if(f.properties.mode==='bus'&&!f.properties.planned)coords=busLaneDisplayPoint(coords,f.properties.heading,f.properties.headingKnown,roadIndex,motion?.atStop===true||f.properties.atStop===true);
       if(!safeWithin(coords,f.properties))continue;
       filtered.push({...f,id:f.properties.id,geometry:{...f.geometry,coordinates:coords}});
     }
