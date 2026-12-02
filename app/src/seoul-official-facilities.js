@@ -1,3 +1,4 @@
+import {matchOfficialFacility, freshOfficialSource,officialCategory} from './official-facility-identity.mjs';
 import {closureFilter,rememberFacilityClosureEvidence} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
 import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFacility,sameFacilityContact,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility} from './facility-display-names.js';
@@ -153,7 +154,7 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
 }
 /** A failed category must not suppress the remaining official categories. */
 export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4}={}){
- const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[];
+ const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[],syncBySource=new Map();
  for(const category of categories){
    let count=0;
    try{
@@ -161,6 +162,7 @@ export async function collectOfficialFacilityPages(categories,fetchPage,{maxPage
        const json=await fetchPage(category,page);
        if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
        count+=json.places.length;
+       for(const row of json.sync||[])if(row?.source_id)syncBySource.set(row.source_id,row);
        if(page===0&&Array.isArray(json.closureEvidence))closureEvidence.push(...json.closureEvidence);
        for(const p of json.places){if(!ids.has(p.id)){ids.add(p.id);places.push(p);}}
        if(!json.hasMore)break;
@@ -169,7 +171,7 @@ export async function collectOfficialFacilityPages(categories,fetchPage,{maxPage
      if(!count)empty.push(category);
    }catch{failed.push(category);}
  }
- return {places,failed,empty,truncated,closureEvidence};
+ return {places,failed,empty,truncated,closureEvidence,sync:[...syncBySource.values()]};
 }
 export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOpen=()=>true,app}={}){
  if(!map||!getBoundary)return {ok:false};
@@ -226,7 +228,8 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
        const isClosed=closureFilter(evidence,official.places);
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
-       for(const p of osm){if(isClosed(p))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
+       const canonicalByCategory=new Map();for(const p of official.places){const category=officialCategory(p);if(!category||blocked.has(category)||!freshOfficialSource(p,official.sync))continue;if(!canonicalByCategory.has(category))canonicalByCategory.set(category,[]);canonicalByCategory.get(category).push(p);}
+       for(const p of osm){if(isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
        if(osm.length)source=official.places.length?'서울시·OSM 시설':'OSM 공개지도 시설';
      }catch{osmFailed=true;}
      if(!merged.length&&osmFailed&&official.failed.length)throw new Error('facility sources unavailable');
