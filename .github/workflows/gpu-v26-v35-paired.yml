@@ -1,0 +1,122 @@
+name: GPU v26-v35 isolated MapLibre artwork and depth cache research
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/gpu-v26-v35-paired.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/gpu-v26-v35-paired-20261202'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f58266adf2db429a2893ae77ebfc3f3ed69b24fe
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the exact engine and browser
+        working-directory: candidate/app
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Test exact artwork in MapLibre and isolated WebGL2 color and depth reuse
+        working-directory: candidate/app
+        run: |
+          cat > gpu-qa.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}#map{width:390px;height:844px}</style></head><body><div id="map"></div><script type="module">
+          import * as maplibregl from 'maplibre-gl';
+          import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+          maplibregl.setWorkerUrl(workerUrl);
+          import 'maplibre-gl/dist/maplibre-gl.css';
+          import {ensureTrainImages} from '/src/features/liveTransit/index.js';
+          import {loadTrainAtlas} from '/src/features/liveTransit/train-atlas.js';
+          window.fixture={maplibregl,ensureTrainImages,loadTrainAtlas};
+          </script></body></html>
+          HTML
+          (npx vite --host 127.0.0.1 --port 4195 --strictPort) >/tmp/gpu-qa.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4195/gpu-qa.html >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4195/gpu-qa.html >/dev/null
+          trap 'cat /tmp/gpu-qa.log' EXIT
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {writeFileSync,mkdirSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const report={};
+          try{
+           const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
+           page.on('pageerror',e=>console.error('FIXTURE_PAGE_ERROR',e.stack||e.message));
+           page.on('console',m=>{if(m.type()==='error')console.error('FIXTURE_CONSOLE',m.text());});
+           page.on('requestfailed',r=>console.error('FIXTURE_REQUEST',r.url(),r.failure()?.errorText));
+           const response=await page.goto('http://127.0.0.1:4195/gpu-qa.html');assert.equal(response.status(),200);
+           await page.waitForFunction(()=>window.fixture,{},{timeout:60000});
+           const samples=[],rawSamples=[];mkdirSync('../../gpu-artwork',{recursive:true});
+           for(const pitch of [0,45])for(const [repeat,compact] of [[0,false],[1,false],[2,true],[3,true]]){
+            const sample=await page.evaluate(async({pitch,compact})=>{
+             const {maplibregl,ensureTrainImages,loadTrainAtlas}=fixture;
+             const m=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#eeeeec'}}]},center:[126.948,37.503],zoom:17.8,pitch,bearing:20,fadeDuration:0,canvasContextAttributes:{preserveDrawingBuffer:true,antialias:false},attributionControl:false});
+             await new Promise((resolve,reject)=>{m.once('load',resolve);setTimeout(()=>reject(Error('map load timeout')),30000);});
+             const atlas=await loadTrainAtlas();if(!atlas)throw Error('missing original train atlas');
+             if(!ensureTrainImages(m,atlas,false,document,compact))throw Error('image registration failure');
+             const ids=m.listImages().filter(id=>id.startsWith('dj-live-train-')).sort();
+             const polygon={type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[126.9479,37.503],[126.9481,37.503],[126.9481,37.5032],[126.9479,37.5032],[126.9479,37.503]]]}};
+             m.addSource('buildings',{type:'geojson',data:polygon});m.addLayer({id:'buildings',type:'fill-extrusion',source:'buildings',paint:{'fill-extrusion-color':'#9ba7a2','fill-extrusion-height':25,'fill-extrusion-opacity':1}});
+             const features=[0,1,2,3].map((i)=>({type:'Feature',properties:{icon:'dj-live-train-7호선'+(i%2?'-left':'')+(!compact&&i>=2?'-unlit':'')},geometry:{type:'Point',coordinates:[126.9477+i*.0002,37.5027]}}));
+             m.addSource('vehicles',{type:'geojson',data:{type:'FeatureCollection',features}});m.addLayer({id:'vehicles',type:'symbol',source:'vehicles',layout:{'icon-image':['get','icon'],'icon-size':1.5,'icon-allow-overlap':true,'icon-ignore-placement':true}});
+             await new Promise((resolve,reject)=>{m.once('idle',resolve);setTimeout(()=>reject(Error('idle timeout')),30000);});
+             const rendered=m.queryRenderedFeatures({layers:['vehicles']}).length,buildings=m.queryRenderedFeatures({layers:['buildings']}).length;
+             const canvas=m.getCanvas();const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;const ctx=copy.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0);const rgba=ctx.getImageData(0,0,copy.width,copy.height).data;let binary='';for(let i=0;i<rgba.length;i+=16384)binary+=String.fromCharCode(...rgba.subarray(i,i+16384));const result={compact,pitch,dpr:m.getPixelRatio(),images:ids.length,rendered,buildings,width:copy.width,height:copy.height,raw:btoa(binary),png:copy.toDataURL()};m.remove();return result;
+            },{pitch,compact});
+            assert.ok(sample.rendered>0);assert.ok(sample.buildings>0);assert.equal(sample.dpr,3);
+            const raw=Buffer.from(sample.raw,'base64');const hash=createHash('sha256').update(raw).digest('hex');writeFileSync('../../gpu-artwork/'+pitch+'-'+repeat+'.png',Buffer.from(sample.png.split(',')[1],'base64'));delete sample.raw;delete sample.png;const item={...sample,repeat,hash};samples.push(item);rawSamples.push(raw);console.log('GPU_ARTWORK_SAMPLE',JSON.stringify(item));
+           }
+           report.maplibre=samples;report.pixelDiffs=[];
+           for(const pitch of [0,45]){const start=samples.findIndex(x=>x.pitch===pitch),a=samples[start];for(let i=start+1;i<start+4;i++){const b=samples[i],x=rawSamples[start],y=rawSamples[i];assert.equal(x.length,y.length);assert.equal(a.images,b.images*(b.compact?2:1));assert.equal(a.rendered,b.rendered);assert.equal(a.buildings,b.buildings);let pixels=0,maxChannel=0;for(let k=0;k<x.length;k+=4){let d=0;for(let c=0;c<4;c++)d=Math.max(d,Math.abs(x[k+c]-y[k+c]));if(d){pixels++;maxChannel=Math.max(maxChannel,d);}}report.pixelDiffs.push({pitch,repeat:b.repeat,compact:b.compact,pixels,maxChannel});}}
+           console.log('GPU_PIXEL_DIFFS',JSON.stringify(report.pixelDiffs));
+           report.depth=await page.evaluate(()=>{
+            const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const gl=canvas.getContext('webgl2');if(!gl)throw Error('WebGL2 unavailable');
+            const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
+            const vs=shader(gl.VERTEX_SHADER,'#version 300 es\nin vec3 p;void main(){gl_Position=vec4(p,1.0);}'),fs=shader(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;uniform vec4 color;out vec4 outColor;void main(){outColor=color;}');
+            const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const loc=gl.getAttribLocation(program,'p'),color=gl.getUniformLocation(program,'color');
+            const target=()=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,128,128,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);const d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,128,128);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');return f;};
+            const cache=target(),baseline=target(),candidate=target();gl.viewport(0,0,128,128);gl.enable(gl.DEPTH_TEST);
+            const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0);
+            const counts={baseline:{staticDraws:0,dynamicDraws:0,bufferData:0,bufferSubData:0},candidate:{staticDraws:0,dynamicDraws:0,bufferData:0,bufferSubData:0}};
+            const quad=(x,y,w,h,z)=>new Float32Array([x,y,z,x+w,y,z,x,y+h,z,x,y+h,z,x+w,y,z,x+w,y+h,z]);
+            const clear=()=>{gl.clearColor(.8,.8,.8,1);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);};
+            const draw=(vertices,c,mode,kind,reuse=false)=>{if(reuse){gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices);counts[mode].bufferSubData++;}else{gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);counts[mode].bufferData++;}gl.uniform4fv(color,c);gl.drawArrays(gl.TRIANGLES,0,6);counts[mode][kind+'Draws']++;};
+            const staticDraw=(mode,shift,reuse=false)=>{clear();draw(quad(-1,-1,2,2,.8),[.6,.6,.6,1],mode,'static',reuse);draw(quad(-.2+shift,-.55,.5,1.1,-.5),[.2,.3,.4,1],mode,'static',reuse);};
+            const read=()=>{const a=new Uint8Array(128*128*4);gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+            let equal=0,occlusionSamples=0;
+            for(let i=0;i<24;i++){const shift=i<12?0:.15,vehicle=quad(-.85+i%12*.14,-.14,.23,.28,0);
+             gl.bindFramebuffer(gl.FRAMEBUFFER,baseline);staticDraw('baseline',shift);draw(vehicle,[1,.2,.1,1],'baseline','dynamic');const a=read();
+             if(i===0||i===12){gl.bindFramebuffer(gl.FRAMEBUFFER,cache);gl.bufferData(gl.ARRAY_BUFFER,72,gl.DYNAMIC_DRAW);counts.candidate.bufferData++;staticDraw('candidate',shift,true);}
+             gl.bindFramebuffer(gl.READ_FRAMEBUFFER,cache);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,candidate);gl.blitFramebuffer(0,0,128,128,0,0,128,128,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+             gl.bindFramebuffer(gl.FRAMEBUFFER,candidate);draw(vehicle,[1,.2,.1,1],'candidate','dynamic',true);const b=read();if(a.some((v,j)=>v!==b[j]))throw Error('depth/color cache mismatch frame '+i);equal++;
+             if(i===6||i===18){const center=(64*128+64)*4;if(b[center]<100)occlusionSamples++;}
+             if(gl.getError()!==gl.NO_ERROR)throw Error('GL error');
+            }
+            return {equalFrames:equal,occlusionSamples,counts,context:'isolated WebGL2; software browser; not production map engine'};
+           });
+           assert.equal(report.depth.equalFrames,24);assert.equal(report.depth.occlusionSamples,2);assert.ok(report.depth.counts.candidate.staticDraws<report.depth.counts.baseline.staticDraws);
+           console.log('GPU_V26_V35_EXPERIMENT',JSON.stringify(report));
+           assert.ok(report.pixelDiffs.every(x=>x.pixels===0),'exact raw RGBA parity, including baseline repeat controls');
+          }finally{writeFileSync('../../gpu-v26-v35-evidence.json',JSON.stringify(report,null,2));await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-v26-v35-isolated-evidence
+          path: |
+            gpu-v26-v35-evidence.json
+            gpu-artwork/
