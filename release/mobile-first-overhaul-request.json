@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.339",
+  "application_version": "9.2.340",
   "public_work_branch": "main",
-  "purpose": "Deploy merged PR #733 (8a311ab9): fresh official facility identity matching and conservative duplicate suppression, full source CI and mobile overlay / picker regression passed. Preserve map layer ordering and existing parallel direct Production verification with guarded rollback. Seoul sync Worker release is separate; new bulk imports remain unapproved.",
-  "attempt": 592,
+  "purpose": "Deploy merged PR #734 (f13fdd95): shared fixed passenger dock with numeric-only vehicle labels, consistent bus artwork, bounded road positioning and rail display simplification, speed-limited bus reconciliation and same-section metro corrections, tracked shared snapshot checks. Source CI #1996 and phone QA passed. Preserve PR #733 official facility matching, existing parallel direct Production verification and guarded rollback. Actual live vehicle and phone visual verification remains required.",
+  "attempt": 593,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
