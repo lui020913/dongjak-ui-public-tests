@@ -101,3 +101,23 @@ test('explicit closure is staged separately and published with the active snapsh
  assert.ok(batches.at(-1).some(s=>s.sql.includes('INSERT INTO seoul_facility_closed ')));
  assert.ok(batches.at(-1).some(s=>s.sql.includes('DELETE FROM seoul_facility_closed WHERE')));
 });
+
+test('retries a transient overlapping page before staging and publishing',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ const first=Array.from({length:1000},(_,i)=>({...validRow,MGTNO:'id-'+i}));
+ let secondCalls=0;
+ const result=await withFetch(async(url)=>{
+   if(String(url).includes('/1/1000/'))return jsonResponse(first,1001);
+   secondCalls++;
+   return jsonResponse([{...validRow,MGTNO:secondCalls===1?'id-0':'id-1000'}],1001);
+ },()=>syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source));
+ assert.equal(secondCalls,2);assert.equal(result.received,1001);assert.equal(result.stored,1001);
+ assert.ok(batches.at(-1).some(x=>x.sql.includes('DELETE FROM seoul_facilities WHERE')));
+});
+test('persistent repeated page reports overlap and preserves published records',async()=>{
+ const batches=[];const db={prepare(sql){return {bind(...args){return {sql,args,async run(){return {success:true};}};}};},async batch(stmts){batches.push(stmts);return [];}};
+ const first=Array.from({length:1000},(_,i)=>({...validRow,MGTNO:'id-'+i}));
+ await withFetch(async(url)=>String(url).includes('/1/1000/')?jsonResponse(first,1001):jsonResponse([first[0]],1001),
+ ()=>assert.rejects(syncFacilitySource({SEOUL_OPEN_API_KEY:'TEST_KEY',SEOUL_FACILITIES_DB:db},source),/missing=0, within=0, overlap=1/));
+ assert.ok(!batches.flat().some(x=>/DELETE FROM seoul_facilities WHERE|INSERT INTO seoul_facilities \(/.test(x.sql)));
+});
