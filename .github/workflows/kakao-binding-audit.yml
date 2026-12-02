@@ -1,0 +1,75 @@
+name: Kakao binding environment audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kakao-binding-audit.yml']
+permissions:
+  contents: read
+jobs:
+  binding-presence:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [public-cloudflare-preview]
+    environment: ${{ matrix.target }}
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NAVER_ID_PRESENT: ${{ secrets.NAVER_HUB_CLIENT_ID != '' || secrets.NAVER_CLIENT_ID != '' || secrets.NAVER_SEARCH_CLIENT_ID != '' }}
+      NAVER_SECRET_PRESENT: ${{ secrets.NAVER_HUB_CLIENT_SECRET != '' || secrets.NAVER_CLIENT_SECRET != '' || secrets.NAVER_SEARCH_CLIENT_SECRET != '' }}
+      KAKAO_KEY_PRESENT: ${{ secrets.KAKAO_REST_API_KEY != '' || secrets.KAKAO_LOCAL_REST_API_KEY != '' }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - name: Report binding presence only (read-only, no place API calls)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          target=os.environ['TARGET']
+          slot='production' if target.endswith('production') else 'preview'
+          groups={
+              'Naver client ID': {'NAVER_HUB_CLIENT_ID','NAVER_CLIENT_ID','NAVER_SEARCH_CLIENT_ID','NAVER_LOCAL_CLIENT_ID'},
+              'Naver client secret': {'NAVER_HUB_CLIENT_SECRET','NAVER_CLIENT_SECRET','NAVER_SEARCH_CLIENT_SECRET','NAVER_LOCAL_CLIENT_SECRET'},
+              'Kakao REST key': {'KAKAO_REST_API_KEY','KAKAO_LOCAL_REST_API_KEY','KAKAO_LOCAL_API_KEY'},
+          }
+          flags=['NAVER_ID_PRESENT','NAVER_SECRET_PRESENT','KAKAO_KEY_PRESENT']
+          keys=None
+          slots={}
+          token=os.environ.get('CF_TOKEN','')
+          account=os.environ.get('CF_ACCOUNT','')
+          if token and account:
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/dongjak-walk-safety-preview',headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      body=json.load(response)
+                  if body.get('success') and body.get('result',{}).get('name')=='dongjak-walk-safety-preview':
+                      for slot_name in ('preview','production'):
+                          config=body['result'].get('deployment_configs',{}).get(slot_name)
+                          if isinstance(config,dict) and isinstance(config.get('env_vars'),dict):
+                              slots[slot_name]=set(config['env_vars'])
+                      keys=slots.get(slot)
+              except Exception:
+                  pass
+          lines=['### Facility credential preflight ('+slot+')','',
+                 '| Credential | GitHub configured names | Cloudflare configured names |',
+                 '|---|---|---|']
+          for (label,aliases),flag in zip(groups.items(),flags):
+              gh='present' if os.environ.get(flag,'').lower()=='true' else 'not detected under checked names'
+              cf='unverified (no binding metadata)' if keys is None else ('present' if aliases & keys else 'not detected under checked names')
+              lines.append('| '+label+' | '+gh+' | '+cf+' |')
+          lines+=['','### Kakao binding by deployment environment','', '| Slot | REST key | Enable flag name |','|---|---|---|']
+          for name in ('preview','production'):
+              names=slots.get(name)
+              if names is None:
+                  lines.append('| '+name+' | unverified | unverified |')
+              else:
+                  lines.append('| '+name+' | '+('present' if groups['Kakao REST key'] & names else 'missing')+' | '+('present' if 'KAKAO_LOCAL_LIVE_ENABLED' in names else 'missing')+' |')
+          lines+=['','Presence is not proof of enabled Local/Search permissions. No key values, provider records, or raw Cloudflare response are emitted. No deployment or external provider API calls are performed.']
+          result='\n'.join(lines)
+          print(result)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f: f.write(result+'\n')
+          PY
