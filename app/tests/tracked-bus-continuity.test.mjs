@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {liveBusWithinScope,prioritizeTrackedRoute,retainTrackedBusRows,retainTrackedMetroRows,busPassengerDetails,busEtaMinutes,metroEtaMinutes,vehicleNumberSuffix,nextStopWithEta} from '../src/tracked-bus-continuity.mjs';
 import {makeBusMotion,sampleBusMotion} from '../src/live-bus-motion.js';
+import {haversineMeters} from '../src/features/liveTransit/geometry.js';
 test('only buses gain a 350m border buffer; exact tracked bus stays eligible outside',()=>{
  const inside=()=>false,near=(x,y,m)=>m===350&&x===126.95;
  assert.equal(liveBusWithinScope([126.95,37.5],{mode:'bus'},inside,near),true);
@@ -22,11 +23,17 @@ test('missing selected bus keeps original timestamp, expires and recovers with e
  assert.deepEqual(retainTrackedBusRows([row],retained,row.id,row.routeId,now),[row]);
  assert.deepEqual(retainTrackedBusRows([], [row],row.id,'200151',now),[]);
 });
-test('new GPS fix closes accumulated smoothing lag in under two seconds',()=>{
+test('new GPS fix corrects accumulated smoothing lag continuously at no more than 15 m/s',()=>{
  const old=makeBusMotion(null,[126.95,37.5],null,{},1000);
  const next=makeBusMotion(old,[126.951,37.5],null,{},21000,25000);
- assert.equal(next.duration,1800);
- assert.deepEqual(sampleBusMotion(next,22800).coordinates,[126.951,37.5]);
+ assert.ok(next.duration>1800);
+ assert.ok(next.duration<10000);
+ const start=sampleBusMotion(next,21000).coordinates;
+ const early=sampleBusMotion(next,22800).coordinates;
+ assert.deepEqual(start,[126.95,37.5]);
+ assert.ok(early[0]>start[0]&&early[0]<126.951);
+ assert.ok(haversineMeters(start,early)/1.8<=15.01);
+ assert.deepEqual(sampleBusMotion(next,next.started+next.duration+1).coordinates,[126.951,37.5]);
 });
 
 test('bus passenger details resolve exact official sequence, reject conflicting stop ID',()=>{
