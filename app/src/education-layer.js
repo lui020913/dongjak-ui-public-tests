@@ -22,7 +22,7 @@ export function schoolIdentity(name=''){
   const n=String(name||'').replace(/\s/g,'');
   // 캠퍼스와 건물로 분산 등록된 같은 교육기관은 대표 아이콘 하나만 표시합니다.
   const unis=['중앙대학교','숭실대학교','총신대학교'];
-  for(const u of unis)if(n.startsWith(u))return u;
+  for(const u of unis)if(n.startsWith(u)&&!/(초등학교|중학교|고등학교)$/.test(n))return u;
   return n.replace(/(서울캠퍼스|본교|후문|정문|본관)$/,'');
 }
 export function officialSchoolPlaces(isDongjak=()=>true){
@@ -30,6 +30,9 @@ export function officialSchoolPlaces(isDongjak=()=>true){
 }
 export function classifySchool(name='',amenity=''){
   const label=String(name).trim();
+  if(/초등학교$/.test(label))return 'elementary';
+  if(/중학교$/.test(label))return 'middle';
+  if(/고등학교$/.test(label))return 'high';
   if(amenity==='university'||amenity==='college'||/대학교/.test(label))return 'university';
   if(amenity==='school'||/(초등학교|중학교|고등학교)/.test(label)){
     if(/초등학교/.test(label))return 'elementary';
