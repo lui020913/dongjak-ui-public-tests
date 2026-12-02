@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {pointBetweenDisplayedStations,snapToDisplayedRail,projectOnLine,haversineMeters,setDisplayedRailPaths,getDisplayedRailPaths} from '../src/features/liveTransit/geometry.js';
+import {pointBetweenDisplayedStations,snapToDisplayedRail,projectOnLine,haversineMeters,setDisplayedRailPaths,getDisplayedRailPaths,setVisualRailPaths,getVisualRailPaths} from '../src/features/liveTransit/geometry.js';
 import {metroToFeatures,payloadToCollection,LINE_COLORS} from '../src/features/liveTransit/normalize.js';
 import {trainFacing,attachLiveTransitOverlay,preserveMetroEvents,LIVE_METRO_LAYER,LIVE_BUS_LAYER,LIVE_SOURCE} from '../src/features/liveTransit/index.js';
 import {createVehiclePopupTracker,buildDongjakMetroLines} from '../src/features/liveTransit/integrate.js';
@@ -225,4 +225,11 @@ test('fresh metro correction is bounded on the connected displayed path and neve
  assert(ons(second.geometry.coordinates));assert(haversineMeters(first.geometry.coordinates,second.geometry.coordinates)<=22.1);
  const third=metroToFeatures([metro({eventAt:new Date(NOW+1000).toISOString()})],routes,NOW+2000,90000,rendered,null,state)[0];
  assert(haversineMeters(second.geometry.coordinates,third.geometry.coordinates)<.1);
+});
+
+test('visual rail index is separate from the original routing graph',()=>{
+ const map={},other={},visual=new Map([['9호선',[[A,C]]]]);
+ setDisplayedRailPaths(map,rendered);setVisualRailPaths(map,visual);
+ assert.equal(getDisplayedRailPaths(map),rendered);assert.equal(getVisualRailPaths(map),visual);
+ setDisplayedRailPaths(other,rendered);assert.equal(getVisualRailPaths(other),rendered);
 });
