@@ -1,3 +1,4 @@
+import {mergeBusRouteMetadata} from '../src/bus-route-identity.mjs';
 import {FIXED_RAIL_STATION_ORDER} from '../src/fixed-rail-data.js';
 import {resolveRailDirection} from '../src/features/liveTransit/train-lanes.js';
 import {busSegmentKey,metroSegmentKey,MAX_SEGMENTS,MAX_SAMPLES} from '../src/transit-segment-learning.mjs';
@@ -100,6 +101,7 @@ export async function sharedDatabaseScope(db,mode,scope,ttl,load,isGood=()=>true
  try{
   let value={...await load(),snapshotAt:new Date(now()).toISOString()};
   if(!isGood(value)){if(usable)return usable;return value;}
+  if(mode==='bus'&&Array.isArray(value.list))value={...value,list:mergeBusRouteMetadata(value.list,cached?.list||[])};
   if(mode==='metro'&&Array.isArray(value.list))value={...value,list:retainMetroEventTimes(cached?.list||[],value.list)};
   const raw=boundedSnapshot(value);if(!raw){if(mode==='bus-geometry')return value;throw Error('LIVE_SCOPE_TOO_LARGE');}
   const stored=JSON.parse(raw),stamp=now();
