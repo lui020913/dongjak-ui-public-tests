@@ -470,7 +470,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   const onCameraEnd=e=>{const updateStream=opts.streamBuses&&visible.bus&&busZoomReady()&&(e?.originalEvent||Date.now()-lastRoadIndexAt>=1200);if(updateStream)updateBusStream(true);if(updateStream||opts.demandRender||independent)wakeRender();};
   let lastFeedReady=busFeedReady();
   const onZoom=()=>{const ready=busZoomReady(),feedReady=busFeedReady(),changed=ready!==lastBusZoomReady||feedReady!==lastFeedReady;lastBusZoomReady=ready;lastFeedReady=feedReady;if(opts.streamBuses&&changed){updateBusStream(ready);if(independentActive)independent?.draw(display);if(feedReady&&visible.bus&&(!lastBusFetchAt||Date.now()-lastBusFetchAt>=20000)&&(!payload?.bus?.some(b=>{const at=Date.parse(b.observedAt||b.receivedAt||'');return Number.isFinite(at)&&Date.now()-at<=35000;})||!lastBusFetchAt))void refresh('bus');}if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
-  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();if(visible.bus&&opts.getTrackedBusRoute?.()&&Date.now()-lastBusFetchAt>=10000)void refresh('bus');};
+  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();if(visible.bus&&opts.getTrackedBusRoute?.()||visible.metro&&opts.getTrackedMetroLine?.())void refreshTrackedSnapshot();};
   const onZoomEnd=()=>{
     const current=metroZoomReady();
     if(current&&!lastMetroZoomReady&&visible.metro&&(!lastMetroFetchAt||Date.now()-lastMetroFetchAt>=pollMs)&&!payload?.metro?.some(r=>{const at=Date.parse(r.observedAt||'');return Number.isFinite(at)&&Date.now()-at<=pollMs;}))void refresh('metro');
@@ -480,7 +480,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(record.origin===observationOrigin||!started||destroyed||pageHidden()||!visible[record.mode]||!payload)return;
     const mode=record.mode,field=mode==='bus'?'routeId':'line';
     if(mode==='metro'&&(!metroZoomReady()||quotaActive())||mode==='bus'&&!busFeedReady())return;
-    if(!scopes[mode].has(record.scope)&&!(mode==='bus'&&liveBusContext().includes(record.scope)))return;
+    if(!scopes[mode].has(record.scope)&&!(mode==='bus'&&(liveBusContext().includes(record.scope)||String(opts.getTrackedBusRoute?.())===record.scope))&&!(mode==='metro'&&String(opts.getTrackedMetroLine?.())===record.scope))return;
     scopes[mode].add(record.scope);
     const rows=[...(payload[mode]||[]).filter(r=>String(r[field])!==record.scope),...record.rows];
     if(mode==='metro'){payload={...payload,metro:retainTrackedMetroRows(preserveMetroEvents(rows,payload.metro||[]),payload.metro||[],opts.getSelectedVehicleId?.(),opts.getTrackedMetroLine?.())};learnMetroObservations(payload.metro,opts.stationLines);}
@@ -532,13 +532,16 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(!query)return;
     const ac=new AbortController();trackedSnapshotRequest=ac;const timeout=setTimeout(()=>ac.abort(),8000);
     try{
-      const res=await fetch('/api/transport/live-vehicles?'+new URLSearchParams({...query,snapshot:'1'}),{signal:ac.signal,cache:'no-store'});
+      const res=await fetch('/api/transport/live-vehicles?'+new URLSearchParams(query),{signal:ac.signal,cache:'no-store'});
       if(!res.ok||ac.signal.aborted||!started||destroyed)return;
       const data=await res.json();
-      if(!data?.ok||!data.cacheOnly||ac.signal.aborted||!started||destroyed)return;
+      if(ac.signal.aborted||!started||destroyed)return;
+      if(data?.busQuota?.retryAfterSeconds>0)busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;
+      if(data?.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+metroQuotaRetryMs(data.metroQuota);ensurePlannedMetro();}
+      if(!data?.ok)return;
       if(query.routeId!==undefined&&String(opts.getTrackedBusRoute?.())!==query.routeId||query.line!==undefined&&String(opts.getTrackedMetroLine?.())!==query.line)return;
-      // Reuse canonical scope notifications: do not overwrite unrelated lines, and
-      // do not trigger a provider call or reset timestamps for a duplicate snapshot.
+      // Use the server's shared per-route/per-line freshness window and quota.
+      // Reuse canonical notifications; duplicate observations do not reset motion.
       const scope=query.routeId??query.line;
       if(!data.observations?.[query.modes]?.[scope])return;
       liveObservationStore.accept(data);
