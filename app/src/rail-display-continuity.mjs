@@ -58,3 +58,30 @@ export function repairRailDisplayContinuity(collection){
  }
  return bridges.length?{...collection,features:[...features,...bridges]}:collection;
 }
+
+// Cartographic simplification is applied only to a copy used for map rendering.
+// Keep endpoints, shared junctions and station-near vertices; never alter routing.
+export function simplifyRailDisplay(collection,stations=[],tolerance=6){
+ const features=collection?.features||[],shared=new Map(),anchors=new Map();
+ for(const f of stations){const line=String(f.properties?.line||'');const p=f.geometry?.coordinates;if(!Array.isArray(p)||p.length!==2)continue;
+  const name=line==='신림'?'신림선':line.endsWith('호선')||line==='신림선'?line:line+'호선';if(!anchors.has(name))anchors.set(name,[]);anchors.get(name).push(p);}
+ for(const f of features){const c=f.geometry?.coordinates;if(f.geometry?.type!=='LineString'||c?.length<2)continue;const line=f.properties?.line;
+  for(const p of [c[0],c.at(-1)]){const k=line+'|'+key(p);shared.set(k,(shared.get(k)||0)+1);}}
+ const deviation=(p,a,b)=>{const v=metric(a,b),w=metric(a,p),d=v[0]*v[0]+v[1]*v[1],t=d?Math.max(0,Math.min(1,(w[0]*v[0]+w[1]*v[1])/d)):0;return Math.hypot(w[0]-v[0]*t,w[1]-v[1]*t);};
+ let changed=false;
+ const output=features.map(f=>{
+  const c=f.geometry?.coordinates,line=f.properties?.line;
+  if(f.geometry?.type!=='LineString'||c?.length<3||f.properties?.displayGap||f.properties?.schematic!==false||!supported.has(line))return f;
+  const keep=new Set([0,c.length-1]),station=anchors.get(line)||[];
+  for(let i=1;i<c.length-1;i++)if(shared.has(line+'|'+key(c[i]))||station.some(p=>distance(p,c[i])<=25))keep.add(i);
+  const pinned=[...keep].sort((a,b)=>a-b),stack=pinned.slice(1).map((b,i)=>[pinned[i],b]);
+  while(stack.length){const [a,b]=stack.pop();let at=-1,max=tolerance;
+   for(let i=a+1;i<b;i++){const d=deviation(c[i],c[a],c[b]);if(d>max){max=d;at=i;}}
+   if(at!==-1){keep.add(at);stack.push([a,at],[at,b]);}
+  }
+  const points=[...keep].sort((a,b)=>a-b).map(i=>c[i]);
+  if(points.length===c.length)return f;changed=true;
+  return {...f,geometry:{...f.geometry,coordinates:points}};
+ });
+ return changed?{...collection,features:output}:collection;
+}
