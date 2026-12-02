@@ -31,7 +31,8 @@ export function installRenderLabDiagnostics(map,app,flags,{doc=document,now=()=>
  const checkpoints=[];
  const checkpoint=()=>{const v=snapshot();checkpoints.push(v);if(checkpoints.length>32)checkpoints.shift();return v;};
  const save=doc.createElement('button');save.type='button';save.textContent='측정 기록';save.style.margin='7px 4px 0 0';save.onclick=()=>{checkpoint();show();details.textContent+='\n기록 '+checkpoints.length+'개 (최대 32개)';};
- const exportButton=doc.createElement('button');exportButton.type='button';exportButton.textContent='기록 복사';exportButton.onclick=async()=>{const report=JSON.stringify({checkpoints,current:snapshot()},null,2);try{await globalThis.navigator.clipboard.writeText(report);exportButton.textContent='복사 완료';}catch{const area=doc.createElement('textarea');area.value=report;area.readOnly=true;area.style.width='100%';panel.append(area);area.select();}};
+ let exportArea=null;
+ const exportButton=doc.createElement('button');exportButton.type='button';exportButton.textContent='기록 복사';exportButton.onclick=async()=>{const report=JSON.stringify({checkpoints,current:snapshot()},null,2);try{await globalThis.navigator.clipboard.writeText(report);exportButton.textContent='복사 완료';}catch{if(!exportArea){exportArea=doc.createElement('textarea');exportArea.readOnly=true;exportArea.style.width='100%';panel.append(exportArea);}exportArea.value=report;exportArea.select();}};
  panel.style.maxHeight='min(60vh, 460px)';panel.style.overflow='auto';
  panel.append(details,refresh,clear,close,save,exportButton);doc.body.append(button,panel);
  return {snapshot,reset,checkpoint,history:()=>checkpoints.slice()};
