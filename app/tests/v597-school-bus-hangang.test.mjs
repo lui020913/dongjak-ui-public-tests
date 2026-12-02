@@ -5,12 +5,12 @@ import {HANGANG_BRIDGE_NAMES,parseBridgeWays,installHangangBridgeLabels} from '.
 import {busCoverageSamples} from '../src/bus-coverage-grid.js';
 const read=(rel)=>readFileSync(new URL('../'+rel,import.meta.url),'utf8');
 
-test('school labels use a building SVG pictogram rather than a generic text badge',()=>{
+test('school symbols use the shared facility presentation, not a separate DOM icon',()=>{
   const js=read('src/education-layer.js');
-  assert.match(js,/createElementNS\('http:\/\/www\.w3\.org\/2000\/svg','svg'\)/);
-  assert.match(js,/dongjak-school-pictogram/);
-  assert.match(js,/place\.kind!=='university'/);
-  assert.match(js,/universityLogo/);
+  const presentation=read('src/v912-poi-presentation.js');
+  assert.doesNotMatch(js,/createElementNS|new maplibregl\.Marker/);
+  assert.match(presentation,/'학교':\['public','school'\]/);
+  assert.match(read('src/seoul-official-facilities.js'),/schoolFacilityRecords/);
 });
 
 test('official bus coverage uses more than a 3x3 viewport sample grid',()=>{
