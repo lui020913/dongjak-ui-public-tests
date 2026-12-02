@@ -61,6 +61,15 @@
       "rule": "Reuse existing overlay, cache and route geometry ownership; integration removes all toggle listeners on teardown and never binds style events without a mounted control. Actual line/vehicle geometry and shared scheduler review remain transitional."
     },
     {
+      "domain": "map.gps.position.camera",
+      "status": "transitional",
+      "owners": [
+        "app/src/main.js",
+        "app/src/navigation-experience.js"
+      ],
+      "rule": "One shared ground-aligned position marker across map, walk and transit owners. Ordinary map GPS keeps raw fixes independent of camera follow: initial center once, accuracy-aware dead zone, minimum 3-second follow interval, no camera restart during existing movement, idempotent status/heading writes. Existing active guidance camera policies are preserved. Device performance not yet measured."
+    },
+    {
       "domain": "map.geometry.building",
       "status": "transitional",
       "owners": [

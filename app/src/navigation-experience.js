@@ -18,6 +18,16 @@ export function shouldAutoReroute({offRouteMeters,accuracy,consecutiveSamples,no
     offRouteMeters>offRouteThreshold(accuracy) && consecutiveSamples>=3 &&
     now-lastAttemptAt>=15000;
 }
+// Normal map tracking: keep every GPS fix for the position marker, but
+// do not use the noisy sensor as the camera animation clock. Navigation
+// guidance has its own camera policy and is deliberately unchanged.
+export function shouldFollowMapGps({distance,accuracy,now,lastCameraAt=-Infinity,initial=false,moving=false}){
+  if(moving||!Number.isFinite(distance)||!Number.isFinite(now))return false;
+  if(initial)return true;
+  const uncertainty=Number.isFinite(accuracy)&&accuracy>0?accuracy:0;
+  const deadZone=Math.max(18,Math.min(65,uncertainty*.8));
+  return distance>deadZone&&now-lastCameraAt>=3000;
+}
 // Announce each relevant distance threshold once per maneuver.
 export function voiceCueKey(maneuverIndex,remainingMeters){
   if(!Number.isFinite(remainingMeters) || remainingMeters>130)return '';

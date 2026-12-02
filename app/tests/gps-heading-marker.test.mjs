@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {startNavigationCompass,signedHeadingDelta,deviceCompassHeading} from '../src/navigation-experience.js';
+import {startNavigationCompass,signedHeadingDelta,deviceCompassHeading,shouldFollowMapGps} from '../src/navigation-experience.js';
 
 test('stationary phone rotation supplies absolute heading independently of GPS fixes',()=>{
  const listeners=new Map(),headings=[];let now=0;
@@ -28,4 +28,28 @@ test('one ground-aligned GPS marker is shared by all three modes',()=>{
  assert.equal((main.match(/gpsMarker=new maplibregl\.Marker/g)||[]).length,1);
  assert.match(main,/if\(wasGuiding\)releaseGuideGpsMarker\(\)/);
  assert.match(main,/if\(wasActive\)releaseGuideGpsMarker\(\)/);
+});
+
+
+test('map GPS keeps the camera still through stationary jitter and bounds follow frequency',()=>{
+ const policy=(distance,accuracy,now,lastCameraAt=0,extra={})=>shouldFollowMapGps({distance,accuracy,now,lastCameraAt,...extra});
+ assert.equal(policy(0,10,0,0,{initial:true}),true);
+ assert.equal(policy(100,10,0,0,{initial:true,moving:true}),false);
+ for(let t=1000;t<=60000;t+=1000)assert.equal(policy(22,40,t),false);
+ assert.equal(policy(80,10,1000),false);
+ assert.equal(policy(80,10,3000),true);
+ assert.equal(policy(80,10,3000,0,{moving:true}),false);
+ assert.equal(policy(80,10,4000,3000),false);
+ assert.equal(policy(80,10,6000,3000),true);
+ assert.equal(policy(18,0,6000),false);
+});
+test('normal map GPS updates raw position independently of camera and status UI',()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const callback=main.slice(main.indexOf('function onGpsPosition('),main.indexOf('function stopGpsTracking('));
+ assert.match(callback,/paintGpsPosition\('map'/);
+ assert.match(callback,/shouldFollowMapGps\(/);
+ assert.match(callback,/moving:map\.isMoving\(\)/);
+ assert.doesNotMatch(callback,/renderGpsStatus\(/);
+ assert.match(callback,/else map\.easeTo\(\{center:\[lng,lat\],duration:250\}\)/);
+ assert.match(main,/gpsLastFixAt=time;gpsLastPosition=pos/);
 });

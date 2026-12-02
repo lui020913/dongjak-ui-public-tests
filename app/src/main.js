@@ -46,7 +46,7 @@ import './map-patch/dj-v5911-place-polish.css';
 import './layout-core.css';
 import {installDongjakMapPatch} from './map-patch/dongjak-map-patch.js';
 import {distanceMeters,makeRouteIndex,nearestOnRoute,splitRoute} from './navigation-geometry.js';
-import {bearingDegrees,headingForCamera,shouldAutoReroute,offRouteThreshold,voiceCueKey,startNavigationCompass,signedHeadingDelta} from './navigation-experience.js';
+import {bearingDegrees,headingForCamera,shouldAutoReroute,offRouteThreshold,voiceCueKey,startNavigationCompass,signedHeadingDelta,shouldFollowMapGps} from './navigation-experience.js';
 import {installNavVoicePicker,applySelectedNavVoice} from './nav-voice-picker.js';
 import {makeCommunityPost,updateCommunityLike,appendCommunityComment,formatCommunityDate,readCommunityPosts} from './community-store.js';
 import {createCommunityComposerPortal} from './community-composer-portal.js';
@@ -290,6 +290,8 @@ function showOverviewOnlyWithContent(){if(overview) overview.hidden=!hasSafetyOv
 let gpsWatchId = null;
 let gpsStarting = false;
 let gpsFollow = true;
+let gpsCameraNeedsCenter = true;
+let gpsLastCameraAt = -Infinity;
 let gpsLastPosition = null;
 let gpsLastAccuracy = 0;
 let gpsLastFixAt = 0;
@@ -1107,11 +1109,17 @@ document.getElementById('center-dongjak').addEventListener('click',gotoDongjak);
 // 사용자가 추적을 허용한 뒤에는 지도를 사용하는 동안 watchPosition으로 위치가 계속 갱신됩니다.
 function renderGpsStatus(active){
   const btn=document.getElementById('current-location');
-  btn?.classList.toggle('gps-active',active);
-  btn?.setAttribute('aria-label',active?'현재 위치 추적 중 · 누르면 내 위치로':'내 위치 자동 추적 시작');
-  btn?.setAttribute('title',active?'내 위치로 이동 · 추적 중':'내 위치 추적 시작');
+  // Only change DOM when the tracking state actually changes. A repeated
+  // hidden/attribute write wakes the mobile surface observers on every fix.
+  if(btn){
+    if(btn.classList.contains('gps-active')!==active)btn.classList.toggle('gps-active',active);
+    const label=active?'현재 위치 추적 중 · 누르면 내 위치로':'내 위치 자동 추적 시작';
+    const title=active?'내 위치로 이동 · 추적 중':'내 위치 추적 시작';
+    if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);
+    if(btn.getAttribute('title')!==title)btn.setAttribute('title',title);
+  }
   const stop=document.getElementById('stop-gps-tracking');
-  if(stop)stop.hidden=!active;
+  if(stop&&stop.hidden!==!active)stop.hidden=!active;
 }
 // The same ground-aligned marker is owned by exactly one GPS mode.
 function gpsPositionOwner(){
@@ -1125,13 +1133,15 @@ function updateGpsDirection(){
   const course=owner==='walk'&&Number.isFinite(navMovementHeading)?navMovementHeading:gpsCourseHeading;
   const heading=Number.isFinite(compassHeading)?compassHeading:Number.isFinite(course)?course:NaN;
   if(!Number.isFinite(heading)||(owner==='map'&&!gpsStarting&&gpsWatchId===null)){
-    arrow.hidden=true;gpsArrowRotation=NaN;return;
+    if(!arrow.hidden)arrow.hidden=true;gpsArrowRotation=NaN;return;
   }
   // MapLibre applies camera bearing and pitch to the outer marker. The inner
   // arrow is absolute north-referenced heading, not screen-relative heading.
-  gpsArrowRotation=Number.isFinite(gpsArrowRotation)?gpsArrowRotation+signedHeadingDelta(heading,gpsArrowRotation):heading;
+  const delta=Number.isFinite(gpsArrowRotation)?signedHeadingDelta(heading,gpsArrowRotation):NaN;
+  if(Number.isFinite(delta)&&!arrow.hidden&&Math.abs(delta)<(owner==='map'?3:0.001))return;
+  gpsArrowRotation=Number.isFinite(delta)?gpsArrowRotation+delta:heading;
   arrow.style.transform='rotate('+gpsArrowRotation+'deg)';
-  arrow.hidden=false;
+  if(arrow.hidden)arrow.hidden=false;
 }
 function paintGpsPosition(owner,pos,accuracy,heading,timestamp=Date.now()){
   if(owner!==gpsPositionOwner()||!pos.every(Number.isFinite))return false;
@@ -1146,7 +1156,11 @@ function paintGpsPosition(owner,pos,accuracy,heading,timestamp=Date.now()){
     const arrow=document.createElement('span');arrow.className='dj-current-position-heading';arrow.hidden=true;arrow.setAttribute('aria-hidden','true');
     marker.append(pulse,arrow);
     gpsMarker=new maplibregl.Marker({element:marker,anchor:'center',pitchAlignment:'map',rotationAlignment:'map'}).setLngLat(pos).addTo(map);
-  }else gpsMarker.setLngLat(pos);
+  }else{
+    const rendered=gpsMarker.getLngLat();
+    // Keep the newest raw fix even when the marker has not visibly moved.
+    if(owner!=='map'||distanceMeters([rendered.lng,rendered.lat],pos)>=0.75)gpsMarker.setLngLat(pos);
+  }
   updateGpsDirection();
   return true;
 }
@@ -1161,17 +1175,22 @@ function onGpsPosition(position){
   const lng=coords.longitude,lat=coords.latitude;
   if(!paintGpsPosition('map',[lng,lat],coords.accuracy,coords.heading,position.timestamp))return;
   outsideDistrictAlert.check(lng,lat,boundaryGeometry,gpsLastAccuracy);
-  if(gpsFollow && mapReady && app.dataset.tab==='map'){
-    const center=map.getCenter();
-    const deltaMeters=Math.hypot((lng-center.lng)*111195*Math.cos(lat*Math.PI/180),(lat-center.lat)*111195);
-    // GPS noise alone must not trigger a 450ms animated WebGL repaint every fix.
-    if(deltaMeters>15||map.getZoom()<15.5)map.easeTo({center:[lng,lat],zoom:Math.max(map.getZoom(),15.5),duration:450});
+  if(gpsFollow&&mapReady&&app.dataset.tab==='map'&&!document.hidden){
+    const center=map.getCenter(),now=performance.now();
+    const deltaMeters=distanceMeters([center.lng,center.lat],[lng,lat]);
+    if(shouldFollowMapGps({distance:deltaMeters,accuracy:gpsLastAccuracy,now,lastCameraAt:gpsLastCameraAt,initial:gpsCameraNeedsCenter,moving:map.isMoving()})){
+      const initial=gpsCameraNeedsCenter;
+      gpsCameraNeedsCenter=false;gpsLastCameraAt=now;
+      // Initial recenter may zoom in once; automatic follow never changes the
+      // user's chosen zoom or restarts an in-flight gesture/camera animation.
+      if(initial)map.easeTo({center:[lng,lat],zoom:Math.max(map.getZoom(),15.5),duration:300});
+      else map.easeTo({center:[lng,lat],duration:250});
+    }
   }
-  renderGpsStatus(true);
 }
 function stopGpsTracking({forget=false}={}){
   if(gpsWatchId!==null)stopDeviceWatch(gpsWatchId);
-  gpsWatchId=null;gpsStarting=false;
+  gpsWatchId=null;gpsStarting=false;gpsCameraNeedsCenter=true;gpsLastCameraAt=-Infinity;
   gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map'){gpsCourseHeading=NaN;gpsArrowRotation=NaN;}updateGpsDirection();
   if(forget){try{localStorage.removeItem(GPS_AUTO_KEY);}catch{}}
   renderGpsStatus(false);
@@ -1183,11 +1202,14 @@ async function startGpsTracking({manual=false}={}){
   }
   gpsFollow=true;
   if(gpsWatchId!==null){
-    if(gpsPositionOwner()==='map'&&gpsLastPosition)map.flyTo({center:gpsLastPosition,zoom:Math.max(map.getZoom(),16),duration:650});
+    if(gpsPositionOwner()==='map'&&gpsLastPosition){
+      gpsCameraNeedsCenter=false;gpsLastCameraAt=performance.now();
+      map.flyTo({center:gpsLastPosition,zoom:Math.max(map.getZoom(),16),duration:650});
+    }else gpsCameraNeedsCenter=true;
     return;
   }
   if(gpsStarting)return;
-  gpsStarting=true;
+  gpsStarting=true;gpsCameraNeedsCenter=true;gpsLastCameraAt=-Infinity;
   // Request iOS orientation permission in the actual GPS button gesture.
   if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,updateGpsDirection);
   if(manual)toast('위치 권한을 확인하고 계속 추적합니다.');
