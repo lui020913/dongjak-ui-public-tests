@@ -15,7 +15,8 @@ test('위에서 본 건물은 기존 라이트 팔레트와 높이별 투명도�
 test('대학/대표장소 지도 마커는 PNG 이미지를 만들지 않음',()=>{
   const education=read('src/education-layer.js');
   const landmarks=read('src/landmark-layer.js');
-  assert.match(education,/university-name-only/);
+  assert.doesNotMatch(education,/new maplibregl\.Marker|university-name-only/);
+  assert.match(read('src/featured-place-labels.js'),/FEATURED_PLACE_LOGOS/);
   assert.doesNotMatch(education,/document\.createElement\('img'\)/);
   assert.doesNotMatch(landmarks,/document\.createElement\('img'\)/);
   assert.match(landmarks,/no-image-tile/);

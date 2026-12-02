@@ -2,7 +2,7 @@ import {APP_VERSION} from '../src/app-version.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {shouldFetchSupplementalSchools,hasMatchingSchoolInTiles} from '../src/education-layer.js';
+import {schoolFacilityRecords,officialSchoolByName,OFFICIAL_SCHOOL_TILE_ALIASES} from '../src/education-layer.js';
 import {markerBoxHidden} from '../src/map-marker-occlusion.js';
 import {namedBridgeLines,HANGANG_BRIDGE_REFERENCES} from '../src/hangang-bridge-labels.js';
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
@@ -18,18 +18,16 @@ test('v5.10 single responsive CSS authority is imported after legacy visual skin
  assert.match(core,/@media\(max-width:700px\)/);
 });
 
-test('school fallback may run with a present but empty vector school layer',()=>{
- assert.equal(shouldFetchSupplementalSchools({vectorLayerExists:true,visibleSchoolCount:0}),true);
- assert.equal(shouldFetchSupplementalSchools({vectorLayerExists:true,visibleSchoolCount:8}),false);
- assert.equal(shouldFetchSupplementalSchools({vectorLayerExists:false,visibleSchoolCount:0}),true);
+test('verified schools are available without vector tile coverage or a network request',()=>{
+ assert.equal(schoolFacilityRecords().length,45);
+ assert.ok(schoolFacilityRecords().every(p=>p.category==='학교'));
 });
-
-test('supplemental school markers are suppressed only for the same named tile school',()=>{
- const school={name:'상도초등학교',lng:126.95,lat:37.5};
- const mock={getLayer:()=>({}),project:()=>({x:200,y:100}),
-   queryRenderedFeatures:()=>[{properties:{'name:ko':'상도초등학교'}}]};
- assert.equal(hasMatchingSchoolInTiles(mock,school),true);
- assert.equal(hasMatchingSchoolInTiles({...mock,queryRenderedFeatures:()=>[{properties:{'name:ko':'상도중학교'}}]},school),false);
+test('school tile fallback exclusion is based on known institution aliases, not screen pixels',()=>{
+ const p=officialSchoolByName('노량진초등학교');assert.ok(p);
+ assert.equal(officialSchoolByName('서울 노량진초등학교').id,p.id);
+ assert.ok(OFFICIAL_SCHOOL_TILE_ALIASES.includes('노량진초등학교'));
+ assert.notEqual(officialSchoolByName('상도중학교')?.id,p.id);
+ assert.equal(officialSchoolByName('미확인학교'),null);
 });
 
 test('logo occlusion uses the full marker rectangle and ignores distant controls',()=>{

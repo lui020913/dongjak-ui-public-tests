@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {searchLocalPlaces,searchPlaces,normalizePlaceSearchResults} from '../src/route-search.js';
 import {nextBuildingPitchMode,buildingModeVisibility} from '../src/building-coverage.js';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const dir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=file=>fs.readFileSync(path.join(dir,file),'utf8');
 test('v7.13 search preserves venue & general places, not stations only',async()=>{
@@ -35,8 +36,8 @@ test('search logo hidden only inside search; desktop/mobile standalone icon pres
   const html=read('index.html'),css=read('src/v7131-motion-search-hotfix.css');
   assert.match(html,/class="brand"/);
   assert.match(css,/\.map-quick-search-form > \.brand\{display:none!important/);
-  assert.match(html,/href="\/src\/v7130-ux\.css"/);
-  assert.match(html,/href="\/src\/v7131-motion-search-hotfix\.css"/);
+  assert.ok(hasRuntimeStylesheet(html,'v7130-ux.css'));
+  assert.ok(hasRuntimeStylesheet(html,'v7131-motion-search-hotfix.css'));
   assert.match(read('src/v7120-settings.js'),/id='dj-settings-mobile'/);
 });
 test('window animations bind visible panels and preserve reduce-motion accessibility',()=>{

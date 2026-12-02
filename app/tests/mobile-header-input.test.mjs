@@ -27,3 +27,18 @@ test('unaccepted control taps and unrelated touch moves are never intercepted',(
  header.block=false;emit(header,'touchstart',100);assert.equal(emit(win,'touchmove',60,99),false);emit(win,'touchcancel',70);
  assert.deepEqual(calls,[['down','touch:4',100],['cancel','touch:4',70]]);dispose();
 });
+
+test('many sheets share one window continuation listener and only accepted header receives moves',()=>{
+ const win=new EventTarget(),a=new EventTarget(),b=new EventTarget(),calls=[],added=[],removed=[];
+ win.TouchEvent=function(){};
+ const add=win.addEventListener.bind(win),remove=win.removeEventListener.bind(win);
+ win.addEventListener=(type,...args)=>{added.push(type);add(type,...args);};
+ win.removeEventListener=(type,...args)=>{removed.push(type);remove(type,...args);};
+ const bind=(header,label)=>bindHeaderDragInput(header,win,{down:()=>{calls.push(label+':down');return true;},move:()=>calls.push(label+':move'),up:()=>calls.push(label+':up'),cancel:()=>calls.push(label+':cancel')});
+ const da=bind(a,'a'),db=bind(b,'b');
+ const emit=(target,type)=>{const e=new Event(type,{cancelable:true});Object.defineProperties(e,{pointerId:{value:1},pointerType:{value:'mouse'}});target.dispatchEvent(e);};
+ assert.equal(added.length,6);emit(win,'pointermove');emit(a,'pointerdown');emit(b,'pointerdown');emit(win,'pointermove');emit(win,'pointerup');
+ assert.deepEqual(calls,['a:down','a:move','a:up']);
+ da();da();assert.equal(removed.length,0);emit(b,'pointerdown');emit(win,'pointermove');db();emit(win,'pointerup');
+ assert.deepEqual(calls,['a:down','a:move','a:up','b:down','b:move']);assert.equal(removed.length,6);
+});

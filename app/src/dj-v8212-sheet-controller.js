@@ -33,6 +33,7 @@ export const MOBILE_FLOATING_SHEETS=Object.freeze([
   ['dj-mobile-utilities','.dj856-more-edge-drag','#dj-mobile-utilities-close','.dj854-more-head'],
   /* Weather card is fixed-size and must not register any drag/expand handler. */
 ]);
+const EXPANDABLE_SHEETS=new Set(['route-panel','participation-panel','news-panel','mine-panel','admin-dong-picker','transport-sheet','dj-mobile-utilities','map-gesture-guide','map-safety-controls','map-advanced-controls','detail-sheet','entry-sheet','pza-road-sheet','night-visibility-float','road-width-legend','ped-tools-panel']);
 const INTERACTIVE='button,a,input,textarea,select,label,summary,[role="button"],[contenteditable="true"]';
 const NESTED_HEADERS=[
  ['#version-history-modal .version-history-dialog','.version-history-head','#version-history-close'],
@@ -80,8 +81,8 @@ export function installMobileFloatingSheetController(doc=document,win=window){
   const sync=()=>{
     const admin=doc.getElementById('admin-dong-picker');
     const active=isMobile()&&isSheetOpen(admin,win)?'admin-dong-picker':'';
-    if(active)app.dataset.djActiveSheet=active;
-    else delete app.dataset.djActiveSheet;
+    if(active){if(app.dataset.djActiveSheet!==active)app.dataset.djActiveSheet=active;}
+    else if('djActiveSheet' in app.dataset)delete app.dataset.djActiveSheet;
   };
   const registerSheets=()=>{for(const [id,handles,closeSelector,headerSelector] of MOBILE_FLOATING_SHEETS){
     const panel=doc.getElementById(id);
@@ -171,8 +172,7 @@ export function installMobileFloatingSheetController(doc=document,win=window){
         if(Math.abs(dx)>Math.abs(dy)){gesture=null;return;}
         g.dragging=true;panel.classList.add('dj-sheet-dragging');
       }
-      const expandable=['route-panel','participation-panel','news-panel','mine-panel',
-        'admin-dong-picker','transport-sheet','dj-mobile-utilities','map-gesture-guide','map-safety-controls','map-advanced-controls','detail-sheet','entry-sheet','pza-road-sheet','night-visibility-float','road-width-legend','ped-tools-panel','dj854-weather-sheet'].includes(id);
+      const expandable=EXPANDABLE_SHEETS.has(id);
       const offset=sheetDragOffset(dy,g.upLimit,expandable);
       panel.style.setProperty('--dj-sheet-drag-y',`${offset}px`);
       panel.style.setProperty('translate',`0 ${offset}px`,'important');
@@ -203,8 +203,7 @@ export function installMobileFloatingSheetController(doc=document,win=window){
           suppressNextClick=false;suppressClickTimer=null;
         },0);
       }
-      const expandable=['route-panel','participation-panel','news-panel','mine-panel',
-        'admin-dong-picker','transport-sheet','dj-mobile-utilities','map-gesture-guide','map-safety-controls','map-advanced-controls','detail-sheet','entry-sheet','pza-road-sheet','night-visibility-float','road-width-legend','ped-tools-panel','dj854-weather-sheet'].includes(id);
+      const expandable=EXPANDABLE_SHEETS.has(id);
       if(id==='map-safety-controls'&&app.classList.contains('dj-safety-peek')&&g.dragging){
         settleMobileSheetDrag(panel,win,()=>{if(projected<-30||delta<-25)app.classList.remove('dj-safety-peek');});return;
       }

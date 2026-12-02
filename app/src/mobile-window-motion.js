@@ -28,6 +28,11 @@ export function sheetFadeOpacity(progress,opening,startOpacity){
 /** Confirmations are stationary; fade the entire overlay and backdrop together. */
 export const CONFIRM_MOTION=Object.freeze({open:200,close:180});
 export const TAB_MOTION=Object.freeze({open:145,close:105});
+// Existing full-screen tab motion policy; no new transition owner.
+export const TAB_SURFACE_MOTION=Object.freeze({contentReveal:260,mapReturn:220,dissolve:300,normalFrameCap:48,primaryFrameCap:32});
+export function tabSurfaceProgress(elapsed,duration=TAB_SURFACE_MOTION.dissolve){return Math.max(0,Math.min(1,(Number(elapsed)||0)/Math.max(1,duration)));}
+export function tabSurfaceAlpha(progress){const p=Math.max(0,Math.min(1,Number(progress)||0));return p*p*(3-2*p);}
+export function tabSurfaceFrameDelta(delta,primary=false){return Math.max(0,Math.min(primary?TAB_SURFACE_MOTION.primaryFrameCap:TAB_SURFACE_MOTION.normalFrameCap,Number(delta)||0));}
 // Keep at least two intermediate samples even when the map drops frames.
 // At normal 60/120Hz the combined 250ms target retains smooth intermediate frames.
 export function tabMotionFrameDelta(delta){return Math.max(0,Math.min(32,Number(delta)||0));}
@@ -53,3 +58,14 @@ export function continuationOffset(offset,progress,opening,distance){
 
 /** A downward drag in an expanded sheet must first collapse it. */
 export function sheetStageAction(delta,velocity,expanded,expandable=true){const d=Number(delta)||0,p=projectedDrag(d,velocity);if(expandable&&expanded)return d>=28?'collapse':'settle';if(expandable&&d<-25&&p<-65)return 'expand';return d>90||(d>45&&p>105)?'dismiss':'settle';}
+
+// Shared frame/fallback start for sheet geometry transitions. Exactly one
+// callback commits the motion; interruption cancels both pending callbacks.
+export function scheduleWindowMotionStart(win,begin,delay=80){
+ let frame=null,timer=null,settled=false;
+ const clear=()=>{if(frame!==null){win.cancelAnimationFrame?.(frame);frame=null;}if(timer!==null){win.clearTimeout(timer);timer=null;}};
+ const start=()=>{if(settled)return;settled=true;clear();begin();};
+ if(typeof win.requestAnimationFrame==='function')frame=win.requestAnimationFrame(start);
+ if(!settled)timer=win.setTimeout(start,delay);
+ return ()=>{settled=true;clear();};
+}

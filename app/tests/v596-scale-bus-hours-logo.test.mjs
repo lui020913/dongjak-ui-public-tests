@@ -19,7 +19,7 @@ test('scale docking tracks actual sheet size, not hard-coded bottom margin',()=>
 });
 test('official Chungshin PNG used as university logo',()=>{
   assert.ok(existsSync(new URL('../public/logos/chongshin.png',import.meta.url)));
-  assert.match(text('src/education-layer.js'),/university-name-only/);
+  assert.match(text('src/featured-place-labels.js'),/'총신대학교':'chongshin'/);
 });
 test('bus stop names are requested for the visible viewport independent of OSM presence',()=>{
   const code=text('src/transport-map.js');

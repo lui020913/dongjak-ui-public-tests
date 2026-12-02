@@ -36,8 +36,8 @@ test('v874 query merges official places and remote results when local results ar
     if(s.includes('/api/seoul-facilities'))return {ok:true,json:async()=>({places:[{id:'a',name:'노량진약국',category:'약국',lng:126.94,lat:37.5}]})};
     return {ok:true,json:async()=>[{place_id:5,lon:'126.942',lat:'37.52',type:'cafe',display_name:'노량진 카페, 동작구',name:'노량진 카페'}]};
   }});
-  assert.equal(places.length,2);
-  assert.deepEqual(places.map(p=>p.category),['약국','카페']);
+  assert.equal(places.length,3);
+  assert.deepEqual(places.map(p=>p.category),['약국','학교','카페']);
   assert.equal(calls.length,2);
  }finally{globalThis.location=old;}
 });

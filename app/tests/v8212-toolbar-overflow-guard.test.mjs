@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const js=readFileSync(new URL('../src/v831-swipe-feature-toolbar.js',import.meta.url),'utf8');
 
 test('mobile shortcut styles are linked for first paint, with no duplicate JS CSS import',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   for(const filename of ['v831-swipe-feature-toolbar.css','v832-priority-feature-toolbar.css']){
-    assert.ok(html.includes('href="/src/'+filename+'"'),filename);
+    assert.ok(hasRuntimeStylesheet(html,filename),filename);
     assert.equal(js.includes("import './"+filename+"';"),false,filename);
   }
 });

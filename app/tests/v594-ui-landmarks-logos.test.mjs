@@ -36,6 +36,7 @@ test('사용자 제공 중앙대학교·숭실대학교 로고 파일을 참조�
   assert.ok(existsSync(new URL('../public/logos/chungang.png',import.meta.url)));
   assert.ok(existsSync(new URL('../public/logos/soongsil.png',import.meta.url)));
   const text=read('src/education-layer.js');
-  assert.match(text,/university-name-only/);
+  assert.doesNotMatch(text,/new maplibregl\.Marker|university-name-only/);
+  assert.match(read('src/featured-place-labels.js'),/FEATURED_PLACE_LOGOS/);
   assert.doesNotMatch(text,/img\.src=universityLogo/);
 });

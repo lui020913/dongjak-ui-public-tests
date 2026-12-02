@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {isVegetationLayer} from '../src/map-appearance.js';
 import {makeNeighborDistrictLabels} from '../src/map-polish.js';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const css=read('src/v807-ui-refine.css');
@@ -111,7 +112,7 @@ test('metro line switch suppresses a repeat opening animation without disabling 
 
 test('new UI files are integrated as last CSS and JS without removing map bootstrap',()=>{
   assert.match(html, /src="\/src\/v807-ui-refine.js"/);
-  assert.match(html, /href="\/src\/v807-ui-refine.css"/);
+  assert.ok(hasRuntimeStylesheet(html,'v807-ui-refine.css'));
   assert.ok(html.indexOf('/src/v807-ui-refine.css')>html.indexOf('/src/v806-unified-ui.css'));
   assert.ok(html.indexOf('/src/v807-ui-refine.js')>html.indexOf('/src/v806-unified-ui.js'));
   assert.match(html,/src="\/src\/main.js"/);

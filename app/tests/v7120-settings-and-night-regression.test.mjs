@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RENUMBERED_VERSION_HISTORY} from '../src/version-history.js';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 
 test('v8.0.0 is a single new minor release without changing older release history',()=>{
@@ -15,7 +16,7 @@ test('v8.0.0 is a single new minor release without changing older release histor
 });
 test('independent mobile icon and shared desktop settings panel are wired',()=>{
   const html=read('index.html'),js=read('src/v7120-settings.js'),css=read('src/v7120-polish.css');
-  assert.match(html,/href="\/src\/v7120-polish\.css"/);
+  assert.ok(hasRuntimeStylesheet(html,'v7120-polish.css'));
   assert.match(html,/src="\/src\/v7120-settings\.js"/);
   for(const id of ['dj-settings-mobile','dj-settings-pc','dj-map-settings','dj-settings-motion','dj-settings-weather','dj-settings-tools']) assert.match(js,new RegExp(id));
   assert.match(js,/localStorage\.setItem\(KEY/);

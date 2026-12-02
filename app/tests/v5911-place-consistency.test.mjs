@@ -39,7 +39,9 @@ test('교량 5곳과 노들섬은 충돌 우선순위 마커를 등록하며 누
  assert.match(read('src/priority-place-marker.js'),/new maplibregl\.Marker/);
 });
 test('시설/대학/랜드마크는 좌표 고정 마커와 동일한 상세보기 컴포넌트를 사용한다',()=>{
- for(const f of ['src/education-layer.js','src/landmark-layer.js']){
+ assert.doesNotMatch(read('src/education-layer.js'),/new maplibregl\.Marker/);
+ for(const f of ['src/seoul-official-facilities.js','src/featured-place-labels.js'])assert.match(read(f),/openPlaceDetails/);
+ for(const f of ['src/landmark-layer.js']){
   assert.match(read(f),/anchor:'center'/);
   assert.match(read(f),/openPlaceDetails/);
  }

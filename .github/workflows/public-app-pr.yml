@@ -191,6 +191,14 @@ jobs:
       - name: Verify preinstalled Chromium matches pinned Playwright
         working-directory: .
         run: node --input-type=module -e 'import {chromium} from "@playwright/test"; import {existsSync} from "node:fs"; if(!existsSync(chromium.executablePath())) throw new Error("Pinned Playwright Chromium is missing from the runner image")'
+      - name: Verify canonical palette matches approved computed styles
+        if: ${{ github.head_ref == 'refactor/canonical-architecture-20261202' }}
+        working-directory: .
+        run: |
+          # Trust only this checkout inside the disposable Playwright container.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          git fetch --no-tags --depth=1 origin 40ea050f8c419a16cb7d96d0a51035debed64a5d
+          node tests/canonical-theme-browser.mjs
       - name: Retest failed AI dismissal and history PRI geometry only
         if: ${{ github.head_ref == 'fix/six-ui-final-mobile-20261124' }}
         working-directory: .

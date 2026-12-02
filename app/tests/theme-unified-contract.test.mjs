@@ -54,7 +54,7 @@ test('shared light color tokens preserve safety semantics',()=>{
   assert.doesNotMatch(css,/data-theme="dark"|color-scheme:dark/);
   for(const token of ['--dj-theme-bg','--dj-theme-surface','--dj-theme-ink','--dj-theme-muted','--dj-theme-line','--dj-theme-accent'])assert.ok(css.includes(token));
   assert.ok(prod.includes('--dj9272-surface:#f5faf7'));
-  assert.ok(css.includes('--dj-v4-selected:#e1ecec'));
+  assert.ok(css.includes('--dj-v4-selected:var(--dj-theme-selected,#e1ecec)'));
   assert.ok(layout.includes('--mf-surface: #ffffff'));
   assert.ok(material.includes('--djNext-tool-selected-face:#dcf3e8'));
   assert.ok(css.includes('never paint route-line, warning, PRI or transport'));
@@ -75,7 +75,7 @@ test('mobile full-height primary pages retain the light status-edge base',()=>{
   const contract=read('src/theme-contract.css');
   assert.match(css,/--dj-primary-page-bg:#edf3ef/);
   assert.match(contract,/--dj-theme-bg:#edf3ef/);
-  assert.match(contract,/--dj-primary-page-bg:#edf3ef!important/);
+  assert.match(contract,/--dj-primary-page-bg:var\(--dj-theme-bg,#edf3ef\)!important/);
 });
 
 test('light phone actions keep the selected news and disabled route states',()=>{
@@ -83,7 +83,7 @@ test('light phone actions keep the selected news and disabled route states',()=>
  const contract=read('src/theme-contract.css');
  assert.match(mobile,/#news-panel \.dongjak-news-tabs \[data-news-source\]\.active\{background:var\(--djNext-active\)!important;color:#fff!important/);
  assert.match(mobile,/#route-panel #route-calc:disabled\{opacity:\.52!important;cursor:not-allowed!important;box-shadow:none!important/);
- assert.match(contract,/--djNext-active:#0d8875!important/);
+ assert.match(contract,/--djNext-active:var\(--dj-theme-accent,#0d8875\)!important/);
  assert.doesNotMatch(contract,/data-theme="dark"/);
 });
 

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runtimeStylesheetSources} from './helpers/runtime-stylesheets.mjs';
 const css=readFileSync(new URL('../src/v821-panel-visibility.css',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 test('v821 stylesheet loaded after v819, and only once',()=>{
-  assert.equal(html.split('href="/src/v821-panel-visibility.css"').length-1,1);
+  assert.equal(runtimeStylesheetSources(html).filter(x=>x==='/src/v821-panel-visibility.css').length,1);
   assert.ok(html.indexOf('v821-panel-visibility.css')>html.indexOf('v819-safety-one-screen.css'));
 });
 test('desktop search shift does not persist and normal floating panels use a stable anchor',()=>{

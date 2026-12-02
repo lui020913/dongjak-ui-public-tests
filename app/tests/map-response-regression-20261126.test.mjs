@@ -58,11 +58,12 @@ test('delayed POI response during a gesture performs zero source writes; settled
   set('document',{getElementById:()=>null,addEventListener(){},removeEventListener(){}});set('location',{origin:'https://example.test'});
   set('fetch',async url=>{fetches++;if(String(url).includes('/api/osm-general-facilities'))return {ok:true,json:async()=>({elements:[]})};if(!requestResolve){await new Promise(resolve=>{requestResolve=resolve;});}return {ok:true,json:async()=>({ok:true,places:[{id:'a',name:'테스트약국',category:'약국',lng:126.95,lat:37.5}],hasMore:false})};});
   controller=installSeoulOfficialFacilities({map,getBoundary:()=>boundary});
+  assert.equal(installSeoulOfficialFacilities({map,getBoundary:()=>boundary}),controller,'one facility controller per map');
   const work=controller.refresh();assert.ok(requestResolve);
   moving=true;events.get('movestart')();requestResolve();await work;
   t.mock.timers.tick(2000);assert.equal(writes,0);
   moving=false;events.get('moveend')();t.mock.timers.tick(349);assert.equal(writes,0);
-  t.mock.timers.tick(1);assert.equal(writes,1);assert.equal(source.data.features.length,1);
+  t.mock.timers.tick(1);assert.equal(writes,1);assert.equal(source.data.features.filter(f=>f.properties.category==='학교').length,45);assert.equal(source.data.features.filter(f=>f.properties.category!=='학교').length,1);
   const before=fetches;await controller.refresh();assert.equal(fetches,before);
   buildLayers(map,source.data);assert.equal(writes,1);assert.equal(styleWrites,0);
  }finally{controller?.stop();for(const [k,d] of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}

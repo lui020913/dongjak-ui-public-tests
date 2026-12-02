@@ -7,59 +7,59 @@
     --dj-theme-ink:#20312e;
     --dj-theme-muted:#53675e;
     --dj-theme-line:#d3e0d8;
-    --dj-theme-selected:#dfeae5;
-    --dj-theme-accent:#285b4f;
+    --dj-theme-selected:#e1ecec;
+    --dj-theme-accent:#0d8875;
 }
 
 /* Theme contract 2026-11-22: visual surfaces only. Do NOT recolor safety
    severity badges, transit line colors, map API symbols or route geometry. */
 @layer request-completion {
   html body #app#app#app#app#app#app#app[data-theme="light"] {
-    --dj9272-page:#edf3ef!important;
-    --dj9272-surface:#ffffff!important;
-    --dj9272-ink:#20312e!important;
-    --dj9272-muted:#53675e!important;
-    --dj9272-line:#d3e0d8!important;
-    --dj9272-tint:#e9f2ed!important;
-    --dj-primary-page-bg:#edf3ef!important;
-    --dj-primary-page-ink:#20312e!important;
+    --dj9272-page:var(--dj-theme-bg,#edf3ef)!important;
+    --dj9272-surface:var(--dj-theme-surface,#ffffff)!important;
+    --dj9272-ink:var(--dj-theme-ink,#20312e)!important;
+    --dj9272-muted:var(--dj-theme-muted,#53675e)!important;
+    --dj9272-line:var(--dj-theme-line,#d3e0d8)!important;
+    --dj9272-tint:var(--dj-theme-raised,#e9f2ed)!important;
+    --dj-primary-page-bg:var(--dj-theme-bg,#edf3ef)!important;
+    --dj-primary-page-ink:var(--dj-theme-ink,#20312e)!important;
     --dj-primary-page-edge:#cedbd4!important;
-    --dj800-surface:#ffffff!important;
-    --dj800-text:#20312e!important;
-    --dj800-muted:#53675e!important;
-    --dj800-border:#d3e0d8!important;
-    --dj800-elevated:#e9f2ed!important;
-    --dj800-accent:#0d8875!important;
-    --dj-v4-selected:#e1ecec!important;
-    --dj-v4-accent:#0d8875!important;
-    --djNext-surface:#ffffff!important;
-    --djNext-raised:#e9f2ed!important;
-    --djNext-text:#20312e!important;
-    --djNext-muted:#53675e!important;
-    --djNext-border:#d3e0d8!important;
-    --djNext-active:#0d8875!important;
+    --dj800-surface:var(--dj-theme-surface,#ffffff)!important;
+    --dj800-text:var(--dj-theme-ink,#20312e)!important;
+    --dj800-muted:var(--dj-theme-muted,#53675e)!important;
+    --dj800-border:var(--dj-theme-line,#d3e0d8)!important;
+    --dj800-elevated:var(--dj-theme-raised,#e9f2ed)!important;
+    --dj800-accent:var(--dj-theme-accent,#0d8875)!important;
+    --dj-v4-selected:var(--dj-theme-selected,#e1ecec)!important;
+    --dj-v4-accent:var(--dj-theme-accent,#0d8875)!important;
+    --djNext-surface:var(--dj-theme-surface,#ffffff)!important;
+    --djNext-raised:var(--dj-theme-raised,#e9f2ed)!important;
+    --djNext-text:var(--dj-theme-ink,#20312e)!important;
+    --djNext-muted:var(--dj-theme-muted,#53675e)!important;
+    --djNext-border:var(--dj-theme-line,#d3e0d8)!important;
+    --djNext-active:var(--dj-theme-accent,#0d8875)!important;
     --djNext-tile:#f6faf8!important;
-    --djNext-tile-ink:#20312e!important;
-    --djNext-tool-face:#ffffff!important;
-    --djNext-tool-edge:#d3e0d8!important;
-    --djNext-tool-soft-face:#e9f2ed!important;
-    --djNext-tool-selected-face:#e1ecec!important;
-    --djNext-tool-selected-ink:#20312e!important;
-    --surface:#ffffff!important;
-    --card:#ffffff!important;
-    --panel:#ffffff!important;
-    --text:#20312e!important;
-    --muted:#53675e!important;
-    --border:#d3e0d8!important;
-    --mf-bg:#edf3ef!important;
-    --mf-surface:#ffffff!important;
-    --mf-surface-muted:#e9f2ed!important;
-    --mf-surface-raised:#e9f2ed!important;
-    --mf-accent:#0d8875!important;
-    --mf-accent-soft:#e1ecec!important;
-    --mf-ink:#20312e!important;
-    --mf-muted:#53675e!important;
-    --mf-line:#d3e0d8!important;
+    --djNext-tile-ink:var(--dj-theme-ink,#20312e)!important;
+    --djNext-tool-face:var(--dj-theme-surface,#ffffff)!important;
+    --djNext-tool-edge:var(--dj-theme-line,#d3e0d8)!important;
+    --djNext-tool-soft-face:var(--dj-theme-raised,#e9f2ed)!important;
+    --djNext-tool-selected-face:var(--dj-theme-selected,#e1ecec)!important;
+    --djNext-tool-selected-ink:var(--dj-theme-ink,#20312e)!important;
+    --surface:var(--dj-theme-surface,#ffffff)!important;
+    --card:var(--dj-theme-surface,#ffffff)!important;
+    --panel:var(--dj-theme-surface,#ffffff)!important;
+    --text:var(--dj-theme-ink,#20312e)!important;
+    --muted:var(--dj-theme-muted,#53675e)!important;
+    --border:var(--dj-theme-line,#d3e0d8)!important;
+    --mf-bg:var(--dj-theme-bg,#edf3ef)!important;
+    --mf-surface:var(--dj-theme-surface,#ffffff)!important;
+    --mf-surface-muted:var(--dj-theme-raised,#e9f2ed)!important;
+    --mf-surface-raised:var(--dj-theme-raised,#e9f2ed)!important;
+    --mf-accent:var(--dj-theme-accent,#0d8875)!important;
+    --mf-accent-soft:var(--dj-theme-selected,#e1ecec)!important;
+    --mf-ink:var(--dj-theme-ink,#20312e)!important;
+    --mf-muted:var(--dj-theme-muted,#53675e)!important;
+    --mf-line:var(--dj-theme-line,#d3e0d8)!important;
     color-scheme:light!important;
   }
   html[data-theme="light"],html[data-theme="light"] body {
@@ -95,14 +95,10 @@
 
 
 /* 2026-11-22 screenshot follow-up: readable body-level PRI dialog and restrained slate-teal accent. */
-:root[data-theme="light"] {
-  --dj-theme-accent:#0d8875;
-  --dj-theme-selected:#e1ecec;
-}
 @layer request-completion {
   html body #app#app#app#app#app#app#app#app#app[data-theme="light"]{
-    --djNext-active:#0d8875!important;
-    --djNext-tool-primary:#0d8875!important;
+    --djNext-active:var(--dj-theme-accent,#0d8875)!important;
+    --djNext-tool-primary:var(--dj-theme-accent,#0d8875)!important;
   }
 }
 
@@ -157,13 +153,13 @@
   }
   /* Body-level dialogs use the same light palette. */
   html[data-theme="light"] body > :is(#dj-pri-dialog,.dj-pri-dialog,#dj-ai-search-modal) {
-    --djNext-surface:#ffffff!important;
-    --djNext-raised:#e9f2ed!important;
-    --djNext-text:#20312e!important;
-    --djNext-muted:#53675e!important;
-    --djNext-border:#d3e0d8!important;
-    --dj800-surface:#ffffff!important;
-    --dj800-text:#20312e!important;
+    --djNext-surface:var(--dj-theme-surface,#ffffff)!important;
+    --djNext-raised:var(--dj-theme-raised,#e9f2ed)!important;
+    --djNext-text:var(--dj-theme-ink,#20312e)!important;
+    --djNext-muted:var(--dj-theme-muted,#53675e)!important;
+    --djNext-border:var(--dj-theme-line,#d3e0d8)!important;
+    --dj800-surface:var(--dj-theme-surface,#ffffff)!important;
+    --dj800-text:var(--dj-theme-ink,#20312e)!important;
     color-scheme:light!important;
   }
   html[data-theme="light"] body > :is(#dj-pri-dialog,.dj-pri-dialog) {
@@ -255,9 +251,9 @@
       background:#edf3ef!important;
     }
     html[data-theme="light"] body > #dj-ai-search-modal {
-      --ai-bg:#edf3ef!important;
-      --ai-card:#ffffff!important;
-      --ai-accent:#0d8875!important;
+      --ai-bg:var(--dj-theme-bg,#edf3ef)!important;
+      --ai-card:var(--dj-theme-surface,#ffffff)!important;
+      --ai-accent:var(--dj-theme-accent,#0d8875)!important;
       color-scheme:light!important;
     }
   }

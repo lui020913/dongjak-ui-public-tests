@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "updated": "2026-12-02",
+  "scope": "Repository runtime and release; statuses are evidence of identified owners, not claims of full migration.",
+  "domains": [
+    {
+      "domain": "design.tokens.components.layout",
+      "status": "transitional",
+      "owners": [
+        "app/src/mobile-ui/current.css",
+        "app/src/mobile-next.css",
+        "app/src/layout-core.css",
+        "app/src/style.css",
+        "app/src/button-material.css",
+        "app/src/theme-contract.css",
+        "app/src/theme-contract.js",
+        "app/src/runtime-linked-before-pretendard.css",
+        "app/src/runtime-linked-after-pretendard-before-local-font.css",
+        "app/src/runtime-linked-after-local-font.css",
+        "app/src/runtime-style-manifest.json"
+      ],
+      "rule": "Canonical theme-contract CSS remains the semantic token owner. The 69 HTML-linked local stylesheets are represented by runtime-style-manifest.json: five platform first-paint sheets and the local font remain direct links; the remaining 63 source sheets are loaded through three order-preserving Vite CSS aggregates split around the external Pretendard and local-font boundaries. Source declarations are retained until behavior-level CSS ownership migration proves a safe replacement; no style rules are deleted by this bundling change."
+    },
+    {
+      "domain": "navigation.tabs.sheets.input.motion",
+      "status": "transitional",
+      "owners": [
+        "app/src/mobile-ui/index.js",
+        "app/src/mobile-window-motion.js",
+        "app/src/mobile-header-input.js",
+        "app/src/bottom-tab-navigation.js",
+        "app/src/primary-surface-transition.js",
+        "app/src/mobile-ui-coordinator.js",
+        "app/src/dj-v8212-sheet-controller.js",
+        "app/src/v889-mobile-sheet-motion.js",
+        "app/src/mobile-compact-transport-sheet.js"
+      ],
+      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. Surface state and legacy CSS migration remain transitional."
+    },
+    {
+      "domain": "map.facilities",
+      "status": "transitional",
+      "owners": [
+        "app/src/civic-facility-layer.js",
+        "app/src/seoul-official-facilities.js",
+        "app/src/v912-poi-presentation.js",
+        "app/src/education-layer.js",
+        "app/src/featured-place-labels.js"
+      ],
+      "rule": "45 verified schools use the existing native facility renderer; all native facility layouts share facilitySymbolLayout; unverified distinct tile/OSM fallback and featured universities retained. More facility identity integration remains."
+    },
+    {
+      "domain": "map.transit",
+      "status": "transitional",
+      "owners": [
+        "app/src/transport-map.js",
+        "app/src/features/liveTransit/index.js",
+        "app/src/features/liveTransit/integrate.js",
+        "app/src/features/liveTransit/startup-feed.mjs"
+      ],
+      "rule": "Reuse existing overlay, cache and route geometry ownership; integration removes all toggle listeners on teardown and never binds style events without a mounted control. Actual line/vehicle geometry and shared scheduler review remain transitional."
+    },
+    {
+      "domain": "map.geometry.building",
+      "status": "transitional",
+      "owners": [
+        "app/src/main.js",
+        "app/src/progressive-building-stream.mjs",
+        "app/src/building-coverage.js"
+      ],
+      "rule": "No double materialization, one coverage/stream ownership, preserve geometry and layer priority."
+    },
+    {
+      "domain": "facility.identity.source",
+      "status": "transitional",
+      "owners": [
+        "app/src/official-facility-identity.mjs",
+        "app/src/facility-display-names.js",
+        "app/src/verified-place-directory.js",
+        "app/src/workers/seoul-facility-sync.mjs"
+      ],
+      "rule": "Stable identity prior to publication; provenance and freshness, no false closure."
+    },
+    {
+      "domain": "api.cache.events.lifecycle",
+      "status": "transitional",
+      "owners": [
+        "app/src/seoul-official-facilities.js",
+        "app/src/v912-poi-presentation.js",
+        "app/src/theme-contract.js",
+        "app/src/mobile-ui-coordinator.js",
+        "app/src/idle-ui-work.mjs"
+      ],
+      "rule": "Existing facility and theme owners share one lifetime, release subscriptions and avoid redundant writes. Remaining request/cache/scheduler ownership requires inventory and migration. Facility category pagination uses bounded concurrency of three and deterministic category-order merging; duplicate native gesture continuations are removed."
+    },
+    {
+      "domain": "release.build.injection",
+      "status": "transitional",
+      "owners": [
+        ".github/workflows/public-app-pr.yml",
+        ".github/workflows/mobile-first-overhaul-preview.yml",
+        "scripts/build-mobile-first-overhaul.sh"
+      ],
+      "rule": "No silent legacy reinjection; immutable artifacts; direct Production skip Preview."
+    }
+  ]
+}

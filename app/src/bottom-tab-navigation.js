@@ -1,3 +1,4 @@
+import {TAB_SURFACE_MOTION,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
 import {communityNews,createPrimarySurfaceTransition} from './primary-surface-transition.js';
 /**
  * The tab bar updates the real destination synchronously. A browser-level
@@ -8,7 +9,7 @@ import {communityNews,createPrimarySurfaceTransition} from './primary-surface-tr
  * The outgoing opaque page dissolves over the incoming live page.
  * From the map, the incoming page dissolves over the live map. No root snapshot or moving dock.
  */
-export const TAB_TRANSITION=Object.freeze({contentReveal:260,mapReturn:220});
+export const TAB_TRANSITION=Object.freeze({contentReveal:TAB_SURFACE_MOTION.contentReveal,mapReturn:TAB_SURFACE_MOTION.mapReturn});
 export function installBottomTabNavigation({doc=document,win=window,app=doc.getElementById('app')}={}){
  const nav=doc.getElementById('bottom-nav');
  if(!nav||!app||nav.dataset.djTabNavigation==='ready')return ()=>{};
@@ -62,10 +63,10 @@ export function installBottomTabNavigation({doc=document,win=window,app=doc.getE
   const step=now=>{
    if(!enterStyles.length)return;
    if(!started){started=true;if(enterTimer)win.clearTimeout(enterTimer);enterTimer=win.setTimeout(clearEntrance,4500);}
-   if(last!==null)elapsed+=Math.min(48,Math.max(0,now-last));
+   if(last!==null)elapsed+=tabSurfaceFrameDelta(now-last);
    last=now;
-   const p=Math.min(1,elapsed/300);
-   paint(p*p*(3-2*p));
+   const p=tabSurfaceProgress(elapsed);
+   paint(tabSurfaceAlpha(p));
    if(p<1)enterFrame=win.requestAnimationFrame(step);else clearEntrance();
   };
   enterFrame=win.requestAnimationFrame(step);
@@ -111,10 +112,10 @@ export function installBottomTabNavigation({doc=document,win=window,app=doc.getE
    let last=null,elapsed=0;
    const fade=now=>{
     if(departing!==previous)return;
-    if(last!==null)elapsed+=Math.min(48,Math.max(0,now-last));
+    if(last!==null)elapsed+=tabSurfaceFrameDelta(now-last);
     last=now;
-    const p=Math.min(1,elapsed/TAB_TRANSITION.mapReturn);
-    previous.style.setProperty('opacity',String(1-p*p*(3-2*p)),'important');
+    const p=tabSurfaceProgress(elapsed,TAB_TRANSITION.mapReturn);
+    previous.style.setProperty('opacity',String(1-tabSurfaceAlpha(p)),'important');
     if(p<1)departingFrame=win.requestAnimationFrame(fade);
     else clearEntrance();
    };

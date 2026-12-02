@@ -82,7 +82,7 @@ test('map button sizing is specific, 3 control sizes are consistent and all old 
   assert.ok(css.includes('#app #night-visibility-quick-off'));
   assert.ok(!css.includes('#app .map-actions button{width:88px'));
   assert.match(read('src/admin-dong-layer.js'),/visibility:'none'/);
-  assert.match(read('src/education-layer.js'),/Open-book|book instead/i);
+  assert.match(read('src/v912-poi-presentation.js'),/school:\['#527b70','M4 5c4-2/);
 });
 
 test('v6.0.21 published version and release notes match',()=>{

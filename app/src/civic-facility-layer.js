@@ -1,8 +1,9 @@
 import {hasTransportPoiHit} from './poi-click-identity.js';
+import {OFFICIAL_SCHOOL_TILE_ALIASES} from './education-layer.js';
 import {normalizeFacilityCategory,facilityOsmCategory,normalizeFacilityRecord,sameFacility,verifiedFacilityLabelExpression,formerPoliceNameVariants,isFormerPoliceFacility,isUnverifiedPoliceFacility,repurposedPoliceNameVariants} from './facility-display-names.js';
 import {openPlaceDetails} from './place-details.js';
 import {installSeoulOfficialFacilities} from './seoul-official-facilities.js';
-import {registerFacilityIcons,iconName,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
+import {registerFacilityIcons,iconName,facilitySymbolLayout,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
 /** Dongjak schools, civic offices and recreation facilities from the map's
  * already downloaded OpenMapTiles 'poi' vector source. No second API request.
  * These points are only rendered inside the verified district polygon. */
@@ -13,8 +14,6 @@ export const CIVIC_POI_TYPES=Object.freeze({
   sports:['stadium','swimming','sports_centre','fitness_centre']
 });
 
-const colors={school:'#3f7a70',civic:'#4f718a',sports:'#986e3e'};
-const sourceClasses=['school','town_hall','police','fire_station','post','library','stadium','swimming','sports_centre','fitness_centre'];
 const featuredNames=['동작구청','국립서울현충원','중앙대학교','숭실대학교','총신대학교'];
 const placeDisplayName=['coalesce',['get','name:ko'],['get','name:nonlatin'],['get','name'],''];
 const repurposed=['in',placeDisplayName,['literal',repurposedPoliceNameVariants]];
@@ -37,31 +36,9 @@ const civicClassFilter=type=>{
     ['in',['get','class'],['literal',CIVIC_POI_TYPES.sports]],
     ['in',['get','subclass'],['literal',['sports_centre','swimming_pool','fitness_centre','sports_hall']]]];
 };
-export const civicFilter=(type,boundary)=>['all',(type==='school'?['any',civicClassFilter(type),repurposed]:['all',civicClassFilter(type),['!',repurposed]]),notFeatured,operatingFacility,['within',boundary],
+export const civicFilter=(type,boundary)=>['all',(type==='school'?['any',civicClassFilter(type),repurposed]:['all',civicClassFilter(type),['!',repurposed]]),notFeatured,operatingFacility,...(type==='school'?[['!',['in',placeDisplayName,['literal',OFFICIAL_SCHOOL_TILE_ALIASES]]]]:[]),['within',boundary],
   ['!=',['coalesce',['get','name:ko'],['get','name:nonlatin'],['get','name'],''],'']];
 
-function buildIcon(type){
-  const size=64,canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
-  const ctx=canvas.getContext('2d');if(!ctx)return null;
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(32,32,28,0,2*Math.PI);ctx.fill();
-  ctx.fillStyle=colors[type];ctx.beginPath();ctx.arc(32,32,25,0,2*Math.PI);ctx.fill();
-  ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineWidth=3.4;ctx.lineCap='round';ctx.lineJoin='round';
-  if(type==='school'){
-    // Open-book pictogram, not the previous house-shaped school/roof icon.
-    ctx.beginPath();ctx.moveTo(31,21);ctx.quadraticCurveTo(23,17,17,23);
-    ctx.lineTo(17,43);ctx.quadraticCurveTo(23,38,31,43);ctx.closePath();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(33,21);ctx.quadraticCurveTo(41,17,47,23);
-    ctx.lineTo(47,43);ctx.quadraticCurveTo(41,38,33,43);ctx.closePath();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(32,21);ctx.lineTo(32,45);ctx.stroke();
-  }else if(type==='civic'){
-    ctx.beginPath();ctx.moveTo(16,27);ctx.lineTo(32,18);ctx.lineTo(48,27);ctx.closePath();ctx.fill();
-    ctx.fillRect(17,44,30,4);ctx.fillRect(19,29,5,14);ctx.fillRect(29,29,5,14);ctx.fillRect(40,29,5,14);
-  }else{
-    ctx.fillRect(17,29,6,13);ctx.fillRect(41,29,6,13);ctx.fillRect(23,33,18,5);
-    ctx.fillRect(13,26,4,19);ctx.fillRect(47,26,4,19);
-  }
-  return {width:size,height:size,data:ctx.getImageData(0,0,size,size).data};
-}
 function escapeName(feature){return String(feature?.properties?.['name:ko']||feature?.properties?.['name:nonlatin']||feature?.properties?.name||'').trim();}
 export function installCivicFacilities({map,maplibregl,boundaryGeometry,app}={}){
   if(!map?.getStyle||!boundaryGeometry)return {ok:false,reason:'boundary-unavailable'};
@@ -94,15 +71,13 @@ export function installCivicFacilities({map,maplibregl,boundaryGeometry,app}={})
         minzoom:safety?13.8:['school','civic','park','welfare'].includes(type)?14.2:16,
         filter:civicFilter(type,boundaryGeometry),
         layout:{
+          ...facilitySymbolLayout(),
           'icon-image':iconId,
           'icon-size':['interpolate',['linear'],['zoom'],14.3,.65,16,.78,18,.90],
-          'icon-anchor':'center','icon-allow-overlap':false,'icon-ignore-placement':false,'icon-padding':5,
-          'icon-optional':false,
           'text-field':type==='park'?'':['step',['zoom'],'',safety?14.8:['school','civic','park','welfare'].includes(type)?15.2:16.2,verifiedFacilityLabelExpression(placeDisplayName)],
-          'text-font':['Noto Sans Regular','Open Sans Regular'],
           'text-size':['interpolate',['linear'],['zoom'],14.5,10.3,17,12.2],
-          'text-anchor':'top','text-offset':[0,1.25],'text-max-width':15,
-          'text-optional':true,'text-allow-overlap':false,'text-padding':3,'symbol-sort-key':safety?0:isSchool?4:3
+          'text-max-width':15,
+          'text-padding':3,'symbol-sort-key':safety?0:isSchool?4:3
         },paint:{'text-color':['case',['==',['get','class'],'school'], '#315f54','#34566c'],
           'text-halo-color':'#ffffff','text-halo-width':1.7}});
       map.on('click',layerId,event=>{

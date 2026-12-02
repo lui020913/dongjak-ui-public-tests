@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const source=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const auth=source('src/v824-favorites-cloud.js');
 const html=source('index.html');
@@ -34,7 +35,7 @@ test('v8.2.0 mobile panels own their close control within their heading',()=>{
   }
   assert.match(css,/#route-panel,#participation-panel,#news-panel,#mine-panel/);
   assert.match(css,/right:0!important;left:auto!important/);
-  assert.match(html,/href="\/src\/v820-account-center\.css"/);
+  assert.ok(hasRuntimeStylesheet(html,'v820-account-center.css'));
 });
 test('v8.2.0 account hub has accessible grouped controls and hidden state',()=>{
   assert.match(auth,/aria-label','로그인 방식/);

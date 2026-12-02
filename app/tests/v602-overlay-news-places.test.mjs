@@ -24,7 +24,8 @@ test('v6.0.2: known civic and university locations remain selectable without bou
   const src=read('src/main.js');
   assert.match(src,/placeDistrictCheck=/);
   assert.match(src,/installLandmarks\(\{map,maplibregl,isDongjak:placeDistrictCheck\}\)/);
-  assert.match(src,/installEducationLayer\(\{map,maplibregl,isDongjak:placeDistrictCheck\}\)/);
+  assert.match(src,/installFeaturedPlaceLabels\(\{map,maplibregl,app\}\)/);
+  assert.doesNotMatch(src,/installEducationLayer\(/);
   assert.ok(IMPORTANT_PLACES.length>=5);
   assert.equal(importantPlaceFromFeatures([{properties:{name:'국립서울현충원'}}]).type,'기념시설');
   assert.equal(importantPlaceFromFeatures([{properties:{name:'동작구청'}}]).type,'공공기관');

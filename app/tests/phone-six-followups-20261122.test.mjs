@@ -10,7 +10,7 @@ test('light theme uses the bright teal palette and continuous status-page surfac
   const theme=read('theme-contract.css');
   const page=read('mobile-ui/current.css');
   const ai=read('v880-supabase-safety-ai.css');
-  assert.match(theme,/--dj800-accent:#0d8875!important/);
+  assert.match(theme,/--dj800-accent:var\(--dj-theme-accent,#0d8875\)!important/);
   assert.ok(theme.includes('html[data-theme="light"] body:has(#dj-ai-search-modal[open])'));
   assert.ok(theme.includes('.dj860-onboarding :is(.dj860-card,.dj860-head,.dj860-content,.dj860-footer)'));
   assert.ok(!page.includes('#app[data-theme="light"] #mine-panel {background:#fff!important'));

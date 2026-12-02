@@ -41,7 +41,7 @@ test('mobile bottom tabs never fade the WebGL/root or expose a white intermediat
  assert.match(source,/if\(!replay\(button\)\)\{[^}]*return;/);
  assert.match(source,/panel\.classList\.add\('dj-tab-content-enter'\)/);
  assert.match(source,/if\(!reduced\(\)&&!toMap\)/);
- assert.match(source,/previous\.style\.setProperty\('opacity',String\(1-p\*p\*\(3-2\*p\)\),'important'\)/);
+ assert.match(source,/previous\.style\.setProperty\('opacity',String\(1-tabSurfaceAlpha\(p\)\),'important'\)/);
  assert.match(css,/\.page-panel\.dj-tab-content-enter:not\(\[hidden\]\)/);
  assert.match(css,/@keyframes djTabContentReveal/);
  for(const forbidden of ['doc.startViewTransition','skipTransition','queued=button','#dj-tab-surface-curtain','ensureCurtain']){

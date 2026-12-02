@@ -1,4 +1,4 @@
-import {WINDOW_MOTION} from './mobile-window-motion.js';
+import {WINDOW_MOTION,scheduleWindowMotionStart} from './mobile-window-motion.js';
 /**
  * v8.8.9 — staged, compositor-friendly mobile sheet motion.
  * FLIP uses the independent CSS translate property so legacy centering
@@ -114,14 +114,14 @@ function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,co
   const endClip=collapsing?clipped:0;
   const token=(Number(panel.dataset.dj889MotionToken)||0)+1;
   panel.dataset.dj889MotionToken=String(token);
-  let timer=null,rafTimer=null,started=false,finished=false;
+  let timer=null,cancelStart=()=>{},started=false,finished=false;
 
   const finish=()=>{
     if(finished||panel.dataset.dj889MotionToken!==String(token))return;
     finished=true;
     panel.removeEventListener('transitionend',onEnd);
     if(timer!==null)win.clearTimeout(timer);
-    if(rafTimer!==null)win.clearTimeout(rafTimer);
+    cancelStart();
     if(collapsing){panel.classList.remove(EXPANDED);clearPedestrianExpandedBounds(panel);}
     syncExpandedRoot(doc,app);
     clearMotionStyles(panel);
@@ -133,7 +133,7 @@ function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,co
   const begin=()=>{
     if(started||finished||panel.dataset.dj889MotionToken!==String(token))return;
     started=true;
-    if(rafTimer!==null){win.clearTimeout(rafTimer);rafTimer=null;}
+    cancelStart();
     panel.style.setProperty('transition',`translate ${DURATION}ms ${EASING}, clip-path ${DURATION}ms ${EASING}`,'important');
     panel.style.setProperty('translate',`${endDelta.x}px ${endDelta.y}px`,'important');
     panel.style.setProperty('clip-path',`inset(0 0 ${endClip}px 0 round 24px)`,'important');
@@ -150,9 +150,7 @@ function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,co
   void panel.offsetHeight;
   panel.addEventListener('transitionend',onEnd);
   activeTransitions.set(panel,{finish});
-  if(typeof win.requestAnimationFrame==='function')win.requestAnimationFrame(begin);
-  // Fallback for iOS PWA and background-tab frame suspension.
-  rafTimer=win.setTimeout(begin,80);
+  cancelStart=scheduleWindowMotionStart(win,begin);
   return true;
 }
 
@@ -218,13 +216,13 @@ export function settleMobileSheetDrag(panel,win=window,changeLayout=()=>{}){
 
   const token=(Number(panel.dataset.dj889SettleToken)||0)+1;
   panel.dataset.dj889SettleToken=String(token);
-  let timer=null,startFallback=null,started=false,finished=false;
+  let timer=null,cancelStart=()=>{},started=false,finished=false;
   const finish=()=>{
     if(finished||panel.dataset.dj889SettleToken!==String(token))return;
     finished=true;
     panel.removeEventListener('transitionend',onEnd);
     if(timer!==null)win.clearTimeout(timer);
-    if(startFallback!==null)win.clearTimeout(startFallback);
+    cancelStart();
     clearMotionStyles(panel);
     activeSettles.delete(panel);
   };
@@ -242,14 +240,13 @@ export function settleMobileSheetDrag(panel,win=window,changeLayout=()=>{}){
   const begin=()=>{
     if(started||finished||panel.dataset.dj889SettleToken!==String(token))return;
     started=true;
-    if(startFallback!==null)win.clearTimeout(startFallback);
+    cancelStart();
     panel.style.setProperty('transition',`translate ${WINDOW_MOTION.close}ms ${EASING}`,'important');
     panel.style.setProperty('translate','0px 0px','important');
     panel.style.setProperty('opacity','1','important');
     timer=win.setTimeout(finish,WINDOW_MOTION.close+180);
   };
-  if(typeof win.requestAnimationFrame==='function')win.requestAnimationFrame(begin);
-  startFallback=win.setTimeout(begin,80);
+  cancelStart=scheduleWindowMotionStart(win,begin);
 }
 
 /** Animate a dismissed sheet from its current finger position instead of snapping it home. */
@@ -272,13 +269,13 @@ export function dismissMobileSheet(panel,doc=document,win=window,onComplete=()=>
 
   const token=(Number(panel.dataset.dj889DismissToken)||0)+1;
   panel.dataset.dj889DismissToken=String(token);
-  let timer=null,rafTimer=null,started=false,finished=false;
+  let timer=null,cancelStart=()=>{},started=false,finished=false;
   const finish=()=>{
     if(finished||panel.dataset.dj889DismissToken!==String(token))return;
     finished=true;
     panel.removeEventListener('transitionend',onEnd);
     if(timer!==null)win.clearTimeout(timer);
-    if(rafTimer!==null)win.clearTimeout(rafTimer);
+    cancelStart();
     activeTransitions.delete(panel);
     try{onComplete?.();}finally{clearMotionStyles(panel);}
   };
@@ -288,7 +285,7 @@ export function dismissMobileSheet(panel,doc=document,win=window,onComplete=()=>
   const begin=()=>{
     if(started||finished||panel.dataset.dj889DismissToken!==String(token))return;
     started=true;
-    if(rafTimer!==null){win.clearTimeout(rafTimer);rafTimer=null;}
+    cancelStart();
     const distance=Math.max(100,win.innerHeight-startRect.top+24);
     panel.style.setProperty(
       'transition',
@@ -308,9 +305,7 @@ export function dismissMobileSheet(panel,doc=document,win=window,onComplete=()=>
   void panel.offsetHeight;
   panel.addEventListener('transitionend',onEnd);
   activeTransitions.set(panel,{finish});
-  if(typeof win.requestAnimationFrame==='function')win.requestAnimationFrame(begin);
-  // Fallback for iOS PWA and background-tab frame suspension.
-  rafTimer=win.setTimeout(begin,80);
+  cancelStart=scheduleWindowMotionStart(win,begin);
   return true;
 }
 

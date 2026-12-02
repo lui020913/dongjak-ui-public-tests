@@ -1,3 +1,4 @@
+import {schoolFacilityRecords,mergeSchoolFacilities,officialSchoolByName} from './education-layer.js';
 import {matchOfficialFacility, freshOfficialSource,officialCategory} from './official-facility-identity.mjs';
 import {closureFilter,rememberFacilityClosureEvidence} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
@@ -5,12 +6,12 @@ import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFaci
 /** Official Seoul-license POIs complement the existing OSM/safety overlays. */
 import {openPlaceDetails} from './place-details.js';
 import {insideBoundary} from './dongjak-verified-data-layers.js';
-import {facilityPresentation,registerFacilityIcons,visibleFacilityFilter,installFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
+import {facilityPresentation,registerFacilityIcons,facilitySymbolLayout,visibleFacilityFilter,installFacilityCategories,disposeFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
 
 const SOURCE='dj-seoul-official-places';
 const POINTS='dj-seoul-official-points',NAMES='dj-seoul-official-names';
 const EMPTY={type:'FeatureCollection',features:[]};
-let searchableGeneralPlaces=[];
+let searchableGeneralPlaces=schoolFacilityRecords();
 export function officialFeatures(places,boundary){
  const seen=new Set(),features=[],accepted=new Map();
  for(const rawPlace of places||[]){
@@ -92,12 +93,12 @@ export function buildLayers(map,data,groups=DEFAULT_POI_GROUPS,dark=false){
  if(map.getLayer(NAMES))map.removeLayer(NAMES);
  const filter=visibleFacilityFilter(groups);
  if(!map.getLayer(POINTS))map.addLayer({id:POINTS,type:'symbol',source:SOURCE,minzoom:14,filter,
- layout:{'icon-image':['concat','dj912-poi-',['get','icon']],'icon-size':['interpolate',['linear'],['zoom'],14.5,.62,17,.75,19,1],
- 'icon-anchor':'center','icon-padding':5,'icon-allow-overlap':false,'icon-ignore-placement':false,'symbol-sort-key':['get','priority'],
+ layout:{...facilitySymbolLayout(),'icon-image':['concat','dj912-poi-',['get','icon']],'icon-size':['interpolate',['linear'],['zoom'],14.5,.62,17,.75,19,1],
+ 'symbol-sort-key':['get','priority'],
  'text-field':['case',['==',['get','category'],'공원'],'',
     ['step',['zoom'],'',15.5,['case',['in',['get','group'],['literal',['safety','public']]],['get','name'],''],17.8,['get','name']]],
- 'text-font':['Noto Sans Regular','Open Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],16.5,11,19.5,12.5],
- 'text-offset':[0,1.25],'text-anchor':'top','text-max-width':13,'text-padding':4,'text-optional':true,'text-allow-overlap':false,'icon-optional':false},
+ 'text-size':['interpolate',['linear'],['zoom'],16.5,11,19.5,12.5],
+ 'text-max-width':13,'text-padding':4},
  paint:{'text-color':dark?'#e0eee8':'#2e5150','text-halo-color':dark?'#192e2b':'#fff','text-halo-width':1.5}});
  else{if(JSON.stringify(map.getFilter?.(POINTS))!==JSON.stringify(filter))map.setFilter(POINTS,filter);for(const [key,value] of [['text-color',dark?'#e0eee8':'#2e5150'],['text-halo-color',dark?'#192e2b':'#fff']])if(map.getPaintProperty?.(POINTS,key)!==value)map.setPaintProperty(POINTS,key,value);}
 }
@@ -140,7 +141,8 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  }}catch(error){if(error?.name==='AbortError')throw error;}
  const seen=new Set(),results=[];
  for(const rawPlace of [...official,...cached]){
-   const place=normalizeFacilityRecord(rawPlace);
+   const canonical=rawPlace.category==='학교'?officialSchoolByName(rawPlace.name):null;
+   const place=normalizeFacilityRecord(canonical||rawPlace);
    if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;
    const id=String(place.id||`${place.name}:${place.lng}:${place.lat}`);
    if(seen.has(id)||results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place)))continue;seen.add(id);results.push(place);
@@ -148,37 +150,56 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  // A remote fallback complements current-viewport cache, even when D1 is unavailable.
  if(remoteFallback&&results.length<7){try{
    const remote=await searchOsmGeneralFacilities(term,{signal,fetcher});
-   for(const rawPlace of remote){const place=normalizeFacilityRecord(rawPlace);if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;if(!seen.has(place.id)&&!results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place))){seen.add(place.id);results.push(place);}}
+   for(const rawPlace of remote){const canonical=rawPlace.category==='학교'?officialSchoolByName(rawPlace.name):null;const place=normalizeFacilityRecord(canonical||rawPlace);if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;if(!seen.has(place.id)&&!results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place))){seen.add(place.id);results.push(place);}}
  }catch(error){if(error?.name==='AbortError')throw error;}}
  return results.slice(0,60);
 }
 /** A failed category must not suppress the remaining official categories. */
-export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4}={}){
- const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[],syncBySource=new Map();
- for(const category of categories){
-   let count=0;
+export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4,concurrency=3}={}){
+ const ordered=[...new Set(categories)],batches=new Array(ordered.length);
+ let cursor=0;
+ async function load(){
+  while(cursor<ordered.length){
+   const index=cursor++,category=ordered[index],batch={places:[],count:0,failed:false,truncated:false,closureEvidence:[],sync:[]};
+   batches[index]=batch;
    try{
-     for(let page=0;page<maxPages;page++){
-       const json=await fetchPage(category,page);
-       if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
-       count+=json.places.length;
-       for(const row of json.sync||[])if(row?.source_id)syncBySource.set(row.source_id,row);
-       if(page===0&&Array.isArray(json.closureEvidence))closureEvidence.push(...json.closureEvidence);
-       for(const p of json.places){if(!ids.has(p.id)){ids.add(p.id);places.push(p);}}
-       if(!json.hasMore)break;
-       if(page===maxPages-1)truncated.push(category);
-     }
-     if(!count)empty.push(category);
-   }catch{failed.push(category);}
+    for(let page=0;page<maxPages;page++){
+     const json=await fetchPage(category,page);
+     if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
+     batch.count+=json.places.length;batch.places.push(...json.places);
+     batch.sync.push(...(json.sync||[]));
+     if(page===0&&Array.isArray(json.closureEvidence))batch.closureEvidence.push(...json.closureEvidence);
+     if(!json.hasMore)break;
+     if(page===maxPages-1)batch.truncated=true;
+    }
+   }catch{batch.failed=true;}
+  }
+ }
+ // Independent categories use a bounded worker pool, each category remains
+ // sequential. Merge in input order, never in network completion order.
+ await Promise.all(Array.from({length:Math.min(ordered.length,Math.max(1,Math.min(3,Math.floor(Number(concurrency)||1))))},load));
+ const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[],syncBySource=new Map();
+ for(let i=0;i<ordered.length;i++){
+  const category=ordered[i],batch=batches[i];
+  for(const p of batch.places)if(!ids.has(p.id)){ids.add(p.id);places.push(p);}
+  for(const row of batch.sync)if(row?.source_id)syncBySource.set(row.source_id,row);
+  closureEvidence.push(...batch.closureEvidence);
+  if(batch.failed)failed.push(category);else if(!batch.count)empty.push(category);
+  if(batch.truncated)truncated.push(category);
  }
  return {places,failed,empty,truncated,closureEvidence,sync:[...syncBySource.values()]};
 }
+
+const facilityControllers=new WeakMap();
 export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOpen=()=>true,app}={}){
  if(!map||!getBoundary)return {ok:false};
+ const existing=facilityControllers.get(map);if(existing)return existing;
+ const lifetime=new AbortController();
+ const signalFor=ms=>typeof AbortSignal.any==='function'?AbortSignal.any([lifetime.signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms);
  let cache=EMPTY,active=true,timer=null,inflight=false,lastBox='',latest=0,lastAttempt=0,forceRefresh=false,pendingPublish=null;
  let publishTimer=null;
  const statusNode=document.getElementById('general-facility-status');
- const status=(message)=>{if(statusNode&&statusNode.textContent!==message)statusNode.textContent=message;};
+ const status=(message)=>{if(active&&statusNode&&statusNode.textContent!==message)statusNode.textContent=message;};
  let groups=new Set(DEFAULT_POI_GROUPS);
  function restore(){try{buildLayers(map,cache,groups,app?.dataset?.theme==='dark');}catch(error){console.warn('[서울 시설 레이어 복원]',error?.message);}}
  function flushPending(){
@@ -186,7 +207,8 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
    if(!active||map.isMoving?.()||!pendingPublish)return;
    const result=pendingPublish;pendingPublish=null;const boundary=getBoundary();if(!boundary)return;
    // GeoJSON normalization and boundary tests also wait until the gesture ends.
-   cache=officialFeatures(result.merged,boundary);searchableGeneralPlaces=result.merged.filter(p=>!isUnavailableFacility(p)&&insideBoundary([Number(p.lng),Number(p.lat)],boundary));restore();
+   const canonical=mergeSchoolFacilities(result.merged,(lng,lat)=>insideBoundary([lng,lat],boundary));
+   cache=officialFeatures(canonical,boundary);searchableGeneralPlaces=canonical.filter(p=>!isUnavailableFacility(p)&&insideBoundary([Number(p.lng),Number(p.lat)],boundary));restore();
    app?.dispatchEvent(new CustomEvent('dongjak:official-facilities-ready',{detail:cache.features.map(f=>({...f.properties,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}))}));lastBox=result.bbox;latest=Date.now();status(`${result.source} ${cache.features.length.toLocaleString()}곳 · ${result.partial?'일부 자료 조회 제한 · ':''}표시 정보는 현장 확인 필요`);
  }
  function schedulePublish(){clearTimeout(publishTimer);if(!active||map.isMoving?.()||!pendingPublish)return;publishTimer=setTimeout(flushPending,350);}
@@ -210,18 +232,21 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      // Fetch pharmacy independently: commercial rows must never crowd out safety data.
      const wanted=['약국','병원','의원',...(groups.has('convenience')?['동물약국','편의점']:[]),...(groups.has('food')?['음식점','휴게음식점','제과점']:[]),...(groups.has('cafe')?['카페']:[])];
      const official=await collectOfficialFacilityPages(wanted,async(category,page)=>{
+       if(!active)throw new Error('facility controller stopped');
        const u=new URL('/api/seoul-facilities',location.origin);
        u.searchParams.set('bbox',bbox);u.searchParams.set('category',category);u.searchParams.set('limit','1200');u.searchParams.set('offset',String(page*1200));if(page===0)u.searchParams.set('includeClosed','1');
-       const response=await fetch(u.toString(),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});
+       const response=await fetch(u.toString(),{headers:{Accept:'application/json'},signal:signalFor(8000)});
        if(!response.ok)throw new Error('facility page unavailable');
        return response.json();
      });
+     if(!active)return;
      const merged=[...official.places],ids=new Set(merged.map(p=>p.id));
      let source='서울시 등록 시설',osmFailed=false;
      // OSM also supplies categories not present in the Seoul licensing database.
      // A failed complementary feed must not discard valid official rows.
      try{
-       const osm=await loadOsmGeneralFacilities(bbox,{signal:AbortSignal.timeout(12000)});
+       const osm=await loadOsmGeneralFacilities(bbox,{signal:signalFor(12000)});
+       if(!active)return;
        const blocked=new Set([...official.failed,...official.truncated]);
        const evidence=official.closureEvidence.filter(p=>!blocked.has(p.category));
        rememberFacilityClosureEvidence('viewport',evidence,official.places);
@@ -229,7 +254,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
        const canonicalByCategory=new Map();for(const p of official.places){const category=officialCategory(p);if(!category||blocked.has(category)||!freshOfficialSource(p,official.sync))continue;if(!canonicalByCategory.has(category))canonicalByCategory.set(category,[]);canonicalByCategory.get(category).push(p);}
-       for(const p of osm){if(isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
+       for(const p of osm){if((p.category==='학교'&&officialSchoolByName(p.name))||isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
        if(osm.length)source=official.places.length?'서울시·OSM 시설':'OSM 공개지도 시설';
      }catch{osmFailed=true;}
      if(!merged.length&&osmFailed&&official.failed.length)throw new Error('facility sources unavailable');
@@ -238,6 +263,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      pendingPublish={merged,bbox,source,partial};
      schedulePublish();
    }catch(error){
+     if(!active)return;
      status(cache.features.length?`기존 일반시설 ${cache.features.length}곳 표시 중 · 최신 조회 실패`:'일반시설 조회 실패 · 다시 시도해 주세요');
      console.warn('[일반 시설 조회]',String(error?.message||error).slice(0,120));
    }finally{
@@ -245,8 +271,12 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      if(forceRefresh&&active){forceRefresh=false;schedule();}
    }
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(refresh,900);}
+ function schedule(){if(!active)return;clearTimeout(timer);timer=setTimeout(refresh,900);}
  groups=installFacilityCategories(app,next=>{groups=next;restore();forceRefresh=true;schedule();});
+ // Static verified schools are available before any asynchronous facility request.
+ // Retain the same renderer and category controls through movement and network failure.
+ const initialBoundary=getBoundary();
+ if(initialBoundary){const schools=schoolFacilityRecords((lng,lat)=>insideBoundary([lng,lat],initialBoundary));cache=officialFeatures(schools,initialBoundary);searchableGeneralPlaces=schools;}
  restore();
  const themeObserver=app?new MutationObserver(restore):null;themeObserver?.observe(app,{attributes:true,attributeFilter:['data-theme']});
  const movementStart=()=>{clearTimeout(timer);clearTimeout(publishTimer);publishTimer=null;};
@@ -254,7 +284,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  map.on('movestart',movementStart);map.on('moveend',movementEnd);map.on('zoomend',movementEnd);map.on('style.load',restore);
  const processed=new WeakSet();
  const click=e=>{
-   if(!canOpen()||app?.dataset?.tab!=='map'||hasTransportPoiHit(map,e))return;
+   if(!active||!canOpen()||app?.dataset?.tab!=='map'||hasTransportPoiHit(map,e))return;
    if(e.originalEvent&&processed.has(e.originalEvent))return;
    if(e.originalEvent)processed.add(e.originalEvent);
    const f=e.features?.[0];if(!f)return;
@@ -265,10 +295,12 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      source:prop.source,note:'등록된 공개자료의 정보입니다. 실제 운영 및 이용 가능 여부는 방문 전에 확인해 주세요.',lng,lat
    }});
  };
+ const enter=()=>{if(active&&canOpen())map.getCanvas().style.cursor='pointer';};
+ const leave=()=>{map.getCanvas().style.cursor='';};
  for(const id of [POINTS]){
    map.on('click',id,click);
-   map.on('mouseenter',id,()=>{if(canOpen())map.getCanvas().style.cursor='pointer';});
-   map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';});
+   map.on('mouseenter',id,enter);
+   map.on('mouseleave',id,leave);
  }
  const retry=document.getElementById('refresh-general-facilities');
  const retryClick=()=>{forceRefresh=true;lastBox='';schedule();};
@@ -276,8 +308,11 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  const externalRetry=()=>retryClick();
  document.addEventListener('dongjak:refresh-general-facilities',externalRetry);
  schedule();
- return {ok:true,refresh,stop:()=>{active=false;clearTimeout(timer);clearTimeout(publishTimer);pendingPublish=null;themeObserver?.disconnect();map.off?.('movestart',movementStart);map.off?.('moveend',movementEnd);map.off?.('zoomend',movementEnd);map.off?.('style.load',restore);
+ const controller={ok:true,refresh,stop:()=>{if(!active)return;active=false;lifetime.abort();facilityControllers.delete(map);clearTimeout(timer);clearTimeout(publishTimer);pendingPublish=null;themeObserver?.disconnect();map.off?.('movestart',movementStart);map.off?.('moveend',movementEnd);map.off?.('zoomend',movementEnd);map.off?.('style.load',restore);
    retry?.removeEventListener('click',retryClick);
    document.removeEventListener('dongjak:refresh-general-facilities',externalRetry);
+   for(const id of [POINTS]){map.off?.('click',id,click);map.off?.('mouseenter',id,enter);map.off?.('mouseleave',id,leave);}
+   disposeFacilityCategories(app);
  }};
+ facilityControllers.set(map,controller);return controller;
 }
