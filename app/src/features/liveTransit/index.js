@@ -537,7 +537,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       const data=await res.json();
       if(ac.signal.aborted||!started||destroyed)return;
       if(data?.busQuota?.retryAfterSeconds>0)busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;
-      if(data?.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+metroQuotaRetryMs(data.metroQuota);ensurePlannedMetro();}
+      if(isMetroDailyQuota(res.status,data)||isMixedMetroQuota(data)||data?.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+metroQuotaRetryMs(data.metroQuota??data,res.headers.get('Retry-After'));ensurePlannedMetro();}
       if(!res.ok||!data?.ok)return;
       if(query.routeId!==undefined&&String(opts.getTrackedBusRoute?.())!==query.routeId||query.line!==undefined&&String(opts.getTrackedMetroLine?.())!==query.line)return;
       // Use the server's shared per-route/per-line freshness window and quota.
