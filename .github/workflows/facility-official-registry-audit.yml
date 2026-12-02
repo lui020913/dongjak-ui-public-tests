@@ -32,7 +32,8 @@ jobs:
               assert data.get('success'), 'D1 read failed'
               return data['result'][0]['results']
           lines=['### Official registry audit (read only)']
-          for row in query("SELECT source_id,status,last_success,row_count,received_count FROM seoul_facility_sync ORDER BY source_id"):
+          for row in query("SELECT source_id,status,last_success,last_attempt,row_count,received_count,detail FROM seoul_facility_sync ORDER BY source_id"):
+              row['detail']=re.sub(r'https?://[^\s]+|\b[a-fA-F0-9]{24,}\b','[redacted]',str(row.get('detail') or ''))[:200]
               lines.append(json.dumps(row,ensure_ascii=False))
           for row in query("SELECT source_id,category,count(*) AS total,sum(CASE WHEN trim(coalesce(address,''))<>'' THEN 1 ELSE 0 END) AS with_address,sum(CASE WHEN trim(coalesce(phone,''))<>'' THEN 1 ELSE 0 END) AS with_phone,sum(CASE WHEN trim(coalesce(website,''))<>'' THEN 1 ELSE 0 END) AS with_website FROM seoul_facilities GROUP BY source_id,category ORDER BY source_id,category"):
               lines.append(json.dumps(row,ensure_ascii=False))
