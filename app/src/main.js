@@ -13,6 +13,7 @@ import {installFeaturedPlaceLabels} from './featured-place-labels.js';
 import {installReadable3DLabels} from './readable-3d-labels.js';
 import {installMobileMapControls} from './mobile-map-controls.js';
 import {phoneProfile,normalMapPixelRatio,economyMapPixelRatio,installPhoneRenderBudget,offscreenEvictionIds} from './adaptive-phone-map-budget.mjs';
+import {installGestureFpsDiagnostics} from './gesture-fps-diagnostics.mjs';
 import {renderLabFlags,wantTerrain,disableLabTerrain,installRenderLabDiagnostics} from './render-idle-lab.mjs';
 import {setAttributeIfChanged,setTextIfChanged,setHiddenIfChanged,hasUiMutation} from './idle-ui-work.mjs';
 import {baseMapRecoveryDecision,BASE_STYLE_INITIAL_WAIT_MS} from './map-basemap-recovery.mjs';
@@ -677,6 +678,7 @@ const map = new maplibregl.Map({
 // Keep source credits in '지도 옵션 > 지도 데이터 출처'; do not overlay the map.
 
 const labDiagnostics=installRenderLabDiagnostics(map,app,djRenderLab);if(labDiagnostics)window.__djRenderLab=labDiagnostics;
+const gestureFps=installGestureFpsDiagnostics(map);if(gestureFps)window.__djGestureFps=gestureFps;
 installQuietBasemap(map);
 installSolidMapLines(map);
 // Keep the original ground-road style during both movement and idle.
