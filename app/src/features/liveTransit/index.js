@@ -4,17 +4,17 @@ import {metroToFeatures} from './normalize.js';
 import {segmentLearning,transitResumeCache} from '../../transit-segment-learning.mjs';
 import {learnMetroObservations} from './normalize.js';
 import {startupBusFeed,startupSnapshotFeed,transitSnapshotUrl} from './startup-feed.mjs';
-import {liveBusContext,decorateContextBus,liveObservationStore} from '../../transit-live-context.mjs';
+import {liveBusContext,decorateContextBus,resolveContextBus,liveObservationStore} from '../../transit-live-context.mjs';
 import {isMetroDailyQuota,isMixedMetroQuota,metroQuotaRetryMs,METRO_QUOTA_NOTICE} from './quota-state.js';
 /** MapLibre real-time vehicle overlay. Isolated GeoJSON sources and layers; no GPS permission. */
 import {payloadToCollection,LINE_COLORS} from './normalize.js';
 import {loadTrainAtlas} from './train-atlas.js';
-import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,busArtCategory,busArtColor,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
 import {createBusRouteCache,makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from '../../live-bus-motion.js';
 import {indexBusCells,busesInViewport} from '../../live-bus-stream.js';
 import {visibleBusRoadIndex,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
 import {selectedBusVehicleRoute,SELECTED_BUS_VEHICLE_LAYER,TRACKED_ROUTE_BUS_LAYER} from '../../bus-route-overlay.js';
-import {haversineMeters,getDisplayedRailPaths} from './geometry.js';
+import {haversineMeters,getVisualRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
 import {TRAIN_BEAM_LAYER,trainBeamImageId,ensureTrainBeamImages} from './train-beams.js';
 import {nextVehicleRenderDelay} from './demand-render.mjs';
@@ -253,7 +253,9 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(pendingBusRoutes.get(id)===b)return;
     pendingBusRoutes.set(id,b);
     void routeCache.load(b.routeId).then(loaded=>{
-      if(!loaded||!started||destroyed||!payload?.bus?.includes(b))return;
+      if(!loaded||!started||destroyed)return;
+      if(loaded.schedule)decorateContextBus({routeId:String(b.routeId),routeName:loaded.schedule.routeName,routeType:loaded.schedule.routeType});
+      if(!payload?.bus?.includes(b)){wakeRender();return;}
       const old=busMotions.get(id);if(old&&old.observedAt===at){const m=makeBusMotion(old,target,loaded,{...props,roadIndex},Date.now(),8000);const history=old.previousObservation;const baseline=history?{...old,...history,from:null,along:false,duration:0,prediction:null,roadPrediction:null,target:history.observedCoord}:old;busMotions.set(id,{...learnAndPredictBus(m,baseline,at,history?.observedAt??old.observedAt,id,b.observedAt),observedAt:at,route:loaded,previousObservation:history});}wakeRender();
     }).finally(()=>{if(pendingBusRoutes.get(id)===b)pendingBusRoutes.delete(id);});
   }
@@ -271,8 +273,8 @@ export function attachLiveTransitOverlay(map,opts={}){
     labEvent('calculate');
     const liveFresh=payload&&now-lastUpdate<=staleMs;
     if(!liveFresh&&!plannedActive())return empty();
-    const collection=payloadToCollection({metro:liveFresh&&visible.metro&&!quotaActive()?payload.metro:[],bus:liveFresh&&visible.bus?(opts.streamBuses&&!includeOffscreen?streamRows:payload.bus):[]},{...normOpts,metroMotionState:includeOffscreen?null:metroMotionState,renderedRailPaths:visible.metro?getDisplayedRailPaths(map):null},now);
-    if(visible.metro&&quotaActive()&&(includeOffscreen||metroZoomReady()))collection.features.push(...metroToFeatures(plannedMetroRows(plannedLoader?.get()||[],opts.stationLines,segmentLearning,now),opts.stationLines,now,staleMs,getDisplayedRailPaths(map),segmentLearning));
+    const collection=payloadToCollection({metro:liveFresh&&visible.metro&&!quotaActive()?payload.metro:[],bus:liveFresh&&visible.bus?(opts.streamBuses&&!includeOffscreen?streamRows:payload.bus):[]},{...normOpts,metroMotionState:includeOffscreen?null:metroMotionState,renderedRailPaths:visible.metro?getVisualRailPaths(map):null},now);
+    if(visible.metro&&quotaActive()&&(includeOffscreen||metroZoomReady()))collection.features.push(...metroToFeatures(plannedMetroRows(plannedLoader?.get()||[],opts.stationLines,segmentLearning,now),opts.stationLines,now,staleMs,getVisualRailPaths(map),segmentLearning));
     if(visible.bus&&busQuotaUntil>now&&(includeOffscreen||busZoomReady())){
       const actualRoutes=new Set(collection.features.filter(f=>f.properties.mode==='bus').map(f=>f.properties.routeId));
       collection.features.push(...plannedBusFeatures(routeCache.all(),segmentLearning,now).filter(f=>!actualRoutes.has(f.properties.routeId)));
@@ -312,6 +314,10 @@ export function attachLiveTransitOverlay(map,opts={}){
         f.properties.tracked=f.properties.id===trackedBusId();
         if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route,motion,sampled));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
+        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];const meta=resolveContextBus({routeId:f.properties.routeId,routeName:f.properties.name==='버스'?route?.schedule?.routeName:f.properties.name,routeType:f.properties.routeType||route?.schedule?.routeType});
+          if(meta.routeName&&meta.routeName!==f.properties.routeId)f.properties.name=meta.routeName;
+          if(meta.routeType)f.properties.routeType=meta.routeType;
+          f.properties.color=busArtColor(busArtCategory(f.properties.name,f.properties.routeType));}
         Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }
       // Straight-line smoothing stays bus-only; metro coordinates are on the displayed track already.
@@ -445,7 +451,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     try{
       const rendered=independentActive?[]:map.queryRenderedFeatures({layers:[LIVE_METRO_LAYER]});
       const count=String(independentActive?independent.count('metro'):new Set(rendered.map(f=>f.properties.id)).size);if(node.dataset.djLiveTrainRendered!==count)node.dataset.djLiveTrainRendered=count;
-      if(opts.renderDiagnostics!==false)node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getDisplayedRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
+      if(opts.renderDiagnostics!==false)node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getVisualRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
     }catch{}
   }
   const onIdle=()=>{
@@ -470,7 +476,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   const onCameraEnd=e=>{const updateStream=opts.streamBuses&&visible.bus&&busZoomReady()&&(e?.originalEvent||Date.now()-lastRoadIndexAt>=1200);if(updateStream)updateBusStream(true);if(updateStream||opts.demandRender||independent)wakeRender();};
   let lastFeedReady=busFeedReady();
   const onZoom=()=>{const ready=busZoomReady(),feedReady=busFeedReady(),changed=ready!==lastBusZoomReady||feedReady!==lastFeedReady;lastBusZoomReady=ready;lastFeedReady=feedReady;if(opts.streamBuses&&changed){updateBusStream(ready);if(independentActive)independent?.draw(display);if(feedReady&&visible.bus&&(!lastBusFetchAt||Date.now()-lastBusFetchAt>=20000)&&(!payload?.bus?.some(b=>{const at=Date.parse(b.observedAt||b.receivedAt||'');return Number.isFinite(at)&&Date.now()-at<=35000;})||!lastBusFetchAt))void refresh('bus');}if(belowVisibleZoom()!==wasBelowVisibleZoom||changed)wakeRender();};
-  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();if(visible.bus&&opts.getTrackedBusRoute?.()&&Date.now()-lastBusFetchAt>=10000)void refresh('bus');};
+  const onBusSelection=()=>{if(!started||!opts.streamBuses)return;updateBusStream(false);wakeRender();if(visible.bus&&opts.getTrackedBusRoute?.()||visible.metro&&opts.getTrackedMetroLine?.())void refreshTrackedSnapshot();};
   const onZoomEnd=()=>{
     const current=metroZoomReady();
     if(current&&!lastMetroZoomReady&&visible.metro&&(!lastMetroFetchAt||Date.now()-lastMetroFetchAt>=pollMs)&&!payload?.metro?.some(r=>{const at=Date.parse(r.observedAt||'');return Number.isFinite(at)&&Date.now()-at<=pollMs;}))void refresh('metro');
@@ -480,7 +486,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(record.origin===observationOrigin||!started||destroyed||pageHidden()||!visible[record.mode]||!payload)return;
     const mode=record.mode,field=mode==='bus'?'routeId':'line';
     if(mode==='metro'&&(!metroZoomReady()||quotaActive())||mode==='bus'&&!busFeedReady())return;
-    if(!scopes[mode].has(record.scope)&&!(mode==='bus'&&liveBusContext().includes(record.scope)))return;
+    if(!scopes[mode].has(record.scope)&&!(mode==='bus'&&(liveBusContext().includes(record.scope)||String(opts.getTrackedBusRoute?.())===record.scope))&&!(mode==='metro'&&String(opts.getTrackedMetroLine?.())===record.scope))return;
     scopes[mode].add(record.scope);
     const rows=[...(payload[mode]||[]).filter(r=>String(r[field])!==record.scope),...record.rows];
     if(mode==='metro'){payload={...payload,metro:retainTrackedMetroRows(preserveMetroEvents(rows,payload.metro||[]),payload.metro||[],opts.getSelectedVehicleId?.(),opts.getTrackedMetroLine?.())};learnMetroObservations(payload.metro,opts.stationLines);}
@@ -532,13 +538,16 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(!query)return;
     const ac=new AbortController();trackedSnapshotRequest=ac;const timeout=setTimeout(()=>ac.abort(),8000);
     try{
-      const res=await fetch('/api/transport/live-vehicles?'+new URLSearchParams({...query,snapshot:'1'}),{signal:ac.signal,cache:'no-store'});
-      if(!res.ok||ac.signal.aborted||!started||destroyed)return;
+      const res=await fetch('/api/transport/live-vehicles?'+new URLSearchParams(query),{signal:ac.signal,cache:'no-store'});
+      if(ac.signal.aborted||!started||destroyed)return;
       const data=await res.json();
-      if(!data?.ok||!data.cacheOnly||ac.signal.aborted||!started||destroyed)return;
+      if(ac.signal.aborted||!started||destroyed)return;
+      if(data?.busQuota?.retryAfterSeconds>0)busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;
+      if(isMetroDailyQuota(res.status,data)||isMixedMetroQuota(data)||data?.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+metroQuotaRetryMs(data.metroQuota??data,res.headers.get('Retry-After'));ensurePlannedMetro();}
+      if(!res.ok||!data?.ok)return;
       if(query.routeId!==undefined&&String(opts.getTrackedBusRoute?.())!==query.routeId||query.line!==undefined&&String(opts.getTrackedMetroLine?.())!==query.line)return;
-      // Reuse canonical scope notifications: do not overwrite unrelated lines, and
-      // do not trigger a provider call or reset timestamps for a duplicate snapshot.
+      // Use the server's shared per-route/per-line freshness window and quota.
+      // Reuse canonical notifications; duplicate observations do not reset motion.
       const scope=query.routeId??query.line;
       if(!data.observations?.[query.modes]?.[scope])return;
       liveObservationStore.accept(data);

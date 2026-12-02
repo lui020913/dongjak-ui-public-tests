@@ -1,5 +1,5 @@
 import {mergeOfficialRail} from './rail-official-shapes.js';
-import {repairRailDisplayContinuity,simplifyRailDisplay} from './rail-display-continuity.mjs';
+import {repairRailDisplayContinuity,roundRailDisplay,straightenSillimTerminalDisplay} from './rail-display-continuity.mjs';
 import {stationsGeojson} from './fixed-rail-data.js';
 import {completeSillimPath,replaceSillimDisplay} from './sillim-single-alignment.mjs';
 export const MAPPED_RAIL_ASSET='/data/transport/seoul-rail-network-single-fa75e12.geojson';
@@ -23,5 +23,5 @@ export function preferMappedLocalRail(base,mapped=[],remote=[]){
 }
 export function displayRailCollection(collection,approximate){
  // Keep raw track geometry for navigation; display uses a bounded simplification.
- return simplifyRailDisplay(repairRailDisplayContinuity(collection.features.some(f=>f.properties?.line==='7호선'&&f.properties?.schematic===false)?collection:approximate(collection)),stationsGeojson.features);
+ return straightenSillimTerminalDisplay(roundRailDisplay(repairRailDisplayContinuity(collection.features.some(f=>f.properties?.line==='7호선'&&f.properties?.schematic===false)?collection:approximate(collection)),stationsGeojson.features),stationsGeojson.features);
 }

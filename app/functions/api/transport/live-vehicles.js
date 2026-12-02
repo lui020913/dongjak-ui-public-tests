@@ -1,3 +1,4 @@
+import {mergeBusRouteMetadata,publicBusRouteName} from '../../../src/bus-route-identity.mjs';
 import {sharedDatabaseScope,readSharedProfiles,readRecentTransit,reserveLiveCall,blockLiveCalls,dailyLiveLimit,liveBudgetExhausted,readBusPlanRoutes} from '../../../server/shared-transit-learning.mjs';
 /** Seoul live vehicles — Cloudflare Pages GET /api/transport/live-vehicles.
  * No public credentials, no simulated data and no dependency on existing arrival handlers.
@@ -65,7 +66,7 @@ export function parseBusResponse(xml,routeId,now=new Date(),routeName=''){
     const lng=Number(field('gpsX')||field('posX')||field('longitude')),lat=Number(field('gpsY')||field('posY')||field('latitude'));
     const id=field('vehId')||field('plainNo');
     return {id:id?`bus:${id}`:'',routeId:String(field('routeId')||field('busRouteId')||routeId),routeName:field('rtNm')||field('busRouteNm')||routeName||String(routeId),
-      vehicleNumber:field('plainNo'),longitude:lng,latitude:lat,observedAt:normalizeKST(field('dataTm')||field('gpsTime')||field('tm'),now),receivedAt:now.toISOString(),
+      ...(field('routeType')||field('busRouteType')?{routeType:field('routeType')||field('busRouteType')}:{}),vehicleNumber:field('plainNo'),longitude:lng,latitude:lat,observedAt:normalizeKST(field('dataTm')||field('gpsTime')||field('tm'),now),receivedAt:now.toISOString(),
       ...(field('nextStId')?{nextStopId:field('nextStId')}:{}),
       ...(/^\d+$/.test(field('nextStTm'))&&Number(field('nextStTm'))<=1800?{nextStopEtaSeconds:Number(field('nextStTm'))}:{}),
       ...(['0','1'].includes(field('stopFlag'))?{atStop:field('stopFlag')==='1'}:{}),
@@ -265,7 +266,13 @@ export async function onRequestGet({request,env={}}){
     return response;
   };
   const busFetch=guarded('bus'),metroFetch=guarded('metro');
-  const scopeLoad=(mode,scope,ttl,loader,good)=>sharedDb?sharedDatabaseScope(sharedDb,mode,scope,mode==='bus'?Math.max(ttl,35):mode==='metro'?Math.max(ttl,60):ttl,loader,good):sharedLiveScope(store,request,mode,scope,ttl,loader,good);
+  const scopeLoad=(mode,scope,ttl,loader,good)=>{
+    // Only the explicitly selected route/line gets a shorter shared refresh lease.
+    // Daily quota reservation and single-flight locking remain unchanged.
+    const priority=mode==='bus'&&selectedRoute===scope||mode==='metro'&&selectedLine===scope;
+    const effective=priority?(mode==='bus'?12:15):mode==='bus'?Math.max(ttl,35):mode==='metro'?Math.max(ttl,60):ttl;
+    return sharedDb?sharedDatabaseScope(sharedDb,mode,scope,effective,loader,good):sharedLiveScope(store,request,mode,scope,priority?effective:ttl,loader,good);
+  };
   const query=new URL(request.url).searchParams;
   const modes=String(query.get('modes')||'metro,bus').split(',').filter(x=>['metro','bus'].includes(x));
   if(!modes.length)return result({ok:false,code:'INVALID_MODES',error:'지원하지 않는 교통수단 요청입니다.',metro:[],bus:[]},400);
@@ -278,7 +285,7 @@ export async function onRequestGet({request,env={}}){
   if(selectedLine!==null&&(!wantMetro||wantBus||!METRO_LINES.includes(selectedLine)))return result({ok:false,code:'INVALID_METRO_LINE',metro:[],bus:[]},400);
   if(selectedRoute!==null&&(!/^\d{5,15}$/.test(selectedRoute)||!wantBus||wantMetro))return result({ok:false,code:'INVALID_ROUTE_ID',metro:[],bus:[]},400);
   // Selected-route polling runs every 15s; keep the shared cache shorter.
-  if(selectedRoute)headers['Cache-Control']='public, max-age=0, s-maxage=10';
+  if(selectedRoute||selectedLine)headers['Cache-Control']='public, max-age=0, s-maxage=5';
   // No aggregate cache: per-line/per-route caches are the common source of truth.
   const requestedLines=env?.LIVE_TRANSIT_METRO_LINES?asCsv(env.LIVE_TRANSIT_METRO_LINES):METRO_LINES;
   const lines=METRO_LINES.filter(line=>requestedLines.includes(line)&&(!selectedLine||line===selectedLine));
@@ -305,7 +312,7 @@ export async function onRequestGet({request,env={}}){
     catch(e){const code=safeMetroError(e);metroDiagnostics[line]={state:'error',code,response:e.details??null};if(code==='PROVIDER_ERROR-337'){quotaUntil=await markMetroQuota(request,metroKey);if(sharedDb)await blockLiveCalls(sharedDb,'metro',limits.metro);}return {mode:'metro',list:[],failed:true};}
   };
   const metroTasks=wantMetro&&metroKey&&lines.length?[ (async()=>{const first=await loadLine(lines[0]);const rest=quotaUntil?[]:await Promise.all(lines.slice(1).map(loadLine));if(quotaUntil)for(const line of lines)if(!metroDiagnostics[line])metroDiagnostics[line]={state:'error',code:'PROVIDER_ERROR-337'};return {mode:'metro',list:[first,...rest].flatMap(x=>x.list),failed:[first,...rest].every(x=>x.failed||!x.list.length)&&Object.values(metroDiagnostics).every(x=>x.state==='error')};})() ]:[];
-  let busRoutes=(selectedRoute?[selectedRoute]:contextRoutes.length?[...new Set(contextRoutes)]:manual).map(id=>({id,name:id}));
+  let busRoutes=(selectedRoute?[selectedRoute]:contextRoutes.length?[...new Set(contextRoutes)]:manual).map(id=>discoveredRoutesCache.routes.find(r=>r.id===id)||{id,name:id});
   if(wantBus&&busKey&&!busRoutes.length){
     const tag=stopIds.join(',');
     if(discoveredRoutesCache.keyTag===tag&&discoveredRoutesCache.until>Date.now())busRoutes=discoveredRoutesCache.routes;
@@ -325,7 +332,7 @@ export async function onRequestGet({request,env={}}){
     if(!value.code)observations.bus[route.id]=value.snapshotAt;
     busDiagnostics[route.id]={state:value.code?'error':value.list.length?'ok':'empty',...(value.code?{code:value.code}:{}),rows:value.list?.length??0,...value.details};
     if(value.code){warningCodes.push(value.code);if(sharedDb&&value.code==='BUS_POSITION_RATE_LIMIT')await blockLiveCalls(sharedDb,'bus',limits.bus);}
-    return {mode:'bus',list:(value.list??[]).map(v=>({...v,routeName:route.name!==route.id?route.name:v.routeName||route.id})),failed:!!value.code};
+    return {mode:'bus',list:mergeBusRouteMetadata(value.list??[],[{routeId:route.id,routeName:publicBusRouteName(route.name,route.id),routeType:route.routeType}]),failed:!!value.code};
   }):[])];
   const results=await Promise.allSettled(tasks);
   let fulfilled=0;
