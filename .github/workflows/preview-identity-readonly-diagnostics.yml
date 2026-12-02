@@ -1,0 +1,42 @@
+name: Preview identity read-only endpoint diagnostics
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/preview-identity-readonly-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Diagnose HTTP type and redirects without exposing response bodies
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, urllib.parse, json, re
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          for host in ['2a2fab18.dongjak-walk-safety-preview.pages.dev','cb0bb49a.dongjak-walk-safety-preview.pages.dev','dongjak-walk-safety-preview.pages.dev']:
+              for path in ['/release-source.json','/version.json','/api/transport/status']:
+                  url='https://'+host+path+'?identity-diagnostic=20261202'
+                  req=urllib.request.Request(url,headers={'Accept':'application/json','Cache-Control':'no-cache'})
+                  try:
+                      try: res=opener.open(req,timeout=20)
+                      except urllib.error.HTTPError as exc: res=exc
+                      with res:
+                          content=res.read(65536)
+                          location=urllib.parse.urlsplit(res.headers.get('Location',''))
+                          out={'host':host,'path':path,'status':res.code,'content_type':res.headers.get('Content-Type',''),'redirect_host':location.hostname,'length_sampled':len(content),'html':content.lstrip().lower().startswith((b'<!doctype html',b'<html'))}
+                          try:
+                              data=json.loads(content)
+                              out['json']=isinstance(data,dict)
+                              if isinstance(data,dict):
+                                  for key in ['application_version','version','release_status','build_run','source_commit','bus','subway']:
+                                      val=data.get(key)
+                                      if isinstance(val,bool) or isinstance(val,(int,float)) or isinstance(val,str) and re.fullmatch(r'[A-Za-z0-9._-]{1,80}',val):
+                                          out[key]=val
+                          except (ValueError,UnicodeError): out['json']=False
+                          print(json.dumps(out))
+                  except Exception as exc: print(json.dumps({'host':host,'path':path,'error':type(exc).__name__}))
+          PY
