@@ -1,7 +1,7 @@
 // Live display only. No database/cache/log of provider records.
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const keyFor=env=>env.KAKAO_LOCAL_REST_API_KEY||env.KAKAO_REST_API_KEY;
-const enabled=env=>env.KAKAO_LOCAL_LIVE_ENABLED==='1'&&!!keyFor(env);
+const enabled=env=>env.KAKAO_LOCAL_LIVE_ENABLED==='1'&&!!keyFor(env)&&!!env.SEOUL_FACILITIES_DB;
 const clean=(s,n=160)=>String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 const normalized=s=>clean(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 const distance=(x,y,lng,lat)=>Math.hypot((x-lng)*88300,(y-lat)*111320);
@@ -14,8 +14,16 @@ export function matchKakaoFacility(documents,query){
  const phone=clean(d.phone,35),address=clean(d.road_address_name||d.address_name,220);
  return {address,phone:/^\+?[0-9()\-\s]{7,24}$/.test(phone)?phone:'',url:url.href};
 }
-// Local guard is only a supplementary per-isolate burst bound. Enable public
-// mode only after Cloudflare edge rate limit and provider quota are configured.
+// Supplementary local burst guard; the shared D1 counter is authoritative.
+// Count attempted requests, including upstream failures, before external I/O.
+export const DAILY_LIMIT=1000;
+export const QUOTA_SQL=`INSERT INTO kakao_local_daily_quota (day, calls) VALUES (?, 1)
+ ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls < ? RETURNING calls`;
+export async function reserveKakaoQuota(db,now=Date.now()){
+ const day=new Date(now+9*60*60*1000).toISOString().slice(0,10);
+ const row=await db.prepare(QUOTA_SQL).bind(day,DAILY_LIMIT).first();
+ return row!==null&&Number.isInteger(row?.calls)&&row.calls>=1&&row.calls<=DAILY_LIMIT;
+}
 let windowStart=0,count=0;
 function budget(now){if(now-windowStart>=60000){windowStart=now;count=0;}return ++count<=30;}
 export function onRequestGet({env}){return reply({enabled:enabled(env)});}
@@ -27,6 +35,7 @@ export async function onRequestPost({request,env,fetcher=fetch}){
  const name=clean(input?.name,90),lng=input?.lng,lat=input?.lat;
  if(name.length<2||!Number.isFinite(lng)||!Number.isFinite(lat)||lng<126.87||lng>127.05||lat<37.43||lat>37.57)return reply({status:'invalid_request'},400);
  if(!budget(Date.now()))return reply({status:'rate_limited'},429);
+ try{if(!await reserveKakaoQuota(env.SEOUL_FACILITIES_DB))return reply({status:'rate_limited'},429);}catch{return reply({status:'unavailable'},503);}
  try{
   const url=new URL('https://dapi.kakao.com/v2/local/search/keyword.json');
   url.search=new URLSearchParams({query:name,x:String(lng),y:String(lat),radius:'100',size:'15',sort:'distance'});
