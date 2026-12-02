@@ -1,0 +1,66 @@
+name: Kakao real facility lookup audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kakao-facility-real-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      KAKAO_KEY: ${{ secrets.KAKAO_LOCAL_REST_API_KEY }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+    steps:
+      - name: Diagnose selected real facilities without exposing credentials or provider records
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os,json,subprocess,urllib.parse,math,unicodedata,re
+          origin='https://dongjak-walk-safety-preview.pages.dev'
+          db='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def get(url,headers=(),body=None):
+              args=['curl','-sS','--max-time','20','-w','\n%{http_code}','-H','Accept: application/json']
+              for h in headers: args+=['-H',h]
+              if body is not None: args+=['-H','Content-Type: application/json','--data-binary',json.dumps(body,ensure_ascii=False)]
+              r=subprocess.run(args+[url],capture_output=True,text=True)
+              raw,_,status=r.stdout.rpartition('\n')
+              try: data=json.loads(raw)
+              except: data={}
+              return status,data
+          def sql(query,params=[]):
+              code,res=get(db,['Authorization: Bearer '+os.environ['D1_TOKEN']],{'sql':query,'params':params})
+              if code!='200' or not res.get('success'): raise RuntimeError('D1 query failed HTTP '+code)
+              return res['result'][0]['results']
+          def norm(x):return re.sub(r'\s+','',unicodedata.normalize('NFKC',x or '')).lower()
+          def dist(d,lng,lat):return math.hypot((float(d['x'])-lng)*88300,(float(d['y'])-lat)*111320)
+          code,marker=get(origin+'/release-source.json')
+          print('Production version='+str(marker.get('application_version'))+' HTTP='+code)
+          code,cap=get(origin+'/api/facility-kakao')
+          print('Capability enabled='+str(cap.get('enabled') is True)+' HTTP='+code)
+          print('D1 quota before='+str(sql('SELECT coalesce(sum(calls),0) AS calls FROM kakao_local_daily_quota WHERE day=date("now","+9 hours")')[0]['calls']))
+          for name in ['프라임피부과','노량진우편취급국','동작구보건소']:
+              rows=sql('SELECT name,lat,lng,address,phone,website FROM seoul_facilities WHERE replace(name,\' \',\'\') LIKE ? LIMIT 10',['%'+name+'%'])
+              print('Facility '+name+' D1 matches='+str(len(rows)))
+              for row in rows:
+                  print('Independent fields: address='+str(bool(row['address']))+' phone='+str(bool(row['phone']))+' website='+str(bool(row['website']))+' exact='+str(norm(row['name'])==norm(name)))
+              lng,lat=(float(rows[0]['lng']),float(rows[0]['lat'])) if len(rows)==1 else (None,None)
+              query={'query':name,'size':15}
+              if lng is not None: query.update(x=lng,y=lat,radius=100,sort='distance')
+              else: query['query']='동작구 '+name
+              code,data=get('https://dapi.kakao.com/v2/local/search/keyword.json?'+urllib.parse.urlencode(query),['Authorization: KakaoAK '+os.environ['KAKAO_KEY']])
+              docs=data.get('documents') or []
+              exact=[d for d in docs if norm(d.get('place_name'))==norm(name)]
+              print('Provider HTTP='+code+' candidates='+str(len(docs))+' exact short name='+str(len(exact)))
+              if lng is not None:
+                  close=[d for d in docs if dist(d,lng,lat)<=80]
+                  print('Nearby candidates='+str(len(close))+' exact nearby='+str(sum(norm(d.get('place_name'))==norm(name) for d in close))+' unique suffix-equivalent nearby='+str(sum(re.sub(r'의원$','',norm(d.get('place_name')))==re.sub(r'의원$','',norm(name)) for d in close)))
+                  code,res=get(origin+'/api/facility-kakao',['Origin: '+origin],{'name':name,'lng':lng,'lat':lat})
+                  print('Public POST HTTP='+code+' status='+str(res.get('status','non_json'))+' has_address='+str(bool((res.get('place') or {}).get('address')))+' has_phone='+str(bool((res.get('place') or {}).get('phone'))))
+          print('D1 quota after='+str(sql('SELECT coalesce(sum(calls),0) AS calls FROM kakao_local_daily_quota WHERE day=date("now","+9 hours")')[0]['calls']))
+          PY
