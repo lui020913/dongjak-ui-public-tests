@@ -108,6 +108,57 @@ jobs:
           (out/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
           print(json.dumps(report,ensure_ascii=False,indent=2))
           PY
+      - name: Targeted official-source verification when bulk files are unavailable
+        env:
+          NEIS_KEY: ${{ secrets.NEIS_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,re,os,urllib.request,urllib.parse,collections
+          from html.parser import HTMLParser
+          from pathlib import Path
+          root=Path('official')
+          pilot=[json.loads(x) for x in Path('pilot/pilot-review.jsonl').read_text().splitlines()]
+          def fetch(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Dongjak public data research/1.0'}),timeout=20) as r:return r.read(5000000)
+          def norm(s):return re.sub(r'[\W_]+','',str(s or '').lower())
+          result={'school_checks':[],'postal':{},'note':'Targeted official checks only; not a complete bulk registry. No operational changes.'}
+          school_names=[r['name'] for r in pilot if r['category'] in ('school','elementary_school','middle_school','high_school')]
+          for name in dict.fromkeys(school_names):
+              try:
+                  params={'Type':'json','pIndex':1,'pSize':5,'ATPT_OFCDC_SC_CODE':'B10','SCHUL_NM':name}
+                  if os.environ.get('NEIS_KEY'):params['KEY']=os.environ['NEIS_KEY']
+                  p=json.loads(fetch('https://open.neis.go.kr/hub/schoolInfo?'+urllib.parse.urlencode(params)))
+                  rows=[r for x in p.get('schoolInfo',[]) for r in x.get('row',[]) if norm(r.get('SCHUL_NM'))==norm(name)]
+                  result['school_checks'].append({'name':name,'status':'confirmed' if len(rows)==1 else 'unresolved','school_type':rows[0].get('SCHUL_KND_SC_NM') if len(rows)==1 else None,'district_match':('동작구' in rows[0].get('ORG_RDNMA','')) if len(rows)==1 else None})
+              except Exception as e:result['school_checks'].append({'name':name,'status':'unavailable','error_type':type(e).__name__})
+          class Table(HTMLParser):
+              def __init__(self):super().__init__();self.rows=[];self.row=None;self.cell=None
+              def handle_starttag(self,tag,attrs):
+                  if tag=='tr':self.row=[]
+                  if tag in ('td','th') and self.row is not None:self.cell=[]
+              def handle_data(self,data):
+                  if self.cell is not None:self.cell.append(data)
+              def handle_endtag(self,tag):
+                  if tag in ('td','th') and self.cell is not None:
+                      self.row.append(' '.join(''.join(self.cell).split()));self.cell=None
+                  if tag=='tr' and self.row is not None:self.rows.append(self.row);self.row=None
+          try:
+              raw=fetch('https://www.koreapost.go.kr/156/subIndex/3917.do')
+              parser=Table();parser.feed(raw.decode('utf-8','replace'))
+              postal=[r for r in parser.rows if len(r)>=5 and r[0].isdigit() and '동작구' in r[-1] and ('우체국' in r[1] or '우편취급국' in r[1])]
+              assert 5<=len(postal)<=30
+              # Only aggregate comparison and identity evidence, not the website's table.
+              checks=[]
+              for r in pilot:
+                  if '우체국' in r['name'] or '우편취급국' in r['name']:
+                      def postalnorm(s):return norm(s).replace('우편취급국','우체국')
+                      hits=[b for b in postal if postalnorm(b[1])==postalnorm(r['name'])]
+                      checks.append({'candidate':r['name'],'official_identity_found':len(hits)==1})
+              result['postal']={'status':'confirmed_directory','listed_rows':len(postal),'candidate_checks':checks,'source':'https://www.koreapost.go.kr/156/subIndex/3917.do','note':'Official directory only; no bulk postal CSV or exact coordinates obtained.'}
+          except Exception as e:result['postal']={'status':'unavailable','error_type':type(e).__name__}
+          (root/'targeted-checks.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
+          print(json.dumps(result,ensure_ascii=False,indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: dongjak-official-school-postal-research
