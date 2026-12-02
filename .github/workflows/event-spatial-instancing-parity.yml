@@ -1,0 +1,187 @@
+name: Event/spatial parity and isolated GPU instancing
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/event-spatial-instancing-parity.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/event-spatial-instancing-parity-20261202'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 35
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a1f4b0fe72acf79bbec9b1533dee55f017a3e50
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2ea7730b58563864f65bbd8fdbaaedeb1d3c7840
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compare road decisions against exact baseline and report alternating timings
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {performance} from 'node:perf_hooks';
+          import {writeFileSync} from 'node:fs';
+          import {validateMatchedRoad as a} from './baseline/app/src/transit-road-match.mjs';
+          import {validateMatchedRoad as b} from './candidate/app/src/transit-road-match.mjs';
+          const cases=Array.from({length:120},(_,k)=>{
+            const line=Array.from({length:700},(_,i)=>[126.91+i*.00009,37.49+Math.sin(i/12+k)*.0005]);
+            const match=line.map(([x,y],i)=>[x,y+Math.sin(i*.3+k)*(k%3===0?.00035:.00004)]);
+            return [line,k%7===0?[...match].reverse():match];
+          });
+          const results=[];let expected;
+          for(const [variant,fn] of [['baseline',a],['candidate',b],['candidate',b],['baseline',a],['baseline',a],['candidate',b]]){
+            const start=performance.now(),decisions=cases.map(c=>fn(...c)),ms=performance.now()-start;
+            if(expected)assert.deepEqual(decisions,expected);else expected=decisions;
+            const sample={variant,ms,accepted:decisions.filter(Boolean).length,rejected:decisions.filter(x=>!x).length};results.push(sample);console.log('SPATIAL_PARITY',JSON.stringify(sample));
+          }
+          assert.ok(expected.some(Boolean)&&expected.some(x=>!x));
+          writeFileSync('spatial-evidence.json',JSON.stringify(results,null,2));
+          NODE
+      - name: Build exact revisions with QA-only map access
+        run: |
+          set -eu
+          for variant in baseline candidate; do
+            cd "$GITHUB_WORKSPACE/$variant/app"
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='src/main.js';let s=readFileSync(p,'utf8');
+          for(const [a,b] of [
+           ['installSolidMapLines(map);','globalThis.__qaMap=map;\ninstallSolidMapLines(map);'],
+           ['try{installDongjakLiveTransit(','try{globalThis.__qaLive=installDongjakLiveTransit(']
+          ]){if(s.split(a).length!==2)throw Error('QA anchor drift');s=s.replace(a,b);}
+          writeFileSync(p,s);
+          const source=readFileSync(p,'utf8'),anchor='installSolidMapLines(map);';
+          writeFileSync(p,source.replace(anchor,'window.__qaBuildings=()=>({sheets:[...loadedBuildingTiles].map(([id,v])=>({id:String(id),owned:v.owned,complete:v.complete,count:v.count})),busy:djBuildingBatchBusy,economy:djRenderBudget.isEconomy(),moving:map.isMoving()});window.__qaNormalBuildingProfile=()=>{djRenderBudget.isEconomy=()=>false;};'+anchor));
+          NODE
+            npm ci --no-audit --no-fund
+            npm run build
+          done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps chromium
+      - name: Isolated WebGL2 instancing exact pixel and depth parity
+        working-directory: candidate/app
+        run: |
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          try{
+            const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
+            const result=await page.evaluate(()=>{
+              const c=document.createElement('canvas');c.width=390*3;c.height=844*3;
+              const gl=c.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 unavailable');
+              const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
+              const vs=compile(gl.VERTEX_SHADER,'#version 300 es\nin vec2 p;in vec4 instance;in vec4 color;out vec4 v;void main(){gl_Position=vec4(p*instance.w+instance.xy,instance.z,1.0);v=color;}');
+              const fs=compile(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;in vec4 v;out vec4 o;void main(){o=v;}');
+              const prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
+              const p=gl.getAttribLocation(prog,'p'),inst=gl.getAttribLocation(prog,'instance'),color=gl.getAttribLocation(prog,'color'),quad=gl.createBuffer(),buffer=gl.createBuffer();
+              gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
+              gl.viewport(0,0,c.width,c.height);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthFunc(gl.LEQUAL);
+              let baselineDraws=0,candidateDraws=0,equalFrames=0,maxPixelDiff=0;
+              const pixels=()=>{const a=new Uint8Array(c.width*c.height*4);gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+              const clear=()=>{gl.clearColor(.125,.25,.375,1);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);};
+              for(let frame=0;frame<8;frame++){
+                if(frame%2)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+                const rows=new Float32Array(128*8);
+                for(let i=0;i<128;i++)rows.set([((i%16)-7.5)/8+(frame%4)/64,(Math.floor(i/16)-3.5)/4,(i%5)/8-.25,.11,(i%3)/2,(i%5)/4,(i%7)/6,i%4===0?.5:1],i*8);
+                gl.disableVertexAttribArray(inst);gl.disableVertexAttribArray(color);gl.vertexAttribDivisor(inst,0);gl.vertexAttribDivisor(color,0);clear();
+                for(let i=0;i<128;i++){gl.vertexAttrib4fv(inst,rows.subarray(i*8,i*8+4));gl.vertexAttrib4fv(color,rows.subarray(i*8+4,i*8+8));gl.drawArrays(gl.TRIANGLES,0,6);baselineDraws++;}
+                const a=pixels();clear();
+                gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,rows,gl.DYNAMIC_DRAW);
+                gl.enableVertexAttribArray(inst);gl.vertexAttribPointer(inst,4,gl.FLOAT,false,32,0);gl.vertexAttribDivisor(inst,1);
+                gl.enableVertexAttribArray(color);gl.vertexAttribPointer(color,4,gl.FLOAT,false,32,16);gl.vertexAttribDivisor(color,1);
+                gl.drawArraysInstanced(gl.TRIANGLES,0,6,128);candidateDraws++;
+                const b=pixels();let diffs=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i]){diffs++;maxPixelDiff=Math.max(maxPixelDiff,Math.abs(a[i]-b[i]));}
+                if(diffs)throw Error('raw RGBA mismatch frame '+frame+' channels '+diffs);
+                if(gl.getError()!==gl.NO_ERROR)throw Error('GL error');equalFrames++;
+              }
+              return {width:c.width,height:c.height,equalFrames,baselineDraws,candidateDraws,maxPixelDiff,context:'isolated software WebGL2; not the production MapLibre renderer'};
+            });
+            assert.equal(result.equalFrames,8);assert.equal(result.baselineDraws,1024);assert.equal(result.candidateDraws,8);assert.equal(result.maxPixelDiff,0);console.log('GPU_INSTANCING_PARITY',JSON.stringify(result));writeFileSync('../../gpu-instancing-evidence.json',JSON.stringify(result,null,2));
+          }finally{await browser.close();}
+          NODE
+      - name: Compare actual GIS sheet appearance while camera is moving
+        working-directory: candidate/app
+        run: |
+          set -eu
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite preview --host 127.0.0.1 --port 4195 --strictPort) >/tmp/building-base.log 2>&1 &
+          (npx vite preview --host 127.0.0.1 --port 4196 --strictPort) >/tmp/building-candidate.log 2>&1 &
+          for port in 4195 4196; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          node --input-type=module <<'NODE'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+          const report=[];
+          async function sample(variant,port){
+           const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,serviceWorkers:'block'});
+           await ctx.addInitScript(()=>{localStorage.setItem('dongjak_onboarding_seen_v860','1');sessionStorage.setItem('dj-map-guide-initial-shown-v7121','1');localStorage.setItem('dongjak_live_vehicle_options_v827',JSON.stringify({metro:false,bus:false}));});
+           const page=await ctx.newPage();
+           try{
+            await page.goto('http://127.0.0.1:'+port+'/',{waitUntil:'domcontentloaded',timeout:60000});
+            const menu=page.locator('#dj-install-menu');await menu.waitFor({state:'attached',timeout:30000});if(await menu.isVisible())await menu.getByRole('button',{name:'웹에서 바로 이용하기'}).click();
+            const startup=page.locator('#map-startup-overlay'),next=page.locator('#map-startup-continue');
+            await page.waitForFunction(()=>{const o=document.querySelector('#map-startup-overlay'),n=document.querySelector('#map-startup-continue');return !o||!o.getClientRects().length||n?.getClientRects().length>0;},{},{timeout:90000});
+            if(await startup.isVisible()&&await next.isVisible())await next.click();await startup.waitFor({state:'hidden',timeout:45000});
+            const onboarding=page.locator('#dj860-onboarding');if(await onboarding.isVisible())await onboarding.locator('[data-dj860-action="skip"]').click();await onboarding.waitFor({state:'hidden',timeout:45000});
+            await page.waitForFunction(()=>window.__qaMap&&window.__qaBuildings&&document.querySelector('#app')?.dataset.djBoundaryReady==='true',{},{timeout:90000});
+            await page.evaluate(()=>{const m=__qaMap;m.stop();m.setPixelRatio(3);m.setPixelRatio=()=>{};__qaNormalBuildingProfile();m.jumpTo({center:[126.94791,37.502834],zoom:12,pitch:0,bearing:0});});
+            await page.waitForFunction(()=>!__qaBuildings().busy&&__qaMap.isStyleLoaded()&&!__qaMap.isMoving(),{},{timeout:120000,polling:500});
+            const scenario=await page.evaluate(()=>{const existing=new Set(__qaBuildings().sheets.map(s=>s.id));const points=[{id:'7',center:[126.966763,37.487929]},{id:'3',center:[126.95676,37.50439]},{id:'6',center:[126.9259,37.4916]},{id:'2',center:[126.94791,37.502834]}];return points.find(p=>!existing.has(p.id));});
+            assert.ok(scenario,'at least one district sheet starts unloaded');
+            const result=await page.evaluate(async({id,center})=>{
+             const m=__qaMap,events=[],start=performance.now();let firstInstalled=null,firstOwned=null,firstVisible=null;
+             const sample=()=>{const state=__qaBuildings(),sheet=state.sheets.find(s=>s.id===id),elapsed=Math.round(performance.now()-start),moving=m.isMoving();
+               if(sheet&&firstInstalled===null){firstInstalled={elapsed,moving,count:sheet.count};events.push(['installed',firstInstalled]);}
+               if(sheet?.owned&&firstOwned===null){firstOwned={elapsed,moving};events.push(['owned',firstOwned]);}
+               if(sheet?.owned&&!firstVisible){const layers=['dongjak-buildings-footprint-'+id,'dongjak-buildings-3d-'+id].filter(x=>m.getLayer(x)&&m.getLayoutProperty(x,'visibility')!=='none');if(layers.length){const count=m.queryRenderedFeatures({layers}).length;if(count){firstVisible={elapsed,moving,count};events.push(['visible',firstVisible]);}}}
+             };
+             m.jumpTo({center:[center[0]-.0006,center[1]],zoom:17.8,pitch:0,bearing:0});
+             m.easeTo({center:[center[0]+.0006,center[1]],duration:22000,easing:t=>t,essential:true});
+             const timer=setInterval(sample,200);await new Promise(resolve=>m.once('moveend',resolve));
+             const motionEnd=Math.round(performance.now()-start);
+             for(let i=0;i<120&&!firstVisible;i++)await new Promise(r=>setTimeout(r,250));
+             clearInterval(timer);sample();return {id,motionEnd,firstInstalled,firstOwned,firstVisible,events,dpr:m.getPixelRatio(),pitch:m.getPitch(),final:__qaBuildings()};
+            },scenario);
+            console.log('BUILDING_MOTION_SAMPLE',JSON.stringify({variant,...result}));report.push({variant,...result});
+            assert.equal(result.dpr,3);assert.ok(result.firstInstalled,'GIS sheet installed');assert.ok(result.firstVisible,'GIS sheet rendered');
+           }finally{await ctx.close();}
+          }
+          try{
+            for(const [variant,port] of [['baseline',4195],['candidate',4196],['candidate',4196],['baseline',4195],['baseline',4195],['candidate',4196]])await sample(variant,port);
+            const owned=r=>r.final.sheets.find(x=>x.id===r.id);for(const r of report){assert.equal(r.id,report[0].id,'matched target sheet');assert.equal(r.firstInstalled.moving,true);assert.equal(r.firstVisible.moving,true);assert.equal(owned(r)?.count,owned(report[0])?.count);assert.equal(owned(r)?.complete,true);}
+            const median=rows=>rows.map(r=>r.firstVisible.elapsed).sort((a,b)=>a-b)[1];
+            const baseline=report.filter(r=>r.variant==='baseline'),candidate=report.filter(r=>r.variant==='candidate');
+            const summary={baseline:baseline.map(r=>r.firstVisible.elapsed),candidate:candidate.map(r=>r.firstVisible.elapsed),baselineMedian:median(baseline),candidateMedian:median(candidate)};
+            console.log('BUILDING_MOTION_REPEATED',JSON.stringify(summary));
+            // Release gate defined before the repeated run: no more than one
+            // sampling interval (200 ms) regression in median visible time.
+            assert.ok(summary.candidateMedian<=summary.baselineMedian+200,'candidate visible time regression: '+JSON.stringify(summary));
+          }finally{mkdirSync('../../building-motion-evidence',{recursive:true});writeFileSync('../../building-motion-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: event-spatial-instancing-evidence
+          path: |
+            building-motion-evidence/
+            spatial-evidence.json
+            gpu-instancing-evidence.json
+          retention-days: 7
