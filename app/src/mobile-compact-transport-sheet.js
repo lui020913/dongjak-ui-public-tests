@@ -1,3 +1,4 @@
+import {hasUiMutation} from './idle-ui-work.mjs';
 /**
  * Content-sized compact transport cards. The existing expand/collapse and
  * dismissal controllers remain the only owners of sheet state and movement.
@@ -118,9 +119,11 @@ export function compactFacilityHeight({header=0,body=0,viewport=0}={}){
     Math.ceil(Math.max(0,header)+Math.max(0,body)+12))));
 }
 
+const activePopupSizing=new WeakMap();
 export function installCompactFacilityPopups(doc=globalThis.document,win=globalThis.window){
   const map=doc?.getElementById?.('map');
   if(!map||!win)return ()=>{};
+  const prior=activePopupSizing.get(map);if(prior){prior.refs++;return prior.release();}
   let scheduled=0,disposed=false;
   function sync(){
     scheduled=0;
@@ -150,19 +153,22 @@ export function installCompactFacilityPopups(doc=globalThis.document,win=globalT
     if(disposed||scheduled)return;
     scheduled=win.requestAnimationFrame?win.requestAnimationFrame(sync):win.setTimeout(sync,0);
   };
-  const observer=typeof MutationObserver==='function'?new MutationObserver(request):null;
+  const observer=typeof MutationObserver==='function'?new MutationObserver(records=>{if(hasUiMutation(records))request();}):null;
   observer?.observe(map,{subtree:true,childList:true,characterData:true,
     attributes:true,attributeFilter:['class','hidden']});
   win.addEventListener?.('resize',request,{passive:true});
   win.visualViewport?.addEventListener?.('resize',request,{passive:true});
   request();
-  return ()=>{
+  const record={refs:1,release(){let released=false;return ()=>{if(released)return;released=true;if(--record.refs===0){activePopupSizing.delete(map);cleanup();}};}};
+  activePopupSizing.set(map,record);
+  const cleanup=()=>{
     disposed=true;
     if(scheduled){win.cancelAnimationFrame?.(scheduled);win.clearTimeout?.(scheduled);}
     observer?.disconnect();
     win.removeEventListener?.('resize',request);
     win.visualViewport?.removeEventListener?.('resize',request);
   };
+  return record.release();
 }
 if(typeof document!=='undefined'&&typeof window!=='undefined'){
   const boot=()=>{installCompactTransportSheet(document,window);installCompactFacilityPopups(document,window);};

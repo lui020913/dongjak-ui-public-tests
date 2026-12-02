@@ -155,26 +155,41 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  return results.slice(0,60);
 }
 /** A failed category must not suppress the remaining official categories. */
-export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4}={}){
- const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[],syncBySource=new Map();
- for(const category of categories){
-   let count=0;
+export async function collectOfficialFacilityPages(categories,fetchPage,{maxPages=4,concurrency=3}={}){
+ const ordered=[...new Set(categories)],batches=new Array(ordered.length);
+ let cursor=0;
+ async function load(){
+  while(cursor<ordered.length){
+   const index=cursor++,category=ordered[index],batch={places:[],count:0,failed:false,truncated:false,closureEvidence:[],sync:[]};
+   batches[index]=batch;
    try{
-     for(let page=0;page<maxPages;page++){
-       const json=await fetchPage(category,page);
-       if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
-       count+=json.places.length;
-       for(const row of json.sync||[])if(row?.source_id)syncBySource.set(row.source_id,row);
-       if(page===0&&Array.isArray(json.closureEvidence))closureEvidence.push(...json.closureEvidence);
-       for(const p of json.places){if(!ids.has(p.id)){ids.add(p.id);places.push(p);}}
-       if(!json.hasMore)break;
-       if(page===maxPages-1)truncated.push(category);
-     }
-     if(!count)empty.push(category);
-   }catch{failed.push(category);}
+    for(let page=0;page<maxPages;page++){
+     const json=await fetchPage(category,page);
+     if(!json?.ok||!Array.isArray(json.places))throw new Error('facility page unavailable');
+     batch.count+=json.places.length;batch.places.push(...json.places);
+     batch.sync.push(...(json.sync||[]));
+     if(page===0&&Array.isArray(json.closureEvidence))batch.closureEvidence.push(...json.closureEvidence);
+     if(!json.hasMore)break;
+     if(page===maxPages-1)batch.truncated=true;
+    }
+   }catch{batch.failed=true;}
+  }
+ }
+ // Independent categories use a bounded worker pool, each category remains
+ // sequential. Merge in input order, never in network completion order.
+ await Promise.all(Array.from({length:Math.min(ordered.length,Math.max(1,Math.min(3,Math.floor(Number(concurrency)||1))))},load));
+ const places=[],ids=new Set(),failed=[],empty=[],truncated=[],closureEvidence=[],syncBySource=new Map();
+ for(let i=0;i<ordered.length;i++){
+  const category=ordered[i],batch=batches[i];
+  for(const p of batch.places)if(!ids.has(p.id)){ids.add(p.id);places.push(p);}
+  for(const row of batch.sync)if(row?.source_id)syncBySource.set(row.source_id,row);
+  closureEvidence.push(...batch.closureEvidence);
+  if(batch.failed)failed.push(category);else if(!batch.count)empty.push(category);
+  if(batch.truncated)truncated.push(category);
  }
  return {places,failed,empty,truncated,closureEvidence,sync:[...syncBySource.values()]};
 }
+
 const facilityControllers=new WeakMap();
 export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOpen=()=>true,app}={}){
  if(!map||!getBoundary)return {ok:false};

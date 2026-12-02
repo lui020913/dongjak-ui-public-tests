@@ -50,3 +50,13 @@ test('live vehicle integration owns control listeners for exactly one mounted ov
  assert.match(code,/for\(const \[button,toggle\] of toggleListeners\)button\.removeEventListener\('click',toggle\)/);
  assert.match(code,/if\(destroyed\)return;destroyed=true/);
 });
+
+test('sheet frame/fallback start is exclusive and cancelable',async()=>{
+ const {scheduleWindowMotionStart}=await import('../src/mobile-window-motion.js');
+ let id=0,calls=0;const frames=new Map(),timers=new Map();
+ const win={requestAnimationFrame:f=>{frames.set(++id,f);return id;},cancelAnimationFrame:i=>frames.delete(i),setTimeout:f=>{timers.set(++id,f);return id;},clearTimeout:i=>timers.delete(i)};
+ const stop=scheduleWindowMotionStart(win,()=>calls++);
+ const frame=[...frames.values()][0],fallback=[...timers.values()][0];frame();fallback();stop();
+ assert.equal(calls,1);assert.equal(frames.size+timers.size,0);
+ const cancel=scheduleWindowMotionStart(win,()=>calls++);const late=[...timers.values()][0];cancel();late();assert.equal(calls,1);assert.equal(frames.size+timers.size,0);
+});

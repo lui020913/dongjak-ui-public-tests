@@ -26,9 +26,12 @@
         "app/src/mobile-header-input.js",
         "app/src/bottom-tab-navigation.js",
         "app/src/primary-surface-transition.js",
-        "app/src/mobile-ui-coordinator.js"
+        "app/src/mobile-ui-coordinator.js",
+        "app/src/dj-v8212-sheet-controller.js",
+        "app/src/v889-mobile-sheet-motion.js",
+        "app/src/mobile-compact-transport-sheet.js"
       ],
-      "rule": "Shared tab timing and easing in mobile-window-motion.js; existing transition owners preserved; remaining bottom sheet and input ownership transitional."
+      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. Surface state and legacy CSS migration remain transitional."
     },
     {
       "domain": "map.facilities",
@@ -84,7 +87,7 @@
         "app/src/mobile-ui-coordinator.js",
         "app/src/idle-ui-work.mjs"
       ],
-      "rule": "Existing facility and theme owners share one lifetime, release subscriptions and avoid redundant writes. Remaining request/cache/scheduler ownership requires inventory and migration."
+      "rule": "Existing facility and theme owners share one lifetime, release subscriptions and avoid redundant writes. Remaining request/cache/scheduler ownership requires inventory and migration. Facility category pagination uses bounded concurrency of three and deterministic category-order merging; duplicate native gesture continuations are removed."
     },
     {
       "domain": "release.build.injection",

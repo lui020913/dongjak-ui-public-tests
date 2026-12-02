@@ -29,8 +29,8 @@ export function nextBuildingStage(sheets,{isComplete,isLoading=()=>false,retryAt
 export function waitForBuildingSource(map,id,{timeout=1200}={}){
  if(!map.getSource?.(id)||map.isSourceLoaded?.(id))return Promise.resolve();
  return new Promise(resolve=>{
-  let timer;
-  const done=()=>{clearTimeout(timer);map.off?.('sourcedata',check);resolve();};
+  let timer,finished=false;
+  const done=()=>{if(finished)return;finished=true;clearTimeout(timer);map.off?.('sourcedata',check);resolve();};
   const check=e=>{if(e.sourceId===id&&e.isSourceLoaded)done();};
   timer=setTimeout(done,timeout);map.on('sourcedata',check);
   if(map.isSourceLoaded?.(id))done();

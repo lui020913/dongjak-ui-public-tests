@@ -58,3 +58,14 @@ export function continuationOffset(offset,progress,opening,distance){
 
 /** A downward drag in an expanded sheet must first collapse it. */
 export function sheetStageAction(delta,velocity,expanded,expandable=true){const d=Number(delta)||0,p=projectedDrag(d,velocity);if(expandable&&expanded)return d>=28?'collapse':'settle';if(expandable&&d<-25&&p<-65)return 'expand';return d>90||(d>45&&p>105)?'dismiss':'settle';}
+
+// Shared frame/fallback start for sheet geometry transitions. Exactly one
+// callback commits the motion; interruption cancels both pending callbacks.
+export function scheduleWindowMotionStart(win,begin,delay=80){
+ let frame=null,timer=null,settled=false;
+ const clear=()=>{if(frame!==null){win.cancelAnimationFrame?.(frame);frame=null;}if(timer!==null){win.clearTimeout(timer);timer=null;}};
+ const start=()=>{if(settled)return;settled=true;clear();begin();};
+ if(typeof win.requestAnimationFrame==='function')frame=win.requestAnimationFrame(start);
+ if(!settled)timer=win.setTimeout(start,delay);
+ return ()=>{settled=true;clear();};
+}

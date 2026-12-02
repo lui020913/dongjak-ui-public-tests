@@ -73,3 +73,16 @@ test('partial category pages survive and incomplete feeds are reported',async()=
  assert.deepEqual(result.empty,['편의점']);
  assert.deepEqual(result.places.map(p=>p.id),['약국0','카페0','카페1']);
 });
+
+test('category pagination overlaps at most three independent requests and retains priority order',async()=>{
+ let active=0,peak=0;const pending=[];
+ const result=collectOfficialFacilityPages(['a','b','c','d'],async category=>{
+  active++;peak=Math.max(peak,active);
+  await new Promise(resolve=>pending.push({category,resolve}));
+  active--;return {ok:true,places:[{id:'shared',category},{id:category}],hasMore:false};
+ });
+ assert.deepEqual(pending.map(x=>x.category),['a','b','c']);
+ pending[2].resolve();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(pending[3].category,'d');pending[3].resolve();pending[1].resolve();pending[0].resolve();
+ const data=await result;assert.equal(peak,3);assert.deepEqual(data.places.map(p=>p.id),['shared','a','b','c','d']);assert.equal(data.places[0].category,'a');
+});
