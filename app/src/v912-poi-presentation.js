@@ -30,6 +30,12 @@ export function facilitySearchGlyph(category,kind){
  const [color,path]=GLYPHS[type]||GLYPHS.other;return {type,color,path};
 }
 export const iconName=kind=>'dj912-poi-'+kind;
+// Canonical layout fields shared by vector-tile and verified GeoJSON symbols.
+// Source-specific zoom, size, label density and priority are intentional variants.
+export function facilitySymbolLayout(){return {
+ 'icon-anchor':'center','icon-padding':5,'icon-allow-overlap':false,'icon-ignore-placement':false,'icon-optional':false,
+ 'text-font':['Noto Sans Regular','Open Sans Regular'],'text-offset':[0,1.25],'text-anchor':'top','text-optional':true,'text-allow-overlap':false
+};}
 export function registerFacilityIcons(map){
  if(typeof document==='undefined')return;
  for(const [kind,[color,path]] of Object.entries(GLYPHS)){

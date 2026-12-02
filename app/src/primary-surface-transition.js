@@ -1,3 +1,4 @@
+import {TAB_SURFACE_MOTION,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
 /** Independent full-screen presentation owner.
  * The native navigation callback remains the sole owner of application data,
  * tab selection, route reset and feature lifecycle. This module only holds
@@ -73,7 +74,7 @@ export function createPrimarySurfaceTransition({doc,win,app,replay,reduced}){
   const armWatchdog=()=>{timer=win.setTimeout(()=>{
    const now=clock();
    const stalled=Number.isFinite(now)&&now-deadline>=1000&&(previousFrame===null||now-previousFrame>=1000||lastFrameGap>=1000);
-   if(stalled&&!doc.hidden&&stillCurrent()&&elapsed<300){timer=win.setTimeout(cleanup,1500);return;}
+   if(stalled&&!doc.hidden&&stillCurrent()&&elapsed<TAB_SURFACE_MOTION.dissolve){timer=win.setTimeout(cleanup,1500);return;}
    cleanup();
   },4000);};
   const paint=now=>{
@@ -89,9 +90,9 @@ export function createPrimarySurfaceTransition({doc,win,app,replay,reduced}){
    if(previous&&previous.hidden)previous.hidden=false;
    if(previous)write(previous,{display:'flex',visibility:'visible','pointer-events':'none',...(directPair?{opacity:'1','z-index':'7000',animation:'none',transition:'none'}:{})});
    if(directPair)write(incoming,{display:'flex',visibility:'visible','z-index':'7001',animation:'none',transition:'none'});
-   if(previousFrame!==null){lastFrameGap=Math.max(0,now-previousFrame);elapsed+=Math.min(32,lastFrameGap);}
+   if(previousFrame!==null){lastFrameGap=Math.max(0,now-previousFrame);elapsed+=tabSurfaceFrameDelta(lastFrameGap,true);}
    previousFrame=now;
-   const progress=Math.min(1,elapsed/300),alpha=progress*progress*(3-2*progress);
+   const progress=tabSurfaceProgress(elapsed),alpha=tabSurfaceAlpha(progress);
    write(fade,{opacity:String(revealIncoming?alpha:1-alpha)});
    if(progress<1){raf=win.requestAnimationFrame(paint);}
    else cleanup();

@@ -3,7 +3,7 @@ import {OFFICIAL_SCHOOL_TILE_ALIASES} from './education-layer.js';
 import {normalizeFacilityCategory,facilityOsmCategory,normalizeFacilityRecord,sameFacility,verifiedFacilityLabelExpression,formerPoliceNameVariants,isFormerPoliceFacility,isUnverifiedPoliceFacility,repurposedPoliceNameVariants} from './facility-display-names.js';
 import {openPlaceDetails} from './place-details.js';
 import {installSeoulOfficialFacilities} from './seoul-official-facilities.js';
-import {registerFacilityIcons,iconName,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
+import {registerFacilityIcons,iconName,facilitySymbolLayout,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
 /** Dongjak schools, civic offices and recreation facilities from the map's
  * already downloaded OpenMapTiles 'poi' vector source. No second API request.
  * These points are only rendered inside the verified district polygon. */
@@ -71,15 +71,13 @@ export function installCivicFacilities({map,maplibregl,boundaryGeometry,app}={})
         minzoom:safety?13.8:['school','civic','park','welfare'].includes(type)?14.2:16,
         filter:civicFilter(type,boundaryGeometry),
         layout:{
+          ...facilitySymbolLayout(),
           'icon-image':iconId,
           'icon-size':['interpolate',['linear'],['zoom'],14.3,.65,16,.78,18,.90],
-          'icon-anchor':'center','icon-allow-overlap':false,'icon-ignore-placement':false,'icon-padding':5,
-          'icon-optional':false,
           'text-field':type==='park'?'':['step',['zoom'],'',safety?14.8:['school','civic','park','welfare'].includes(type)?15.2:16.2,verifiedFacilityLabelExpression(placeDisplayName)],
-          'text-font':['Noto Sans Regular','Open Sans Regular'],
           'text-size':['interpolate',['linear'],['zoom'],14.5,10.3,17,12.2],
-          'text-anchor':'top','text-offset':[0,1.25],'text-max-width':15,
-          'text-optional':true,'text-allow-overlap':false,'text-padding':3,'symbol-sort-key':safety?0:isSchool?4:3
+          'text-max-width':15,
+          'text-padding':3,'symbol-sort-key':safety?0:isSchool?4:3
         },paint:{'text-color':['case',['==',['get','class'],'school'], '#315f54','#34566c'],
           'text-halo-color':'#ffffff','text-halo-width':1.7}});
       map.on('click',layerId,event=>{

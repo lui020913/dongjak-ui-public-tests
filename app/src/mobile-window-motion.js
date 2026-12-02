@@ -28,6 +28,11 @@ export function sheetFadeOpacity(progress,opening,startOpacity){
 /** Confirmations are stationary; fade the entire overlay and backdrop together. */
 export const CONFIRM_MOTION=Object.freeze({open:200,close:180});
 export const TAB_MOTION=Object.freeze({open:145,close:105});
+// Existing full-screen tab motion policy; no new transition owner.
+export const TAB_SURFACE_MOTION=Object.freeze({contentReveal:260,mapReturn:220,dissolve:300,normalFrameCap:48,primaryFrameCap:32});
+export function tabSurfaceProgress(elapsed,duration=TAB_SURFACE_MOTION.dissolve){return Math.max(0,Math.min(1,(Number(elapsed)||0)/Math.max(1,duration)));}
+export function tabSurfaceAlpha(progress){const p=Math.max(0,Math.min(1,Number(progress)||0));return p*p*(3-2*p);}
+export function tabSurfaceFrameDelta(delta,primary=false){return Math.max(0,Math.min(primary?TAB_SURFACE_MOTION.primaryFrameCap:TAB_SURFACE_MOTION.normalFrameCap,Number(delta)||0));}
 // Keep at least two intermediate samples even when the map drops frames.
 // At normal 60/120Hz the combined 250ms target retains smooth intermediate frames.
 export function tabMotionFrameDelta(delta){return Math.max(0,Math.min(32,Number(delta)||0));}

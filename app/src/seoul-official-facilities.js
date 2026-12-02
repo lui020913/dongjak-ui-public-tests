@@ -6,7 +6,7 @@ import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFaci
 /** Official Seoul-license POIs complement the existing OSM/safety overlays. */
 import {openPlaceDetails} from './place-details.js';
 import {insideBoundary} from './dongjak-verified-data-layers.js';
-import {facilityPresentation,registerFacilityIcons,visibleFacilityFilter,installFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
+import {facilityPresentation,registerFacilityIcons,facilitySymbolLayout,visibleFacilityFilter,installFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
 
 const SOURCE='dj-seoul-official-places';
 const POINTS='dj-seoul-official-points',NAMES='dj-seoul-official-names';
@@ -93,12 +93,12 @@ export function buildLayers(map,data,groups=DEFAULT_POI_GROUPS,dark=false){
  if(map.getLayer(NAMES))map.removeLayer(NAMES);
  const filter=visibleFacilityFilter(groups);
  if(!map.getLayer(POINTS))map.addLayer({id:POINTS,type:'symbol',source:SOURCE,minzoom:14,filter,
- layout:{'icon-image':['concat','dj912-poi-',['get','icon']],'icon-size':['interpolate',['linear'],['zoom'],14.5,.62,17,.75,19,1],
- 'icon-anchor':'center','icon-padding':5,'icon-allow-overlap':false,'icon-ignore-placement':false,'symbol-sort-key':['get','priority'],
+ layout:{...facilitySymbolLayout(),'icon-image':['concat','dj912-poi-',['get','icon']],'icon-size':['interpolate',['linear'],['zoom'],14.5,.62,17,.75,19,1],
+ 'symbol-sort-key':['get','priority'],
  'text-field':['case',['==',['get','category'],'공원'],'',
     ['step',['zoom'],'',15.5,['case',['in',['get','group'],['literal',['safety','public']]],['get','name'],''],17.8,['get','name']]],
- 'text-font':['Noto Sans Regular','Open Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],16.5,11,19.5,12.5],
- 'text-offset':[0,1.25],'text-anchor':'top','text-max-width':13,'text-padding':4,'text-optional':true,'text-allow-overlap':false,'icon-optional':false},
+ 'text-size':['interpolate',['linear'],['zoom'],16.5,11,19.5,12.5],
+ 'text-max-width':13,'text-padding':4},
  paint:{'text-color':dark?'#e0eee8':'#2e5150','text-halo-color':dark?'#192e2b':'#fff','text-halo-width':1.5}});
  else{if(JSON.stringify(map.getFilter?.(POINTS))!==JSON.stringify(filter))map.setFilter(POINTS,filter);for(const [key,value] of [['text-color',dark?'#e0eee8':'#2e5150'],['text-halo-color',dark?'#192e2b':'#fff']])if(map.getPaintProperty?.(POINTS,key)!==value)map.setPaintProperty(POINTS,key,value);}
 }
