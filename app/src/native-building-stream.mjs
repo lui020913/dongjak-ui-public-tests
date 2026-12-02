@@ -68,26 +68,75 @@ export function buildingTileUrl(template,stage=0){
 export function nativeBuildingLayer(layer){
  return layer?.source==='openmaptiles'&&layer['source-layer']==='building'&&['fill','line','fill-extrusion'].includes(layer.type);
 }
-export function registerNativeBuildingProtocol(maplibre,{fetcher=fetch,partition=createNativeBuildingPartitioner(),loadBundle=fetcher===globalThis.fetch?createBuildingBundleLoader():async()=>null}={}){
- const cache=createNativeBuildingCache();
- const queue=createBuildingTileQueue(async(url,signal)=>{
+// Warm stages bypass unrelated cold work, but retain shared frame pacing. Cached buffers are
+// never transferred directly: MapLibre owns and may detach its response.
+export function registerNativeBuildingProtocol(maplibre,{fetcher=fetch,partition=createNativeBuildingPartitioner(),loadBundle=fetcher===globalThis.fetch?createBuildingBundleLoader():async()=>null,schedule=setTimeout}={}){
+ const cache=createNativeBuildingCache(),inflight=new Map();
+ const parse=url=>{
   const full=url.slice(PREFIX.length),match=full.match(/[?&]dj-building-stage=(\d+)$/),stage=Number(match?.[1]||0),raw=match?full.slice(0,match.index):full;
-  if(stage>=NATIVE_BUILDING_STAGES)throw Error('Invalid building stage');
+  if(!url.startsWith(PREFIX)||stage>=NATIVE_BUILDING_STAGES)throw Error('Invalid building stage');
   if(!/^https:\/\/tiles\.openfreemap\.org\/(?:planet|backup_planet)\/[A-Za-z0-9_-]+\/\d+\/\d+\/\d+\.pbf(?:\?.*)?$/.test(raw))throw Error('Invalid building tile');
-  const hit=cache.get(raw);if(hit)return {data:hit[stage].slice(0)};
+  return {raw,stage};
+ };
+ const load=createBuildingTileQueue(async(raw,signal)=>{
+  if(signal?.aborted)throw abortError();
+  const hit=cache.get(raw);if(hit)return hit;
   const prepared=await loadBundle(raw,signal);
   if(signal?.aborted)throw abortError();
-  if(prepared){cache.set(raw,prepared);return {data:prepared[stage].slice(0)};}
+  if(prepared){cache.set(raw,prepared);return prepared;}
   const response=await fetcher(raw,{signal,cache:'force-cache'});if(!response.ok)throw Error('Building tile HTTP '+response.status);
+  if(signal?.aborted)throw abortError();
   let bytes=new Uint8Array(await response.arrayBuffer());
+  if(signal?.aborted)throw abortError();
   if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   if(signal?.aborted)throw abortError();
   const parts=await partition(bytes,NATIVE_BUILDING_STAGES,signal);
   if(signal?.aborted)throw abortError();
-  cache.set(raw,parts);
-  return {data:parts[stage].slice(0)};
- },{concurrency:1,gap:NATIVE_BUILDING_STAGE_MS});
- maplibre.addProtocol('dj-building',(request,controller)=>queue(request.url,controller?.signal));
+  cache.set(raw,parts);return parts;
+ },{concurrency:1,gap:NATIVE_BUILDING_STAGE_MS,schedule});
+ const deliver=createBuildingTileQueue(async(job,signal)=>{
+  if(signal?.aborted)throw abortError();
+  return {data:job.parts[job.stage].slice(0)};
+ },{concurrency:1,gap:NATIVE_BUILDING_STAGE_MS,schedule});
+ // One shared cold job per exact URL; cancellation is consumer-scoped.
+ // Removing an abandoned entry before abort allows a fresh request to recover.
+ function obtain(raw,signal){
+  if(signal?.aborted)return Promise.reject(abortError());
+  const hit=cache.get(raw);if(hit)return Promise.resolve(hit);
+  let entry=inflight.get(raw);
+  if(!entry){
+   const controller=new AbortController();
+   entry={controller,users:0,settled:false,promise:null};
+   inflight.set(raw,entry);
+   const current=entry;
+   current.promise=load(raw,controller.signal).finally(()=>{
+    current.settled=true;if(inflight.get(raw)===current)inflight.delete(raw);
+   });
+   // A canceled last subscriber still leaves a handled shared rejection.
+   current.promise.catch(()=>{});
+  }
+  const current=entry;current.users++;
+  return new Promise((resolve,reject)=>{
+   let done=false;
+   const finish=(fn,value)=>{
+    if(done)return;done=true;signal?.removeEventListener('abort',abort);current.users--;
+    if(!current.users&&!current.settled){if(inflight.get(raw)===current)inflight.delete(raw);current.controller.abort();}
+    fn(value);
+   };
+   const abort=()=>finish(reject,abortError());
+   signal?.addEventListener('abort',abort,{once:true});
+   if(signal?.aborted){abort();return;}
+   current.promise.then(parts=>finish(resolve,parts),error=>finish(reject,error));
+  });
+ }
+ maplibre.addProtocol('dj-building',async(request,controller)=>{
+  const signal=controller?.signal;if(signal?.aborted)throw abortError();
+  const {raw,stage}=parse(request.url),parts=await obtain(raw,signal);
+  if(signal?.aborted)throw abortError();
+  // One paced delivery lane, separate from decode. A cached tile does not
+  // wait for an unrelated network request or partition operation.
+  return deliver({parts,stage},signal);
+ });
 }
 export function isolateNativeBuildingTiles(map,{visibleGeometryOnly=false}={}){
  const style=map.getStyle?.(),source=map.getSource?.('openmaptiles');
