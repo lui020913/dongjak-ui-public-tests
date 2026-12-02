@@ -119,6 +119,26 @@ jobs:
                       lines.append('Production history: source='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'unknown')+'; status='+ (stage if stage in ['success','failure','active','idle','canceled','skipped'] else 'unknown'))
               except Exception:
                   lines.append('Production deployment history unavailable')
+          if token and account:
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/dongjak-walk-safety-preview',headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      project=json.load(response).get('result',{})
+                  active=project.get('canonical_deployment') or {}
+                  sha=str(active.get('deployment_trigger',{}).get('metadata',{}).get('commit_hash',''))
+                  import re
+                  lines.append('Canonical Production source: '+(sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'unknown'))
+                  for label,host in [('Production','dongjak-walk-safety-preview.pages.dev')]+[( 'canonical deployment',str(active.get('url','')).removeprefix('https://').rstrip('/'))]:
+                      if not re.fullmatch(r'(?:[a-z0-9-]+\\.)*dongjak-walk-safety-preview\\.pages\\.dev',host): continue
+                      try:
+                          with opener.open('https://'+host+'/release-source.json',timeout=15) as res:
+                              lines.append(label+' marker HTTP '+str(res.status)+'; JSON='+str('application/json' in res.headers.get('Content-Type','')))
+                      except urllib.error.HTTPError as e:
+                          lines.append(label+' marker HTTP '+str(e.code)+'; Access redirect='+str('/cdn-cgi/access/' in e.headers.get('Location','') or '.cloudflareaccess.com' in e.headers.get('Location','')))
+                      except Exception:
+                          lines.append(label+' marker unavailable')
+              except Exception:
+                  lines.append('Canonical deployment metadata unavailable')
           result='\n'.join(lines)
           print(result)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f: f.write(result+'\n')
