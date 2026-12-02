@@ -13,9 +13,13 @@
         "app/src/style.css",
         "app/src/button-material.css",
         "app/src/theme-contract.css",
-        "app/src/theme-contract.js"
+        "app/src/theme-contract.js",
+        "app/src/runtime-linked-before-pretendard.css",
+        "app/src/runtime-linked-after-pretendard-before-local-font.css",
+        "app/src/runtime-linked-after-local-font.css",
+        "app/src/runtime-style-manifest.json"
       ],
-      "rule": "Canonical theme-contract CSS owns final semantic palette; legacy custom properties reference it with existing fallback values. Preserve approved styles; remaining CSS cascade needs audit before removal."
+      "rule": "Canonical theme-contract CSS remains the semantic token owner. The 69 HTML-linked local stylesheets are represented by runtime-style-manifest.json: five platform first-paint sheets and the local font remain direct links; the remaining 63 source sheets are loaded through three order-preserving Vite CSS aggregates split around the external Pretendard and local-font boundaries. Source declarations are retained until behavior-level CSS ownership migration proves a safe replacement; no style rules are deleted by this bundling change."
     },
     {
       "domain": "navigation.tabs.sheets.input.motion",

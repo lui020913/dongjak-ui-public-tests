@@ -33,7 +33,7 @@ export const MOBILE_FLOATING_SHEETS=Object.freeze([
   ['dj-mobile-utilities','.dj856-more-edge-drag','#dj-mobile-utilities-close','.dj854-more-head'],
   /* Weather card is fixed-size and must not register any drag/expand handler. */
 ]);
-const EXPANDABLE_SHEETS=new Set(['route-panel','participation-panel','news-panel','mine-panel','admin-dong-picker','transport-sheet','dj-mobile-utilities','map-gesture-guide','map-safety-controls','map-advanced-controls','detail-sheet','entry-sheet','pza-road-sheet','night-visibility-float','road-width-legend','ped-tools-panel','dj854-weather-sheet']);
+const EXPANDABLE_SHEETS=new Set(['route-panel','participation-panel','news-panel','mine-panel','admin-dong-picker','transport-sheet','dj-mobile-utilities','map-gesture-guide','map-safety-controls','map-advanced-controls','detail-sheet','entry-sheet','pza-road-sheet','night-visibility-float','road-width-legend','ped-tools-panel']);
 const INTERACTIVE='button,a,input,textarea,select,label,summary,[role="button"],[contenteditable="true"]';
 const NESTED_HEADERS=[
  ['#version-history-modal .version-history-dialog','.version-history-head','#version-history-close'],

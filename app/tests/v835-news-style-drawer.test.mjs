@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const html=read('index.html');
 const css=read('src/v835-news-style-drawer.css');
@@ -41,5 +42,5 @@ test('existing controllers target new shared header without replacing native pan
  assert.match(read('src/v834-my-info.js'),/\.dj-sheet-chrome, \.page-heading/);
  assert.match(read('src/v815-map-product.js'),/:scope > \.dj836-sheet-body/);
  assert.match(read('src/v815-map-product.js'),/mineBody\?\.appendChild\(myBox\)/);
- assert.match(html,/href="\/src\/v835-news-style-drawer.css"/);
+ assert.ok(hasRuntimeStylesheet(html,'v835-news-style-drawer.css'));
 });

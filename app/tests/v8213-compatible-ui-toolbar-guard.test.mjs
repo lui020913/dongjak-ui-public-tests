@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const toolbar=read('src/v831-swipe-feature-toolbar.js');
 const core=read('src/dj-v8212-sheet-controller.js');
@@ -10,7 +11,7 @@ const sheetCss=read('src/v832-priority-feature-toolbar.css');
 test('v8.2.13 retains first-paint shortcut styles and enforces one horizontal row',()=>{
   const html=read('index.html');
   for(const filename of ['v831-swipe-feature-toolbar.css','v832-priority-feature-toolbar.css']){
-    assert.ok(html.includes('href="/src/'+filename+'"'),filename);
+    assert.ok(hasRuntimeStylesheet(html,filename),filename);
     assert.equal(toolbar.includes("import './"+filename+"';"),false,filename);
   }
   assert.match(toolbar,/export function enforcePriorityToolbarSingleRow/);

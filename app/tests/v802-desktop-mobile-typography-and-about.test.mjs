@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RENUMBERED_VERSION_HISTORY} from '../src/version-history.js';
+import {hasRuntimeStylesheet} from './helpers/runtime-stylesheets.mjs';
 const read = name => readFileSync(new URL('../'+name, import.meta.url),'utf8');
 
 test('v8.0.3 preserves the TOPIS and S-DOT optional endpoints and data source files',()=>{
@@ -53,7 +54,7 @@ test('mobile type icon separates the two syllables and mobile sheets have a real
 
 test('new CSS and module are loaded last without disturbing the core map entry point',()=>{
   const html=read('index.html');
-  assert.match(html,/href="\/src\/v802-ui-polish\.css"/);
+  assert.ok(hasRuntimeStylesheet(html,'v802-ui-polish.css'));
   assert.match(html,/src="\/src\/v806-unified-ui\.js"/);
   assert.doesNotMatch(html,/src="\/src\/v802-panel-motion\.js"/);
   assert.match(read('src/v806-unified-ui.js'),/win\.DongjakWindowMotion=\{/);
