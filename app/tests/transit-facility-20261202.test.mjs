@@ -19,12 +19,12 @@ test('rail display bridge retains verified vertices and stays within a short loc
  const bridge=display.features.find(f=>f.properties.displayGap);assert.ok(bridge);assert.equal(bridge.properties.schematic,true);
  assert.deepEqual(bridge.geometry.coordinates[0],raw.features[0].geometry.coordinates[1]);assert.deepEqual(bridge.geometry.coordinates.at(-1),raw.features[1].geometry.coordinates[0]);assert.ok(bridge.geometry.coordinates.length>2);
 });
-test('ordinary facility details retain fixed rows, truthful missing values, and only necessary safety notices',()=>{
+test('ordinary facility details hide unverified rows, truthful missing values, and only necessary safety notices',()=>{
  const s=readFileSync(new URL('../src/place-details.js',import.meta.url),'utf8');
  assert.doesNotMatch(s,/조회 지연|등록된 전화번호 없음|AI 설명 내용이 없습니다|카카오맵 시설정보 조회/);
  assert.match(s,/phone=p\.phone\|\|liveFacts\?\.phone\|\|''/);
  assert.match(s,/textContent=value\|\|'미확인'/);
- assert.match(s,/show\(addressRow,true\);show\(phoneRow,true\);show\(siteRow,true\)/);
+ assert.match(s,/show\(addressRow,Boolean\(address\)\);show\(phoneRow,Boolean\(phone\)\);show\(siteRow,Boolean\(p.website\)\)/);
  assert.match(s,/if\(!layerContent&&policeNotice\)/);
  assert.doesNotMatch(s,/void loadExplanation\(|AI 시설 안내/);
  assert.match(s,/facilityFallbackDescription\(p\.name,p\.type\)/);
