@@ -1,0 +1,131 @@
+name: Dongjak open places pilot identity verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/open-places-pilot-verification.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: public-cloudflare-production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 58b7b3e74b54cd31cc6b62b5c2a0be0b05c84db5
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-review-queue
+          run-id: 46829904501
+          github-token: ${{ github.token }}
+          path: review
+      - name: Cross-check locally verified directory aliases
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {verifiedPlaceRecord} from './app/src/verified-place-directory.js';
+          const rows=readFileSync('review/priority_new_review.jsonl','utf8').trim().split('\n').map(JSON.parse);
+          const result=rows.map(r=>({id:r.overture_id,record:verifiedPlaceRecord(r.name)}));
+          writeFileSync('directory-check.json',JSON.stringify(result));
+          JS
+      - name: Recheck 45 priority records against independent official sources (read only)
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,unicodedata,math,datetime,collections,urllib.request,shutil
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          src=Path('review');out=Path('pilot');out.mkdir()
+          def load(name):return [json.loads(x) for x in (src/name).read_text().splitlines()]
+          new=load('priority_new_review.jsonl');contact=load('official_contact_review.jsonl')
+          assert len(new)==36 and len(contact)==9 and len({r['overture_id'] for r in new+contact})==45
+          directory={x['id']:x['record'] for x in json.loads(Path('directory-check.json').read_text())}
+          account=os.environ['CF_ACCOUNT'];token=os.environ['D1_TOKEN'];assert account and token
+          endpoint='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def read(sql,params=[]):
+              assert sql.lstrip().upper().startswith('SELECT ')
+              req=urllib.request.Request(endpoint,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as res:p=json.load(res)
+              except Exception:raise RuntimeError('D1 read failed') from None
+              assert p.get('success')
+              return p['result'][0]['results']
+          status_sql='SELECT source_id,status,last_success,last_attempt FROM seoul_facility_sync ORDER BY source_id'
+          sync=read(status_sql); now=datetime.datetime.now(datetime.timezone.utc)
+          fresh=set()
+          for s in sync:
+              try:
+                  age=(now-datetime.datetime.fromisoformat(s['last_success'].replace('Z','+00:00'))).total_seconds()
+                  if s['status']=='ok' and 0<=age<=72*3600:fresh.add(s['source_id'])
+              except (TypeError,ValueError,AttributeError):pass
+          def load_table(table,fields):
+              total=read('SELECT count(*) AS n FROM '+table)[0]['n'];assert 0<=total<=50000
+              rows=[]
+              for off in range(0,total,1000):rows+=read('SELECT '+fields+' FROM '+table+' ORDER BY id LIMIT 1000 OFFSET ?',[off])
+              assert len(rows)==total
+              return rows
+          active=load_table('seoul_facilities','id,source_id,name,category,lng,lat,address,phone,website')
+          closed=load_table('seoul_facility_closed','id,source_id,name,category,lng,lat,address')
+          assert read(status_sql)==sync
+          def norm(s):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(s or '')).lower())
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if re.fullmatch(r'0\d{8,10}',n) else ''
+          def road(s):
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',str(s or ''))
+              return (m.group(1),m.group(2)) if m else None
+          def dist(a,b):return math.hypot((float(a['lng'])-float(b['lng']))*88300,(float(a['lat'])-float(b['lat']))*111320)
+          def category(c):
+              if c=='pharmacy':return '약국'
+              if c=='hospital':return '병원'
+              if c=='convenience_store':return '편의점'
+              if c=='bakery':return '제과점'
+              if c in {'dental_clinic','general_dentistry','doctors_office','dermatology','internal_medicine','orthopedics','ear_nose_and_throat','family_practice','obstetrics_and_gynecology','plastic_and_reconstructive_surgery','outpatient_care_facility'}:return '의원'
+              return ''
+          stats=collections.Counter();result=[]
+          for r in new+contact:
+              n=norm(r['name']);p=phone(r['phone']);a=road(r['address']);c=category(r['category'])
+              nearest=[b for b in active if dist(r,b)<=80 and (norm(b['name'])==n or (p and p==phone(b['phone'])) or (a and a==road(b['address'])))]
+              # Match requires independent corroboration, not merely one field or proximity.
+              exact=[b for b in nearest if c and b['category']==c and b['source_id'] in fresh and norm(b['name'])==n and a and a==road(b['address']) and dist(r,b)<=15 and not (p and phone(b['phone']) and p!=phone(b['phone']))]
+              closure=[b for b in closed if c and b['category']==c and b['source_id'] in fresh and norm(b['name'])==n and a and a==road(b['address']) and dist(r,b)<=15]
+              d=directory.get(r['overture_id'])
+              directory_match=bool(d and a and a==road(d.get('address')) and not (p and phone(d.get('phone')) and p!=phone(d.get('phone'))))
+              website=bool(r.get('website'))
+              if closure and not exact:label='closure_conflict'
+              elif directory_match:label='existing_verified_directory'
+              elif len(exact)==1:
+                  b=exact[0]
+                  label='contact_evidence_review' if (p and not phone(b['phone'])) or (website and not b['website']) else 'already_complete'
+              elif len(exact)>1:label='ambiguous_official_match'
+              elif nearest:label='existing_identity_conflict_review'
+              elif d:label='directory_address_recheck'
+              else:label='independent_source_required'
+              stats[label]+=1
+              # No protected registry values or IDs are exposed in downloadable outputs.
+              result.append({**r,'pilot_status':label,'official_match_count':len(exact),'nearby_candidate_count':len(nearest),'official_closure_match_count':len(closure),'directory_address_corroborated':directory_match,'approved_for_import':False})
+              print(json.dumps({'name':r['name'],'category':r['category'],'result':label},ensure_ascii=False))
+          assert len(result)==45
+          with (out/'pilot-review.jsonl').open('w',encoding='utf-8') as f:
+              for r in result:f.write(json.dumps(r,ensure_ascii=False)+'\n')
+          summary={'total':45,'new_candidates':36,'contact_candidates':9,'counts':dict(stats),'fresh_sources':sorted(fresh),'approved_for_import':0,'note':'Exact name, category, road/building number, <=15m, fresh source and no conflicting phone required. Directory name and address may confirm an existing record, not a new place. External phone and website contents are not verified merely by matching identity. No production writes.'}
+          (out/'pilot-summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          shutil.copytree(src/'licenses',out/'licenses')
+          shutil.copy(src/'SOURCE-README.txt',out/'SOURCE-README.txt')
+          (out/'README.txt').write_text('Overture-derived research candidates; changed by additional independent identity cross-checks on 2026-12-02. No official registry records or identifiers included. Keep source licenses and notices. Not authorized for operational import.\n')
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-pilot-review
+          path: pilot/
+          retention-days: 90
+          if-no-files-found: error
