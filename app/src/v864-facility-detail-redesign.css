@@ -217,3 +217,15 @@
 
 /* Night analysis owns a clear map view: never apply the perspective screen blur while active. */
 
+
+/* Unified ordinary facility facts: missing data is neutral, not a separate card. */
+html body #app#app#app#app #map .dj-place-detail-popup .dj-place-row.dj-place-fact-missing strong{
+  color:var(--dj800-muted,#6c8378)!important;font-weight:500!important;
+}
+html body #app#app#app#app #map .dj-place-detail-popup a.dj-place-map-link{
+  display:flex!important;align-items:center!important;justify-content:flex-end!important;
+  width:auto!important;min-height:28px!important;height:auto!important;margin:2px 0 0!important;
+  padding:4px 0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:transparent!important;color:var(--dj800-accent,#168873)!important;
+  font-size:12px!important;font-weight:650!important;text-decoration:underline!important;
+}

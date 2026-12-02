@@ -44,11 +44,11 @@ test('point labels stay on terrain at 3D pitch, while path labels are untouched'
  }finally{globalThis.requestAnimationFrame=old;}
 });
 
-test('phone dial action absent, and AI explanation remains a secure on-demand server call',()=>{
+test('phone dial action and generic AI card absent; secure server AI endpoint remains',()=>{
  const details=read('src/place-details.js');
  assert.doesNotMatch(details,/전화 걸기|tel:\$/);
- assert.match(details,/AI 설명/);
- assert.match(details,/\/api\/place-insight/);
+ assert.doesNotMatch(details,/AI 설명|\/api\/place-insight/);
+ assert.match(details,/시설 이용 안내/);
  const vite=read('vite.config.js');
  assert.match(vite,/onRequestPost/);
  assert.match(vite,/\/api\/place-insight/);
