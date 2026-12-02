@@ -1,0 +1,99 @@
+name: 45fps actual map gesture paired QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/map-gesture-45fps.yml','app/tests/map-gesture-45fps-research.mjs','app/tests/map-gesture-45fps-aggregate.mjs']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/map-gesture-45fps-20261202'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        round: [1, 2, 3]
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      BASELINE_SHA: 9ab17a0aa684b41372aed0058c1d70ecf83b4443
+      CANDIDATE_SHA: deb17d16fbae5e89fce5b52722e57d9556d851e9
+      GESTURE_ENGINE: ${{ matrix.engine }}
+      GESTURE_ROUND: ${{ matrix.round }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ab17a0aa684b41372aed0058c1d70ecf83b4443
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: deb17d16fbae5e89fce5b52722e57d9556d851e9
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build pinned exact revisions with QA-only camera access
+        run: |
+          set -eu
+          for variant in baseline candidate; do
+            cd "$GITHUB_WORKSPACE/$variant/app"
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='src/main.js',a='installSolidMapLines(map);',s=readFileSync(p,'utf8');
+          if(s.split(a).length!==2)throw Error('QA anchor drift');
+          writeFileSync(p,"import {installRenderWorkProbe as qaWorkProbe} from './render-work-probe.mjs';\n"+s.replace(a,'globalThis.__qaMap=map;globalThis.__qaMakeWorkProbe=()=>qaWorkProbe(map);'+a));
+          NODE
+            npm ci --no-audit --no-fund
+            npm run build
+          done
+          cd "$GITHUB_WORKSPACE/candidate/app"
+          npx playwright install --with-deps "${GESTURE_ENGINE}"
+          cp "$GITHUB_WORKSPACE/app/tests/map-gesture-45fps-research.mjs" tests/
+      - name: Matched pan, zoom, pitch, rotate, 3D pan comparison
+        working-directory: candidate/app
+        run: |
+          set -eu
+          (cd "$GITHUB_WORKSPACE/baseline/app" && npx vite preview --host 127.0.0.1 --port 4195 --strictPort) >/tmp/gesture-base.log 2>&1 &
+          (npx vite preview --host 127.0.0.1 --port 4196 --strictPort) >/tmp/gesture-candidate.log 2>&1 &
+          for port in 4195 4196; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          BASELINE_URL=http://127.0.0.1:4195 CANDIDATE_URL=http://127.0.0.1:4196 node tests/map-gesture-45fps-research.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gesture-45fps-${{ matrix.engine }}-${{ matrix.round }}
+          path: candidate/app/audit-map-gesture-output/
+          retention-days: 7
+  aggregate:
+    needs: compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gesture-45fps-*
+          path: gesture-input
+      - name: Validate all six shards and original global non-regression criteria
+        run: node app/tests/map-gesture-45fps-aggregate.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gesture-aggregate
+          path: gesture-aggregate/
+          retention-days: 7
