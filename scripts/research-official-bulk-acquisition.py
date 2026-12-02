@@ -1,0 +1,159 @@
+"""Read-only public registry acquisition; never writes to a production database."""
+import csv
+import hashlib
+import io
+import json
+import re
+import sys
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+BASE = "https://www.data.go.kr"
+SOURCES = {
+    "school": ("15021148", "standard", ("학교ID", "학교명", "학교급구분", "운영상태", "소재지도로명주소", "위도", "경도")),
+    "postal": ("15070368", "fileData", ("우체국명", "주소(도로명)", "전화번호")),
+    "medical": ("15051059", "fileData", ("요양기관명", "주소")),
+}
+LIMIT = 80 * 1024 * 1024
+
+class OfficialOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlsplit(newurl)
+        if parsed.scheme != "https" or parsed.hostname not in {"www.data.go.kr", "data.go.kr"}:
+            raise ValueError("redirect outside approved portal")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def fetch(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname not in {"www.data.go.kr", "data.go.kr"}:
+        raise ValueError("unapproved origin")
+    opener = urllib.request.build_opener(OfficialOnly())
+    req = urllib.request.Request(url, headers={"User-Agent": "Dongjak-public-data-research/1.0", "Referer": BASE + "/"})
+    with opener.open(req, timeout=60) as response:
+        data = response.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise ValueError("download limit exceeded")
+    return data
+
+def parse_csv(raw, required):
+    for encoding in ("utf-8-sig", "cp949"):
+        try:
+            reader = csv.DictReader(io.StringIO(raw.decode(encoding)))
+            if not reader.fieldnames:
+                continue
+            reader.fieldnames = [x.strip() for x in reader.fieldnames]
+            if not set(required).issubset(reader.fieldnames):
+                continue
+            rows = list(reader)
+            if not rows or any(None in row for row in rows):
+                raise ValueError("empty or malformed CSV")
+            return rows
+        except UnicodeError:
+            continue
+    raise ValueError("official CSV schema not recognized")
+
+def dongjak(address):
+    return bool(re.match(r"^\s*(서울특별시|서울시|서울)\s+동작구(?:\s|$)", address or ""))
+
+def select_rows(kind, rows):
+    address_field = {"school": "소재지도로명주소", "postal": "주소(도로명)", "medical": "주소"}[kind]
+    selected = []
+    for row in rows:
+        address = (row.get(address_field) or "").strip()
+        if kind == "school" and not address:
+            address = (row.get("소재지지번주소") or "").strip()
+        if not dongjak(address):
+            continue
+        if kind == "school":
+            if row.get("운영상태", "").strip() != "운영":
+                continue
+            try:
+                lat, lng = float(row["위도"]), float(row["경도"])
+            except (TypeError, ValueError):
+                continue
+            if not (37.44 <= lat <= 37.54 and 126.89 <= lng <= 127.01):
+                continue
+            if not row["학교ID"].strip() or not row["학교명"].strip():
+                continue
+        selected.append(row)
+    if not selected:
+        raise ValueError("no Dongjak records; do not treat as an empty authoritative registry")
+    if kind == "school":
+        ids = [r["학교ID"] for r in selected]
+        if len(set(ids)) != len(ids):
+            raise ValueError("duplicate school identifiers")
+    return selected
+
+def discover(page):
+    # Only portal-origin official file attachment references, never arbitrary links.
+    html = page.decode("utf-8", errors="replace")
+    pairs = re.findall(r"""(?:fn_fileDownload|fileDownload)\s*\(\s*['"](FILE_[A-Za-z0-9_-]+)['"]\s*,\s*['"]?(\d+)['"]?""", html, flags=re.I)
+    pairs += re.findall(r"atchFileId=(FILE_[A-Za-z0-9_-]+)(?:&amp;|&)fileDetailSn=(\d+)", html, flags=re.I)
+    return [BASE + "/cmm/cmm/fileDownload.do?" + urllib.parse.urlencode({"atchFileId": a, "fileDetailSn": b}) for a, b in list(dict.fromkeys(pairs))[:3]]
+
+def run(output):
+    output.mkdir(parents=True, exist_ok=True)
+    report = {"time_utc": datetime.now(timezone.utc).isoformat(), "production_writes": False, "sources": {}}
+    for kind, (dataset, family, required) in SOURCES.items():
+        page = f"{BASE}/data/{dataset}/{family}.do"
+        result = {"dataset": dataset, "catalog": page, "status": "blocked", "errors": []}
+        report["sources"][kind] = result
+        urls = [f"{BASE}/download/{dataset}/standard.do?dataType=csv"] if family == "standard" else []
+        try:
+            urls += discover(fetch(page))
+        except Exception as exc:
+            result["errors"].append("catalog: " + type(exc).__name__)
+        for url in dict.fromkeys(urls):
+            try:
+                raw = fetch(url)
+                rows = parse_csv(raw, required)
+                # A complete nationwide source should contain many more than the local district.
+                if len(rows) < 1000:
+                    raise ValueError("nationwide file unexpectedly small")
+                local = select_rows(kind, rows)
+                fields = list(local[0])
+                with (output / f"{kind}-dongjak-candidates.csv").open("w", encoding="utf-8-sig", newline="") as f:
+                    writer = csv.DictWriter(f, fieldnames=fields)
+                    writer.writeheader()
+                    writer.writerows(local)
+                result.update(status="acquired_candidates", national_rows=len(rows), district_rows=len(local), sha256=hashlib.sha256(raw).hexdigest(), source_url=url)
+                if kind == "postal":
+                    result["caution"] = "Registry may include suspended offices and lacks coordinates. Not approved for publication."
+                if kind == "medical":
+                    result["caution"] = "Quarterly extract; not proof of current operating status."
+                break
+            except Exception as exc:
+                result["errors"].append(type(exc).__name__ + ": " + (str(exc) if isinstance(exc, ValueError) else "request failed"))
+        if not urls:
+            result["errors"].append("no supported direct attachment link discovered")
+    (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if any(x["status"] == "acquired_candidates" for x in report["sources"].values()) else 1
+
+def selftest():
+    school = {"학교ID":"a", "학교명":"테스트중학교", "학교급구분":"중학교", "운영상태":"운영", "소재지도로명주소":"서울특별시 동작구 상도로 1", "위도":"37.50", "경도":"126.94"}
+    assert dongjak(school["소재지도로명주소"])
+    assert not dongjak("서울특별시 관악구 동작구길 1")
+    assert select_rows("school", [school, dict(school, 운영상태="폐교")]) == [school]
+    try:
+        select_rows("school", [school, school])
+        raise AssertionError("duplicate accepted")
+    except ValueError:
+        pass
+    for encoding in ("utf-8-sig", "cp949"):
+        f = io.StringIO()
+        w = csv.DictWriter(f, fieldnames=list(school))
+        w.writeheader()
+        w.writerow(school)
+        assert parse_csv(f.getvalue().encode(encoding), SOURCES["school"][2]) == [school]
+    assert discover(b"fn_fileDownload('FILE_123','1')") == [BASE + "/cmm/cmm/fileDownload.do?atchFileId=FILE_123&fileDetailSn=1"]
+    assert discover(b'<html>no file</html>') == []
+    print("official bulk acquisition fixtures passed")
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
+    else:
+        sys.exit(run(Path(sys.argv[1])))
