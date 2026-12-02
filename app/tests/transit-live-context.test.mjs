@@ -79,3 +79,33 @@ test('later request receipt cannot regress the provider observation for a vehicl
  store.accept(payload('2026-12-01T10:19:20Z','2026-12-01T10:19:00Z',4));
  assert.equal(store.read('bus','100100752').rows[0].sectionOrder,5);
 });
+
+test('follow-mode sparse route snapshots retain public route number, color and new coordinates for every bus',async()=>{
+ const {busArtCategory,busArtColor,busRouteRoofLabel}=await import('../src/live-bus-art.js');
+ const {busToFeatures}=await import('../src/features/liveTransit/normalize.js');
+ let now=Date.parse('2026-12-02T08:18:00Z');
+ const store=createLiveObservationStore({now:()=>now});
+ const id='100100029',other='100100752',stamp=()=>new Date(now).toISOString();
+ const bus=(id,routeId,routeName,routeType,longitude=126.94)=>({id,routeId,routeName,routeType,longitude,latitude:37.51,observedAt:stamp()});
+ const accept=(route,rows)=>store.accept({ok:true,observations:{bus:{[route]:stamp()}},bus:rows});
+ accept(id,[bus('bus:1',id,'150','3'),bus('bus:2',id,'150','3')]);
+ accept(other,[bus('bus:4',other,'5517','4')]);
+ now+=12000;
+ const next=accept(id,[bus('bus:1',id,id,'',126.941),bus('bus:2',id,'','',126.942),bus('bus:3',id,id,'',126.943)]);
+ assert.equal(next.bus.length,3);
+ assert.ok(next.bus.every(r=>r.routeName==='150'&&r.routeType==='3'));
+ assert.equal(next.bus[0].longitude,126.941);
+ assert.equal(store.read('bus',other).rows[0].routeName,'5517');
+ const features=busToFeatures(next.bus,{},now);
+ assert.ok(features.every(f=>f.properties.name==='150'&&f.properties.color===busArtColor(busArtCategory('150','3'))));
+ assert.ok(features.every(f=>busRouteRoofLabel(f.properties.name)==='150'));
+ now+=12000;accept(id,[]);now+=12000;
+ assert.equal(accept(id,[bus('bus:5',id,id,'')]).bus[0].routeName,'150');
+ const unknown=busToFeatures([bus('bus:6','100100030','100100030','')],{},now)[0];
+ assert.equal(unknown.properties.name,'버스');assert.equal(busRouteRoofLabel(unknown.properties.name),'');
+});
+test('verified route metadata survives context clearing and never leaks to another route',()=>{
+ const id='100100028';setLiveBusContext([{routeId:id,route:'5517',routeType:'4'}]);setLiveBusContext([]);
+ assert.equal(decorateContextBus({id:'bus:x',routeId:id,routeName:id}).routeName,'5517');
+ assert.equal(decorateContextBus({id:'bus:x',routeId:'100100027',routeName:'100100027'}).routeName,'100100027');
+});
