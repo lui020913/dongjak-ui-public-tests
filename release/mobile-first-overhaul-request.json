@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.343",
+  "application_version": "9.2.344",
   "public_work_branch": "main",
   "purpose": "Deploy merged PR #746 and PR #747 with the live-service hotfixes: parse Seoul bus WGS84 and GRS80/TM coordinates, restore actual vehicle markers, snap live bus markers to visible road geometry, keep recent genuine observations during short feed interruptions, suppress the rotating TIP while a transit detail dock is open, and resolve Kakao Local place links/details from opened facility sheets. Owner explicitly requests direct Production deployment: skip Preview and all pre-release UI/GIS/regression QA. Keep exact-source build provenance, release metadata integrity, protected Production approval, monotonic-version guard, Cloudflare binding checks, post-deploy version/transport/facility/Kakao health checks and guarded rollback.",
-  "attempt": 596,
+  "attempt": 597,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
