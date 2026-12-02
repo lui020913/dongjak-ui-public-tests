@@ -24,3 +24,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-architecture-delta.mjs "$BASE" "$HEAD_SHA"
+      - name: Inventory current architecture and runtime entrypoints
+        run: node scripts/audit-canonical-architecture.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canonical-architecture-inventory
+          path: architecture-report/inventory.json
+          if-no-files-found: error
+          retention-days: 30
