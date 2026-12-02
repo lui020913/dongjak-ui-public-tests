@@ -1,5 +1,6 @@
 // Data and identity only. All ordinary school rendering is owned by the shared
 // native facility symbol system; universities are owned by featured-place-labels.
+import {IMPORTANT_PLACES} from './important-place-click.js';
 import {koreanOSMName} from './korean-labels.js';
 import {OFFICIAL_SCHOOL_SNAPSHOT} from './official-school-points.mjs';
 
@@ -72,14 +73,7 @@ export function mergeSchoolFacilities(rows=[],isDongjak=()=>true){
 }
 
 // Shared location records used by search and pedestrian routing, not map marker constructors.
-export const DONGJAK_UNIVERSITIES = [
-  {id:'university-cau',name:'중앙대학교',lng:126.95676,lat:37.50439,
-    address:'서울특별시 동작구 흑석로 84',note:'서울캠퍼스 중심부 대표 위치 · OpenStreetMap 대학 부지',kind:'university'},
-  {id:'university-ssu',name:'숭실대학교',lng:126.9551579174,lat:37.4964289689,
-    address:'서울특별시 동작구 상도로 369',note:'서울캠퍼스 대표 위치',kind:'university'},
-  {id:'university-chongshin',name:'총신대학교',lng:126.9667631083,lat:37.4879290071,
-    address:'서울특별시 동작구 사당로 143',note:'사당캠퍼스 대표 위치',kind:'university'}
-];
+export const DONGJAK_UNIVERSITIES=IMPORTANT_PLACES.filter(p=>p.type==='대학교').map((p,i)=>({...p,id:['university-cau','university-ssu','university-chongshin'][i],kind:'university',note:'지도 내 캠퍼스 대표 위치'}));
 
 export function normalizeEducationFeatures(elements=[],isDongjak=()=>true){
   const result=[];
