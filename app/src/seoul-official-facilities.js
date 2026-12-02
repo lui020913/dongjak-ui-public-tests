@@ -1,4 +1,4 @@
-import {schoolFacilityRecords,mergeSchoolFacilities} from './education-layer.js';
+import {schoolFacilityRecords,mergeSchoolFacilities,officialSchoolByName} from './education-layer.js';
 import {matchOfficialFacility, freshOfficialSource,officialCategory} from './official-facility-identity.mjs';
 import {closureFilter,rememberFacilityClosureEvidence} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
@@ -141,7 +141,8 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  }}catch(error){if(error?.name==='AbortError')throw error;}
  const seen=new Set(),results=[];
  for(const rawPlace of [...official,...cached]){
-   const place=normalizeFacilityRecord(rawPlace);
+   const canonical=rawPlace.category==='학교'?officialSchoolByName(rawPlace.name):null;
+   const place=normalizeFacilityRecord(canonical||rawPlace);
    if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;
    const id=String(place.id||`${place.name}:${place.lng}:${place.lat}`);
    if(seen.has(id)||results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place)))continue;seen.add(id);results.push(place);
@@ -149,7 +150,7 @@ export async function queryOfficialPlaces(query,{signal,fetcher=fetch,remoteFall
  // A remote fallback complements current-viewport cache, even when D1 is unavailable.
  if(remoteFallback&&results.length<7){try{
    const remote=await searchOsmGeneralFacilities(term,{signal,fetcher});
-   for(const rawPlace of remote){const place=normalizeFacilityRecord(rawPlace);if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;if(!seen.has(place.id)&&!results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place))){seen.add(place.id);results.push(place);}}
+   for(const rawPlace of remote){const canonical=rawPlace.category==='학교'?officialSchoolByName(rawPlace.name):null;const place=normalizeFacilityRecord(canonical||rawPlace);if(isUnavailableFacility(rawPlace)||isUnavailableFacility(place))continue;if(!seen.has(place.id)&&!results.some(p=>sameFacility(p,place)||sameFacilityContact(p,place))){seen.add(place.id);results.push(place);}}
  }catch(error){if(error?.name==='AbortError')throw error;}}
  return results.slice(0,60);
 }
