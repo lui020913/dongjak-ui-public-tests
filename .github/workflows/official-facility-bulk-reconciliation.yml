@@ -1,0 +1,54 @@
+name: Official facility bulk reconciliation (read only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/research-official-facility-reconciliation.py'
+      - '.github/workflows/official-facility-bulk-reconciliation.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: official-bulk-facility-acquisition
+          run-id: 46835789586
+          github-token: ${{ github.token }}
+          path: official
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-bulk-facility-integration
+          run-id: 46831549367
+          github-token: ${{ github.token }}
+          path: overture
+      - name: Download bounded Seoul OSM public snapshot
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python3 -m pip install 'osmium>=4,<5' 'shapely>=2,<3'
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 90 --max-filesize 60000000 https://tiles.osm.kr/download/seoul-non-military.osm.pbf -o seoul.osm.pbf
+          sha256sum seoul.osm.pbf > osm-source.sha256
+          osmium extract -b 126.89,37.44,127.01,37.54 -s complete_ways seoul.osm.pbf -o local.osm.pbf
+          osmium tags-filter local.osm.pbf nw/amenity nw/healthcare nw/shop nw/office -o local-places.osm.pbf
+      - name: Classify exact, ambiguous and unmatched official candidates
+        run: python3 scripts/research-official-facility-reconciliation.py
+      - name: Preserve evidence and license notices
+        run: |
+          cp osm-source.sha256 reconciliation/
+          cp official/report.json reconciliation/acquisition-report.json
+          cp -r overture/licenses reconciliation/
+          cp overture/SOURCE-README.txt reconciliation/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-facility-reconciliation
+          path: reconciliation/
+          retention-days: 30
+          if-no-files-found: warn
