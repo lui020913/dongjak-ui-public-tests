@@ -105,3 +105,19 @@ test('auto lookup rechecks independent facts after capability check and preserve
  }});
  assert.equal(link,'https://place.map.kakao.com/123');
 });
+
+test('conservative nearby clinic and postal variants match only with category and unique identity',()=>{
+ const clinic={...q,name:'프라임피부과',type:'의원'};
+ const candidate={...doc,place_name:'프라임의원',category_name:'의료,건강 > 병원 > 의원',x:String(q.lng+0.0001)};
+ assert.equal(matchKakaoFacility([candidate],clinic)?.phone,doc.phone);
+ assert.equal(matchKakaoFacility([candidate],{...clinic,type:'카페'}),null);
+ assert.equal(matchKakaoFacility([{...candidate,category_name:'음식점'}],clinic),null);
+ assert.equal(matchKakaoFacility([{...candidate,x:String(q.lng+0.0005)}],clinic),null);
+ assert.equal(matchKakaoFacility([candidate,{...candidate,place_name:'프라임피부과의원'}],clinic),null);
+ const post={...q,name:'노량진우편취급국',type:'우체국'};
+ const postal={...doc,place_name:'서울노량진1동우편취급국',category_name:'공공기관 > 우체국'};
+ assert.equal(matchKakaoFacility([postal],post)?.phone,doc.phone);
+ assert.equal(matchKakaoFacility([postal,{...postal,place_name:'서울노량진2동우편취급국'}],post),null);
+ assert.equal(matchKakaoFacility([postal],{...post,name:'노량진2동우편취급국'}),null);
+ assert.equal(matchKakaoFacility([{...postal,x:''}],post),null);
+});
