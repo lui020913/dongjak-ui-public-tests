@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.329",
+  "application_version": "9.2.330",
   "public_work_branch": "main",
-  "purpose": "Owner requested deployment now: integrated v36-v38 building cache, coalesced tile requests and cancellation (PR #717); retain previous transit/facility corrections, direct Production verification and guarded rollback",
-  "attempt": 580,
+  "purpose": "Release tested PR #718: shared Kakao quota, persistent link-only references, bounded session reuse; additive production D1 migrations verified in run 46794849346. Live Kakao remains disabled until authentication verified.",
+  "attempt": 581,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
