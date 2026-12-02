@@ -132,8 +132,15 @@ jobs:
            }finally{await ctx.close();}
           }
           try{
-            for(const [variant,port] of [['baseline',4195],['candidate',4196]])await sample(variant,port);
-            const [a,b]=report;assert.equal(a.id,b.id,'matched target sheet');assert.equal(a.firstInstalled.moving,true,'baseline installs during movement');assert.equal(b.firstInstalled.moving,true,'candidate installs during movement');assert.equal(a.firstVisible.moving,true,'baseline shows buildings during movement');assert.equal(b.firstVisible.moving,true,'candidate preserves visible buildings during movement');const owned=r=>r.final.sheets.find(x=>x.id===r.id);assert.equal(owned(a)?.count,owned(b)?.count,'exact target sheet feature count');
+            for(const [variant,port] of [['baseline',4195],['candidate',4196],['candidate',4196],['baseline',4195],['baseline',4195],['candidate',4196]])await sample(variant,port);
+            const owned=r=>r.final.sheets.find(x=>x.id===r.id);for(const r of report){assert.equal(r.id,report[0].id,'matched target sheet');assert.equal(r.firstInstalled.moving,true);assert.equal(r.firstVisible.moving,true);assert.equal(owned(r)?.count,owned(report[0])?.count);assert.equal(owned(r)?.complete,true);}
+            const median=rows=>rows.map(r=>r.firstVisible.elapsed).sort((a,b)=>a-b)[1];
+            const baseline=report.filter(r=>r.variant==='baseline'),candidate=report.filter(r=>r.variant==='candidate');
+            const summary={baseline:baseline.map(r=>r.firstVisible.elapsed),candidate:candidate.map(r=>r.firstVisible.elapsed),baselineMedian:median(baseline),candidateMedian:median(candidate)};
+            console.log('BUILDING_MOTION_REPEATED',JSON.stringify(summary));
+            // Release gate defined before the repeated run: no more than one
+            // sampling interval (200 ms) regression in median visible time.
+            assert.ok(summary.candidateMedian<=summary.baselineMedian+200,'candidate visible time regression: '+JSON.stringify(summary));
           }finally{mkdirSync('../../building-motion-evidence',{recursive:true});writeFileSync('../../building-motion-evidence/report.json',JSON.stringify(report,null,2));await browser.close();}
           NODE
       - uses: actions/upload-artifact@v4
