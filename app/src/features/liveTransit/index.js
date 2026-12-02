@@ -14,7 +14,7 @@ import {createBusRouteCache,makeBusMotion,sampleBusMotion,learnAndPredictBus,bus
 import {indexBusCells,busesInViewport} from '../../live-bus-stream.js';
 import {visibleBusRoadIndex,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
 import {selectedBusVehicleRoute,SELECTED_BUS_VEHICLE_LAYER,TRACKED_ROUTE_BUS_LAYER} from '../../bus-route-overlay.js';
-import {haversineMeters,getDisplayedRailPaths} from './geometry.js';
+import {haversineMeters,getVisualRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
 import {TRAIN_BEAM_LAYER,trainBeamImageId,ensureTrainBeamImages} from './train-beams.js';
 import {nextVehicleRenderDelay} from './demand-render.mjs';
@@ -271,8 +271,8 @@ export function attachLiveTransitOverlay(map,opts={}){
     labEvent('calculate');
     const liveFresh=payload&&now-lastUpdate<=staleMs;
     if(!liveFresh&&!plannedActive())return empty();
-    const collection=payloadToCollection({metro:liveFresh&&visible.metro&&!quotaActive()?payload.metro:[],bus:liveFresh&&visible.bus?(opts.streamBuses&&!includeOffscreen?streamRows:payload.bus):[]},{...normOpts,metroMotionState:includeOffscreen?null:metroMotionState,renderedRailPaths:visible.metro?getDisplayedRailPaths(map):null},now);
-    if(visible.metro&&quotaActive()&&(includeOffscreen||metroZoomReady()))collection.features.push(...metroToFeatures(plannedMetroRows(plannedLoader?.get()||[],opts.stationLines,segmentLearning,now),opts.stationLines,now,staleMs,getDisplayedRailPaths(map),segmentLearning));
+    const collection=payloadToCollection({metro:liveFresh&&visible.metro&&!quotaActive()?payload.metro:[],bus:liveFresh&&visible.bus?(opts.streamBuses&&!includeOffscreen?streamRows:payload.bus):[]},{...normOpts,metroMotionState:includeOffscreen?null:metroMotionState,renderedRailPaths:visible.metro?getVisualRailPaths(map):null},now);
+    if(visible.metro&&quotaActive()&&(includeOffscreen||metroZoomReady()))collection.features.push(...metroToFeatures(plannedMetroRows(plannedLoader?.get()||[],opts.stationLines,segmentLearning,now),opts.stationLines,now,staleMs,getVisualRailPaths(map),segmentLearning));
     if(visible.bus&&busQuotaUntil>now&&(includeOffscreen||busZoomReady())){
       const actualRoutes=new Set(collection.features.filter(f=>f.properties.mode==='bus').map(f=>f.properties.routeId));
       collection.features.push(...plannedBusFeatures(routeCache.all(),segmentLearning,now).filter(f=>!actualRoutes.has(f.properties.routeId)));
@@ -445,7 +445,7 @@ export function attachLiveTransitOverlay(map,opts={}){
     try{
       const rendered=independentActive?[]:map.queryRenderedFeatures({layers:[LIVE_METRO_LAYER]});
       const count=String(independentActive?independent.count('metro'):new Set(rendered.map(f=>f.properties.id)).size);if(node.dataset.djLiveTrainRendered!==count)node.dataset.djLiveTrainRendered=count;
-      if(opts.renderDiagnostics!==false)node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getDisplayedRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
+      if(opts.renderDiagnostics!==false)node.dataset.djLiveTrainDiagnostics=JSON.stringify({zoom:map.getZoom?.(),minimum:metroMinZoom,feed:payload?.metro?.length??0,features:display.features.filter(f=>f.properties.mode==='metro').length,rendered:node.dataset.djLiveTrainRendered,railLines:[...(getVisualRailPaths(map)?.keys()??[])],visible:visible.metro,layer:map.getLayer(LIVE_METRO_LAYER)?.type});
     }catch{}
   }
   const onIdle=()=>{
@@ -533,12 +533,12 @@ export function attachLiveTransitOverlay(map,opts={}){
     const ac=new AbortController();trackedSnapshotRequest=ac;const timeout=setTimeout(()=>ac.abort(),8000);
     try{
       const res=await fetch('/api/transport/live-vehicles?'+new URLSearchParams(query),{signal:ac.signal,cache:'no-store'});
-      if(!res.ok||ac.signal.aborted||!started||destroyed)return;
+      if(ac.signal.aborted||!started||destroyed)return;
       const data=await res.json();
       if(ac.signal.aborted||!started||destroyed)return;
       if(data?.busQuota?.retryAfterSeconds>0)busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;
       if(data?.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+metroQuotaRetryMs(data.metroQuota);ensurePlannedMetro();}
-      if(!data?.ok)return;
+      if(!res.ok||!data?.ok)return;
       if(query.routeId!==undefined&&String(opts.getTrackedBusRoute?.())!==query.routeId||query.line!==undefined&&String(opts.getTrackedMetroLine?.())!==query.line)return;
       // Use the server's shared per-route/per-line freshness window and quota.
       // Reuse canonical notifications; duplicate observations do not reset motion.
