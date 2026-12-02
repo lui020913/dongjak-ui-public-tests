@@ -1,16 +1,21 @@
 """Read-only public registry acquisition; never writes to a production database."""
 import csv
 import hashlib
+import html
+import http.cookiejar
 import io
 import json
 import re
 import sys
 import urllib.parse
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 BASE = "https://www.data.go.kr"
+SCHOOLZONE = "https://schoolzone.emac.kr/publicData/publicDataList.do"
+HOSTS = {"www.data.go.kr", "data.go.kr", "schoolzone.emac.kr"}
 SOURCES = {
     "school": ("15021148", "standard", ("학교ID", "학교명", "학교급구분", "운영상태", "소재지도로명주소", "위도", "경도")),
     "postal": ("15070368", "fileData", ("우체국명", "주소(도로명)", "전화번호")),
@@ -21,17 +26,18 @@ LIMIT = 80 * 1024 * 1024
 class OfficialOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urllib.parse.urlsplit(newurl)
-        if parsed.scheme != "https" or parsed.hostname not in {"www.data.go.kr", "data.go.kr"}:
+        if parsed.scheme != "https" or parsed.hostname not in HOSTS:
             raise ValueError("redirect outside approved portal")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def fetch(url):
+OPENER = urllib.request.build_opener(OfficialOnly(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+def fetch(url, referer=BASE + "/"):
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in {"www.data.go.kr", "data.go.kr"}:
+    if parsed.scheme != "https" or parsed.hostname not in HOSTS:
         raise ValueError("unapproved origin")
-    opener = urllib.request.build_opener(OfficialOnly())
-    req = urllib.request.Request(url, headers={"User-Agent": "Dongjak-public-data-research/1.0", "Referer": BASE + "/"})
-    with opener.open(req, timeout=60) as response:
+    req = urllib.request.Request(url, headers={"User-Agent": "Dongjak-public-data-research/1.0", "Referer": referer})
+    with OPENER.open(req, timeout=60) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
         raise ValueError("download limit exceeded")
@@ -93,6 +99,30 @@ def discover(page):
     pairs += re.findall(r"atchFileId=(FILE_[A-Za-z0-9_-]+)(?:&amp;|&)fileDetailSn=(\d+)", html, flags=re.I)
     return [BASE + "/cmm/cmm/fileDownload.do?" + urllib.parse.urlencode({"atchFileId": a, "fileDetailSn": b}) for a, b in list(dict.fromkeys(pairs))[:3]]
 
+def direct_downloads(raw, page_url):
+    # Only explicitly linked public files on approved official origins.
+    doc = html.unescape(raw.decode("utf-8", errors="replace"))
+    links = []
+    for href in re.findall(r"""href\s*=\s*["']([^"']+)["']""", doc, re.I):
+        absolute = urllib.parse.urljoin(page_url, href)
+        parts = urllib.parse.urlsplit(absolute)
+        if parts.scheme == "https" and parts.hostname in HOSTS and re.search(r"(?:filedownload|downloadfile|[.]csv$)", parts.path, re.I):
+            links.append(absolute)
+    return list(dict.fromkeys(links))[:5]
+
+def metadata(raw):
+    doc = raw.decode("utf-8", errors="replace")
+    title = re.search(r"<title[^>]*>(.*?)</title>", doc, re.I | re.S)
+    return {"bytes": len(raw), "title": re.sub(r"\s+", " ", html.unescape(title.group(1)))[:150] if title else "",
+            "download_function_names": sorted(set(re.findall(r"\b([A-Za-z_$][\w$]*(?:download|filedown)[\w$]*)\s*\(", doc, re.I)))[:25]}
+
+def schoolzone_links(raw):
+    doc = raw.decode("utf-8", errors="replace")
+    for row in re.findall(r"<tr\b[^>]*>.*?</tr>", doc, re.I | re.S):
+        if "초중고 학교 위치" in row and "2026.09.20" in row:
+            return direct_downloads(row.encode(), SCHOOLZONE)
+    return []
+
 def run(output):
     output.mkdir(parents=True, exist_ok=True)
     report = {"time_utc": datetime.now(timezone.utc).isoformat(), "production_writes": False, "sources": {}}
@@ -102,12 +132,21 @@ def run(output):
         report["sources"][kind] = result
         urls = [f"{BASE}/download/{dataset}/standard.do?dataType=csv"] if family == "standard" else []
         try:
-            urls += discover(fetch(page))
+            raw_page = fetch(page)
+            result["catalog_metadata"] = metadata(raw_page)
+            urls += discover(raw_page) + direct_downloads(raw_page, page)
         except Exception as exc:
             result["errors"].append("catalog: " + type(exc).__name__)
+        if kind == "school":
+            try:
+                alt = fetch(SCHOOLZONE)
+                result["schoolzone_metadata"] = metadata(alt)
+                urls += schoolzone_links(alt)
+            except Exception as exc:
+                result["errors"].append("schoolzone: " + type(exc).__name__)
         for url in dict.fromkeys(urls):
             try:
-                raw = fetch(url)
+                raw = fetch(url, SCHOOLZONE if urllib.parse.urlsplit(url).hostname == "schoolzone.emac.kr" else page)
                 rows = parse_csv(raw, required)
                 # A complete nationwide source should contain many more than the local district.
                 if len(rows) < 1000:
@@ -124,6 +163,8 @@ def run(output):
                 if kind == "medical":
                     result["caution"] = "Quarterly extract; not proof of current operating status."
                 break
+            except urllib.error.HTTPError as exc:
+                result["errors"].append(f"HTTP {exc.code} on official download")
             except Exception as exc:
                 result["errors"].append(type(exc).__name__ + ": " + (str(exc) if isinstance(exc, ValueError) else "request failed"))
         if not urls:
