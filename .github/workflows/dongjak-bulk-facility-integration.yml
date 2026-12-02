@@ -1,0 +1,238 @@
+name: Dongjak bulk facility integration research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dongjak-bulk-facility-integration.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dongjak-bulk-facility-integration
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-research-20261118
+          run-id: 46827843337
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Download Seoul regional OSM file and extract local named features
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python3 -m pip install 'osmium>=4,<5' 'shapely>=2,<3'
+          mkdir -p "$RUNNER_TEMP/osm-research"
+          cd "$RUNNER_TEMP/osm-research"
+          # Seoul-only regional extract is smaller and avoids the unavailable Geofabrik host.
+          url=https://tiles.osm.kr/download/seoul-non-military.osm.pbf
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 90 --max-filesize 60000000 "$url" -o seoul.osm.pbf
+          sha256sum seoul.osm.pbf > source.sha256
+          osmium fileinfo -e seoul.osm.pbf > source-info.txt
+          osmium extract -b 126.900,37.473,126.989,37.521 -s complete_ways seoul.osm.pbf -o local.osm.pbf
+          osmium tags-filter local.osm.pbf nwr/amenity nwr/shop nwr/leisure nwr/tourism nwr/office nwr/healthcare -o places.osm.pbf
+          python3 - <<'PY'
+          import osmium,json,math,collections
+          from pathlib import Path
+          rows=[];counts=collections.Counter()
+          def emit(obj,x,y):
+              tags=obj.tags
+              name=tags.get('name:ko') or tags.get('name')
+              kind=next((tags.get(k) for k in ['amenity','shop','leisure','tourism','office','healthcare'] if tags.get(k)),None)
+              if not name or not kind or not (126.900<=x<=126.989 and 37.473<=y<=37.521):return
+              rows.append(dict(id=('n' if isinstance(obj,osmium.osm.Node) else 'w')+str(obj.id),name=name,lng=x,lat=y,phone=tags.get('contact:phone') or tags.get('phone'),type=kind,address=' '.join(filter(None,[tags.get('addr:street'),tags.get('addr:housenumber')])),website=tags.get('contact:website') or tags.get('website')))
+          class Handler(osmium.SimpleHandler):
+              def node(self,n):
+                  if n.location.valid():emit(n,n.location.lon,n.location.lat)
+              def way(self,w):
+                  if not (w.tags.get('name') or w.tags.get('name:ko')):return
+                  coords=[(n.location.lon,n.location.lat) for n in w.nodes if n.location.valid()]
+                  if not coords or len(coords)!=len(w.nodes):counts['incomplete_way']+=1;return
+                  # Bounding-box center matches earlier Overpass center semantics.
+                  emit(w,(min(x for x,y in coords)+max(x for x,y in coords))/2,(min(y for x,y in coords)+max(y for x,y in coords))/2)
+              def relation(self,r):
+                  if r.tags.get('name') or r.tags.get('name:ko'):counts['named_relation_not_evaluated']+=1
+          Handler().apply_file('places.osm.pbf',locations=True,idx='flex_mem')
+          assert len(rows)>100,'OSM extract unexpectedly sparse'
+          Path('local-pois.json').write_text(json.dumps(rows,ensure_ascii=False))
+          Path('osm-summary.json').write_text(json.dumps({'named_node_way_rows':len(rows),'excluded':dict(counts),'source_url':'https://tiles.osm.kr/download/seoul-non-military.osm.pbf','local_sha256':Path('source.sha256').read_text().split()[0],'checksum_note':'Locally computed SHA-256; no independent publisher checksum supplied','source_info':Path('source-info.txt').read_text(),'license':'ODbL 1.0, © OpenStreetMap contributors; https://www.openstreetmap.org/copyright'},ensure_ascii=False))
+          print('OSM named node/way rows:',len(rows),'limitations:',dict(counts))
+          PY
+      - name: Verify existing archive and compare against official active and closed data and local OSM extract
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,hashlib,os,urllib.request,urllib.parse,collections,re,unicodedata,math,datetime
+          from pathlib import Path
+          root=Path('snapshot')
+          manifest=json.loads((root/'SHA256.json').read_text())
+          for name,digest in manifest.items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest
+          rows=[json.loads(x) for x in (root/'overture-dongjak.jsonl').read_text().splitlines()]
+          previous={x['overture_id']:x for x in map(json.loads,(root/'review-status.jsonl').read_text().splitlines())}
+          assert len(rows)==len(previous)==3008 and len({r['id'] for r in rows})==3008
+          account=os.environ['CF_ACCOUNT']; token=os.environ['D1_TOKEN']
+          assert account and token
+          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def read(sql,params=[]):
+              assert sql.lstrip().upper().startswith('SELECT ')
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res:p=json.load(res)
+              except Exception:raise RuntimeError('D1 read failed') from None
+              assert p.get('success')
+              return p['result'][0]['results']
+          sync_sql='SELECT source_id,status,last_success,last_attempt,row_count FROM seoul_facility_sync ORDER BY source_id'
+          sync=read(sync_sql)
+          def allrows(table,cols):
+              expected=read('SELECT count(*) AS n FROM '+table)[0]['n']
+              assert 0<=expected<=50000
+              result=[]
+              for offset in range(0,expected,1000):result+=read('SELECT '+cols+' FROM '+table+' ORDER BY id LIMIT 1000 OFFSET ?',[offset])
+              assert len(result)==expected
+              return result
+          official=allrows('seoul_facilities','id,source_id,name,category,lng,lat,address,phone,website')
+          closed=allrows('seoul_facility_closed','id,source_id,name,category,lng,lat,address')
+          assert read(sync_sql)==sync
+          now=datetime.datetime.now(datetime.timezone.utc)
+          fresh=set()
+          for s in sync:
+              try:
+                  age=(now-datetime.datetime.fromisoformat(s['last_success'].replace('Z','+00:00'))).total_seconds()
+                  if s['status']=='ok' and 0<=age<=72*3600:fresh.add(s['source_id'])
+              except (ValueError,TypeError,AttributeError):pass
+          def norm(s):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(s or '')).lower())
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if 9<=len(n)<=11 else ''
+          def road(s):
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',str(s or ''))
+              return (m.group(1),m.group(2)) if m else None
+          def names(r):
+              raw=r.get('raw_names') or {}
+              common=raw.get('common') if isinstance(raw,dict) else {}
+              return {norm(x) for x in [r.get('name'),*(common.values() if isinstance(common,dict) else [])] if isinstance(x,str) and norm(x)}
+          def distance(a,b):
+              return math.hypot((float(a['lng'])-float(b['lng']))*88300,(float(a['lat'])-float(b['lat']))*111320)
+          # Use a verified file snapshot instead of a rate-limited Overpass request.
+          osm_root=Path(os.environ['RUNNER_TEMP'])/'osm-research'
+          osm_rows=json.loads((osm_root/'local-pois.json').read_text())
+          osm_meta=json.loads((osm_root/'osm-summary.json').read_text())
+          osm_available=True
+          from shapely.geometry import shape,Point
+          import shutil
+          boundary=shape(json.loads(Path('app/public/data/dongjak_sig_reference.geojson').read_text())['features'][0]['geometry'])
+          assert boundary.is_valid
+          osm_rows=[r for r in osm_rows if boundary.covers(Point(r['lng'],r['lat']))]
+          # Shared broad app categories. Preserve original taxonomy and unknown values.
+          def group(c):
+              c=str(c or '').lower()
+              if c in {'약국','동물약국','pharmacy','animal_pharmacy'}:return 'pharmacy'
+              if c in {'병원','의원','hospital','clinic','doctor','doctors','dentist','dental_clinic','general_dentistry','doctors_office','dermatology','internal_medicine','orthopedics','ear_nose_and_throat','family_practice','outpatient_care_facility','obstetrics_and_gynecology','plastic_and_reconstructive_surgery'}:return 'medical'
+              if c in {'편의점','convenience','convenience_store'}:return 'convenience'
+              if c in {'제과점','bakery'}:return 'bakery'
+              if c in {'카페','cafe','coffee_shop','tea_room'}:return 'cafe'
+              if c in {'음식점','휴게음식점','restaurant','fast_food','food_court'} or c.endswith('_restaurant'):return 'food'
+              if c in {'school','kindergarten','childcare','elementary_school','middle_school','high_school','college_university','university','college','preschool'}:return 'education'
+              if c in {'post_office','post','shipping_center'}:return 'postal'
+              if c in {'government_office','town_hall','government','public_building','community_centre','community_center'}:return 'civic'
+              if c in {'police','police_station','police_box','police_substation'}:return 'police'
+              if c in {'fire_station','fire_substation'}:return 'fire'
+              if c in {'library'}:return 'library'
+              if c in {'supermarket','grocery_store','grocery'}:return 'grocery'
+              if c in {'bank','bank_or_credit_union','atm'}:return 'finance'
+              if c in {'park','playground','garden','gym','fitness_centre','sports_centre','sport_or_fitness_facility'}:return 'recreation'
+              return 'other'
+          def valid(r):
+              try:return bool(norm(r['name'])) and math.isfinite(float(r['lng'])) and math.isfinite(float(r['lat']))
+              except (ValueError,TypeError,KeyError):return False
+          assert all(valid(r) for r in official)
+          assert len({r['id'] for r in official})==len(official)
+          def grid(r):return (math.floor(float(r['lng'])*88300/100),math.floor(float(r['lat'])*111320/100))
+          def index(rs):
+              d=collections.defaultdict(list)
+              for r in rs:
+                  if valid(r):d[grid(r)].append(r)
+              return d
+          def nearby(r,idx,limit=80):
+              x,y=grid(r)
+              return [(b,distance(r,b)) for i in range(x-1,x+2) for j in range(y-1,y+2) for b in idx.get((i,j),[]) if distance(r,b)<=limit]
+          def related(a,b,d,ga,gb):
+              n=norm(b['name']) in names(a)
+              p,q=phone(a.get('phone')),phone(b.get('phone'))
+              ra,rb=road(a.get('address')),road(b.get('address'))
+              conflict=bool(p and q and p!=q) or bool(ra and rb and ra!=rb)
+              samegroup=ga==gb and ga!='other'
+              exact=n and samegroup and not conflict and (d<=15 or (ra and ra==rb) or (p and p==q))
+              return bool(exact),bool(n or (p and p==q) or (ra and ra==rb))
+          oi=index(official);mi=index(osm_rows);ci=index(closed)
+          counts=collections.Counter();bygroup=collections.defaultdict(collections.Counter)
+          out=Path('bulk');out.mkdir()
+          # All official records are retained as baseline; source data never overwritten.
+          # OSM already powers the base map. Do not add all its POIs as duplicate overlays.
+          # Export only Overture-derived fields and review labels, never private D1 rows/IDs.
+          records=[]
+          for a in rows:
+              g=group(a['category']); matches=[];conflicts=[];map_matches=[];map_conflicts=[]
+              for b,d in nearby(a,oi):
+                  exact,similar=related(a,b,d,g,group(b['category']))
+                  if exact:matches.append((b,d))
+                  elif similar:conflicts.append((b,d))
+              for b,d in nearby(a,mi,50):
+                  exact,similar=related(a,b,d,g,group(b['type']))
+                  if exact:map_matches.append((b,d))
+                  elif similar:map_conflicts.append((b,d))
+              ra=road(a.get('address'))
+              closure=any(b['source_id'] in fresh and g==group(b['category']) and ra and ra==road(b['address']) and norm(b['name']) in names(a) and d<=15 for b,d in nearby(a,ci))
+              phone_fill=False;website_fill=False
+              if closure and not matches:status='closure_review'
+              elif len(matches)==1 and not conflicts:
+                  b,d=matches[0]
+                  if b['source_id'] not in fresh:status='stale_official_review'
+                  else:
+                      phone_fill=bool(phone(a.get('phone')) and not phone(b.get('phone')))
+                      website_fill=bool(a.get('website') and not b.get('website'))
+                      status='contact_enrichment_candidate' if phone_fill or website_fill else 'existing_official'
+              elif matches or conflicts:status='official_conflict_review'
+              elif map_matches:status='existing_osm_candidate'
+              elif map_conflicts:status='osm_conflict_review'
+              else:status='unverified_addition_candidate'
+              records.append(dict(overture_id=a['id'],name=a['name'],lng=a['lng'],lat=a['lat'],category=a['category'],group=g,address=a['address'],phone=a['phone'],website=a['website'],confidence=a['confidence'],source_datasets=a['source_datasets'],raw_sources=a['raw_sources'],status=status,phone_fill=phone_fill,website_fill=website_fill,approved_for_import=False))
+              counts[status]+=1;bygroup[g][status]+=1
+          assert len(records)==len(rows)==sum(counts.values())
+          # Separately quantify the OSM baseline against official sources, without copying OSM records to the Overture export.
+          osmcounts=collections.Counter()
+          for a in osm_rows:
+              g=group(a['type'])
+              hits=[b for b,d in nearby(a,oi) if related(a,b,d,g,group(b['category']))[0]]
+              osmcounts['official_identity_candidate' if hits else 'no_exact_official_identity']+=1
+          for status in counts:
+              with (out/(status+'.jsonl')).open('w',encoding='utf-8') as f:
+                  for r in records:
+                      if r['status']==status:f.write(json.dumps(r,ensure_ascii=False)+'\n')
+          summary={'official_baseline_rows':len(official),'official_closure_rows':len(closed),'osm_objects_in_dongjak':len(osm_rows),'overture_rows':len(rows),'official_sources_fresh':sorted(fresh),'official_source_status':{s['source_id']:s['status'] for s in sync},'overture_partition':dict(counts),'by_group':{k:dict(v) for k,v in bygroup.items()},'osm_official_comparison':dict(osmcounts),'contact_phone_candidates':sum(r['phone_fill'] for r in records),'contact_website_candidates':sum(r['website_fill'] for r in records),'approved_new_imports':0,'note':'Official baseline unchanged. OSM objects are not unique facilities and relations excluded. Candidate categories are not approved; absence of a match is not evidence of operation. No private registry records or IDs exported, no D1 writes, no app deployment. OSM © OpenStreetMap contributors, ODbL.'}
+          (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          shutil.copytree(root/'licenses',out/'licenses')
+          shutil.copy(root/'README.txt',out/'SOURCE-README.txt')
+          (out/'README.txt').write_text('Bulk comparison of separate sources. Overture-derived records grouped by review status; OSM and official comparison labels only, not source records. All candidates unapproved. Retain publisher notices. No operational import.\n')
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-bulk-facility-integration
+          path: bulk/
+          retention-days: 90
+          if-no-files-found: error
