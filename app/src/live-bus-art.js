@@ -38,7 +38,7 @@ export function busArtColor(category){
 }
 export function busRouteRoofLabel(route){
  const value=String(route??'').trim();
- return value.length<=10&&value.length>0&&!/^\d{7,}$/.test(value)?value:'';
+ return value.length<=10&&value.length>0&&value!=='버스'&&!/^\d{7,}$/.test(value)?value:'';
 }
 // Reference-inspired orthographic bus: front points NORTH (zero map bearing).
 // No shadow, badge, or route-specific asset downloads; register each sprite once.
