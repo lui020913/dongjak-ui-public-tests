@@ -58,3 +58,18 @@ test('real mapped rail display is materially changed while raw rail remains iden
  }
  assert.equal(JSON.stringify(raw),before);
 });
+
+test('Saetgang–Daebang is a straight station-anchored display segment in both initial and mapped datasets',()=>{
+ for(const raw of [fixedRailCollection(),preferMappedLocalRail(fixedRailCollection(),mappedLocalRailPaths(asset)).collection]){
+  const before=JSON.stringify(raw),display=displayRailCollection(raw,x=>x);
+  const features=display.features.filter(f=>f.properties.line==='신림선'&&!f.properties.displayGap);
+  assert.equal(features.length,1);
+  const coords=features[0].geometry.coordinates;
+  const a=[126.928422,37.517274],b=[126.926382,37.513342];
+  const forward=JSON.stringify(coords[0])===JSON.stringify(a),path=forward?coords:coords.slice().reverse();
+  assert.deepEqual(path[0],a);
+  assert.deepEqual(path[1],b);
+  assert.ok(path.length>5);
+  assert.equal(JSON.stringify(raw),before);
+ }
+});
