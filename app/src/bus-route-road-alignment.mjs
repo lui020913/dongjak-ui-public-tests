@@ -56,7 +56,7 @@ export function alignBusRouteToRoads(coordinates,index,bounds){
   const a=coordinates[anchors[Math.max(0,k-1)]],b=coordinates[anchors[Math.min(anchors.length-1,k+1)]];
   return index.routeCandidates(p,dist(a,b)>5?heading(a,b):null,38,4);
  });
- const out=[];let matched=0,prior=null;
+ const spans=[];let matched=0,prior=null;
  for(let k=1;k<anchors.length;k++){
   const from=anchors[k-1],to=anchors[k];let raw=0;
   for(let i=from+1;i<=to;i++)raw+=dist(coordinates[i-1],coordinates[i]);
@@ -70,8 +70,19 @@ export function alignBusRouteToRoads(coordinates,index,bounds){
    const score=a.cost+b.cost+Math.abs(raw-path.distance)*.17+path.distance*.06;
    if(!best||score<best.score)best={...path,score,b};
   }
-  if(best){for(const p of best.points)push(out,p);matched++;prior=best.b;}
-  else{for(let i=from;i<=to;i++)push(out,coordinates[i]);prior=null;}
+  if(best){spans.push({from,to,points:best.points,matched:true});prior=best.b;}
+  else{spans.push({from,to,points:coordinates.slice(from,to+1),matched:false});prior=null;}
  }
+ // A snapped span next to raw geometry can introduce a perpendicular spur.
+ // Retain raw geometry at both edges of an unverified seam instead of inventing a connection.
+ let changed=true;
+ while(changed){changed=false;
+  for(let i=1;i<spans.length;i++){
+   const a=spans[i-1],b=spans[i];
+   if(dist(a.points.at(-1),b.points[0])<=3)continue;
+   for(const span of [a,b])if(span.matched){span.points=coordinates.slice(span.from,span.to+1);span.matched=false;changed=true;}
+  }
+ }
+ const out=[];for(const span of spans){if(span.matched)matched++;for(const p of span.points)push(out,p);}
  return matched&&out.length>=2?{coordinates:out,matched}:{coordinates,matched:0};
 }

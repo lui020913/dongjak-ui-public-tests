@@ -79,7 +79,7 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
  if(match?.sign&&Number.isFinite(match.sectionEnd)&&Number.isFinite(eta)&&eta>0&&eta<=1800&&Number.isFinite(at)){
   const remaining=(match.sectionEnd-match.meters)*match.sign;
   const speed=remaining/eta,age=Math.max(0,(m.started-at)/1000);
-  if(remaining>=3&&speed>=.15&&speed<=22&&age<=60&&age<eta){
+  if(remaining>=3&&speed>=.15&&speed<=22&&age<=90&&age<eta){
    const sampled=old?.data===match.data?sampleBusMotion(prior,m.started):null;
    const advanced=match.meters+match.sign*Math.min(remaining,speed*age);
    const initial=sampled?.meters!=null&&Math.abs(sampled.meters-advanced)<=35&&Math.abs(sampled.meters-match.meters)<=35&&(match.sectionEnd-sampled.meters)*match.sign>=0?sampled.meters:advanced;
@@ -87,7 +87,7 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
    if(toStop>0){
     const seconds=Math.max(1,eta-age);
     const velocity=Math.min(22,Math.max(.15,toStop/seconds));
-    const duration=Math.min(60,seconds,toStop/velocity);
+    const duration=Math.min(90-age,seconds,toStop/velocity);
     const distance=Math.min(toStop,velocity*duration);
     if(distance>.1)return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+distance*match.sign,duration:duration*1000,source:'next-stop-eta'}};
    }
@@ -96,7 +96,7 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
  if(eta===0)return m;
  // A cached observation whose ETA has elapsed may reach the next confirmed stop,
  // but must never continue to another section without a fresh observation.
- if(!prior&&match?.confirmedSection&&match.sign&&Number.isFinite(eta)&&eta>0&&Number.isFinite(at)&&m.started-at>=eta*1000&&m.started-at<=45000){
+ if(match?.confirmedSection&&match.sign&&Number.isFinite(eta)&&eta>0&&Number.isFinite(at)&&m.started-at>=eta*1000&&m.started-at<=90000){
   const end=match.sectionEnd,remaining=(end-match.meters)*match.sign;
   if(remaining>=0&&remaining/eta<=22)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,end),holdMeters:end,heading:tangent(match.data,end,match.sign)};
  }
@@ -105,9 +105,9 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
  const learned=match?.confirmedSection&&match.segmentKey?learning?.estimate(match.segmentKey):null;
  if(learned&&match.sign&&Number.isFinite(at)){
   const remaining=(match.sectionEnd-match.meters)*match.sign,length=Math.abs(match.sectionEnd-match.sectionStart),speed=length/learned.seconds,age=Math.max(0,(m.started-at)/1000);
-  if(remaining>=3&&speed>=.15&&speed<=22&&age<=45){
+  if(remaining>=3&&speed>=.15&&speed<=22&&age<=75){
    const initial=match.meters+match.sign*Math.min(remaining,speed*age),left=(match.sectionEnd-initial)*match.sign;
-   const duration=Math.min(45-age,left/speed);
+   const duration=Math.min(75-age,left/speed);
    if(left<=.1)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,match.sectionEnd),holdMeters:match.sectionEnd};
    if(duration>0)return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+match.sign*speed*duration,duration:duration*1000,source:'learned-section',samples:learned.samples}};
   }
