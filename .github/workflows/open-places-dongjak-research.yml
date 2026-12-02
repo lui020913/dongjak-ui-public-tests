@@ -1,0 +1,122 @@
+name: Dongjak open places download and preprocessing
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/open-places-dongjak-research.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dongjak-open-places-research
+  cancel-in-progress: false
+jobs:
+  extract:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install public spatial data reader
+        run: python -m pip install 'overturemaps==2.1.1' 'shapely>=2.0,<3'
+      - name: Download current Overture Places for Dongjak and boundary margin
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/open-places"
+          cd "$RUNNER_TEMP/open-places"
+          curl -fsSL --max-time 30 https://stac.overturemaps.org/catalog.json -o catalog.json
+          overturemaps download --bbox=126.900,37.473,126.989,37.521 -f geojson --type=place -o overture-bbox.geojson
+          test -s overture-bbox.geojson
+          curl -fsSL --max-time 30 https://docs.overturemaps.org/attribution/ -o overture-attribution.html
+      - name: Filter, normalize and profile source records without merging or publishing
+        env:
+          OUTPUT: ${{ runner.temp }}/open-places
+        run: |
+          python - <<'PY'
+          import os,json,math,unicodedata,re,hashlib,csv,collections,datetime
+          from pathlib import Path
+          from shapely.geometry import shape,Point
+          out=Path(os.environ['OUTPUT'])
+          boundary_file=Path('app/public/data/dongjak_sig_reference.geojson')
+          boundary_doc=json.loads(boundary_file.read_text())
+          assert boundary_doc['features'][0]['properties']['SIG_CD']=='11590'
+          boundary=shape(boundary_doc['features'][0]['geometry'])
+          assert boundary.is_valid
+          raw=json.loads((out/'overture-bbox.geojson').read_text())
+          assert raw['type']=='FeatureCollection' and raw['features']
+          def clean(v): return unicodedata.normalize('NFKC',str(v or '')).strip()
+          def key(v): return re.sub(r'\s+','',clean(v).lower())
+          def first(v): return clean(v[0]) if isinstance(v,list) and v else clean(v) if isinstance(v,str) else ''
+          def jd(v): return json.dumps(v,ensure_ascii=False,separators=(',',':'))
+          def name_of(p):
+              n=p.get('names') or {}
+              return clean(n.get('primary')) if isinstance(n,dict) else clean(n)
+          rows=[]; review=[]; seen=set(); counts=collections.Counter(); categories=collections.Counter(); providers=collections.Counter()
+          for f in raw['features']:
+              p=f.get('properties') or {}; g=f.get('geometry') or {}
+              if g.get('type')!='Point': counts['non_point']+=1;continue
+              x,y=g['coordinates'][:2]
+              if not all(math.isfinite(v) for v in [x,y]): counts['invalid_coordinates']+=1;continue
+              if not boundary.covers(Point(x,y)): counts['outside_reference_boundary']+=1;continue
+              ident=clean(f.get('id') or p.get('id')); name=name_of(p)
+              if not ident or not name: counts['missing_id_or_name']+=1;continue
+              if ident in seen: counts['duplicate_id']+=1;continue
+              seen.add(ident)
+              a=p.get('addresses') or []
+              addr=next((v for v in a if isinstance(v,dict)),{})
+              cat=p.get('taxonomy') or p.get('categories') or {}
+              primary=clean(cat.get('primary') or cat.get('primary_category') or p.get('basic_category')) if isinstance(cat,dict) else clean(cat)
+              sources=p.get('sources') or []
+              datasets=sorted({clean(v.get('dataset')) for v in sources if isinstance(v,dict) and v.get('dataset')})
+              fsq=any('foursquare' in v.lower() for v in datasets)
+              confidence=p.get('confidence')
+              status=clean(p.get('operating_status'))
+              row=dict(id=ident,name=name,lng=x,lat=y,category=primary,address=clean(addr.get('freeform')),locality=clean(addr.get('locality')),phone=first(p.get('phones')),website=first(p.get('websites')),confidence=confidence,operating_status=status,source='Overture Maps',source_datasets=jd(datasets),foursquare_provenance=fsq,raw_sources=jd(sources),raw_names=jd(p.get('names')),raw_addresses=jd(a),raw_taxonomy=jd(cat))
+              # Do not infer closure from missing information, and do not discard low confidence.
+              rows.append(row)
+              categories[primary or '(missing)']+=1
+              for d in datasets: providers[d]+=1
+          assert rows, 'no in-boundary records'
+          # Nearby same-name records are review candidates, not automatic identity merges.
+          byname=collections.defaultdict(list)
+          for r in rows: byname[key(r['name'])].append(r)
+          for group in byname.values():
+              for i,a in enumerate(group):
+                  for b in group[i+1:]:
+                      distance=math.hypot((a['lng']-b['lng'])*88300,(a['lat']-b['lat'])*111320)
+                      if distance<=35: review.append(dict(id_a=a['id'],id_b=b['id'],name=a['name'],distance_m=round(distance,2),category_a=a['category'],category_b=b['category']))
+          def write_csv(path,items,fields):
+              with path.open('w',encoding='utf-8-sig',newline='') as f:
+                  w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(items)
+          fields=list(rows[0])
+          write_csv(out/'overture-dongjak.csv',rows,fields)
+          write_csv(out/'overture-foursquare-provenance.csv',[r for r in rows if r['foursquare_provenance']],fields)
+          write_csv(out/'duplicate-review.csv',review,['id_a','id_b','name','distance_m','category_a','category_b'])
+          stats={'raw_bbox':len(raw['features']),'inside_valid_unique':len(rows),'excluded':dict(counts),'with_address':sum(bool(r['address']) for r in rows),'with_phone':sum(bool(r['phone']) for r in rows),'with_website':sum(bool(r['website']) for r in rows),'foursquare_provenance':sum(r['foursquare_provenance'] for r in rows),'same_name_nearby_pairs':len(review),'categories':dict(categories.most_common()),'source_datasets':dict(providers),'boundary_sha256':hashlib.sha256(boundary_file.read_bytes()).hexdigest(),'raw_sha256':hashlib.sha256((out/'overture-bbox.geojson').read_bytes()).hexdigest(),'boundary_source':boundary_doc.get('source'),'retrieved_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'direct_foursquare':'not downloaded: current source requires authorized portal/Hugging Face access','license_review':'Research only. Per-source licenses and raw provenance retained; no operational or redistribution clearance asserted.'}
+          (out/'summary.json').write_text(json.dumps(stats,ensure_ascii=False,indent=2))
+          print(json.dumps(stats,ensure_ascii=False,indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('## Dongjak open places research\n\n')
+              for k in ['raw_bbox','inside_valid_unique','with_address','with_phone','with_website','foursquare_provenance','same_name_nearby_pairs']:
+                  f.write(f'- {k}: {stats[k]}\n')
+              f.write('\nDirect Foursquare: gated; Overture provenance subset only. Existing reference polygon is generalized, not authoritative survey geometry. No D1 changes or deployments.\n')
+          PY
+      - name: Retain aggregate research report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-summary
+          path: ${{ runner.temp }}/open-places/summary.json
+          retention-days: 14
+      # The processed files remain research data; avoid publishing raw licensed
+      # provider records in a public GitHub artifact until notices are verified.
+      - name: Retain reproducible open-source extract if repository is private
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-research-data
+          path: ${{ runner.temp }}/open-places/
+          retention-days: 14
