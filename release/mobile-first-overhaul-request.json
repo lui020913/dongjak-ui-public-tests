@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.330",
+  "application_version": "9.2.331",
   "public_work_branch": "main",
-  "purpose": "Retry v9.2.330 after verified healthy production v9.2.329 and D1 schema; retain identical application features and all rollback criteria, with bounded endpoint-specific health retries.",
-  "attempt": 582,
+  "purpose": "Apply verified production-only Kakao enable flag after successful live authentication and D1 migration; binding integrity audit 46797344885 confirmed no missing or changed existing environment names and correct D1/AI binding. Preserve production health gates and guarded rollback.",
+  "attempt": 583,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
