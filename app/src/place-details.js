@@ -1,3 +1,4 @@
+import {lookupOfficialFacility} from './official-facility-identity.mjs';
 import {autoKakaoDetails} from './facility-kakao-session.mjs';
 import {normalizeFacilityName,normalizeFacilityCategory,facilityDisplayType,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility,isRepurposedPoliceFacility} from './facility-display-names.js';
 import {usableMapSelectionOffset} from './transport-selection-marker.js';
@@ -105,6 +106,9 @@ export function matchingOsmContact(elements=[],p){
 async function enrich(p,signal){
   if(p.lat==null||p.lng==null||isFormerPoliceFacility(p.name)||isUnverifiedPoliceFacility(p.name)||isRepurposedPoliceFacility(p.name))return {};
   const id=cacheKey(p);
+  // Read the independently maintained official registry before external OSM or Kakao.
+  try{const official=await lookupOfficialFacility(p,{signal});if(official){return {address:official.address,phone:official.phone,website:official.website};}}catch{/* Offline or ambiguous: retain other verified sources. */}
+  if(signal?.aborted)return {};
   if(mem.has(id))return mem.get(id);
   // First use the app's same-origin facility proxy; validate name and distance.
   if(p.name.length>=2&&p.name.length<=40&&!signal?.aborted){
