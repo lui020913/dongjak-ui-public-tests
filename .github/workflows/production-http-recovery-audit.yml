@@ -15,6 +15,7 @@ jobs:
     env:
       CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
     steps:
       - name: Check live origin and active deployment without changing access
         shell: bash
@@ -50,6 +51,7 @@ jobs:
                               v=str(j.get('application_version','')); sha=str(j.get('source_commit',''))
                               print('Public version='+ (v if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',v) else 'invalid')+'; sha='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'invalid'))
                           if path.startswith('/api/transport/status'): print('Transport: bus='+str(j.get('bus') is True)+' subway='+str(j.get('subway') is True))
+                          if path.startswith('/api/seoul-facilities'): print('Facilities: ok='+str(j.get('ok') is True)+' configured='+str(j.get('configured') is True)+' records='+str(len(j.get('places') or []))+' sync='+str(len(j.get('sync') or [])))
                           if path.startswith('/api/facility-kakao'): print('Kakao enabled='+str(j.get('enabled') is True))
                       except Exception: print('JSON parse failed')
           hosts=[host]
@@ -63,7 +65,14 @@ jobs:
               print('Pages project metadata read successful')
           except Exception as e: print('Project metadata read failed: '+type(e).__name__)
           for h in hosts:
-              for path in ['/','/release-source.json','/version.json','/api/transport/status','/api/facility-kakao']:
+              for path in ['/','/release-source.json','/version.json','/api/transport/status','/api/seoul-facilities?limit=1','/api/facility-kakao']:
                   probe(h,path,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1')
               probe(h,'/release-source.json','Dongjak-QA/1.0')
+          # Read only: compare actual D1 schema/data with the public endpoint, never print records.
+          try:
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query',data=json.dumps({'sql':"SELECT (SELECT count(*) FROM seoul_facilities) AS facilities, (SELECT count(*) FROM seoul_facility_sync) AS sync_sources, (SELECT count(*) FROM kakao_local_daily_quota) AS quota_days, (SELECT count(*) FROM kakao_facility_links) AS links"}).encode(),headers={'Authorization':'Bearer '+os.environ.get('D1_TOKEN',''),'Content-Type':'application/json'},method='POST')
+              with client.open(req,timeout=25) as res: data=json.load(res)
+              row=data['result'][0]['results'][0]
+              print('D1 counts: '+json.dumps({k:int(row[k]) for k in ('facilities','sync_sources','quota_days','links')}))
+          except Exception as e: print('D1 read check failed: '+type(e).__name__)
           PY
