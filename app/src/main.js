@@ -3032,6 +3032,14 @@ function lockRouteMapGestures(locked){
     savedNavGestureState=null;
   }
 }
+// The picker and candidate are mutually exclusive; visibility is committed
+// once by the route owner, never by a second notice or delayed animation.
+function syncRoutePickHint(){
+  const hint=document.getElementById('route-pick-hint');
+  const panel=document.getElementById('route-transit-confirm');
+  const hidden=!(routePickMode&&app.dataset.tab==='map'&&!communityPickMode&&!addMode&&!routeTransitCandidate&&panel.hidden);
+  if(hint.hidden!==hidden)hint.hidden=hidden;
+}
 function syncRoutePresentation() {
   const onMap = app.dataset.tab === 'map';
   const picking = Boolean(routePickMode) && onMap && !communityPickMode && !addMode;
@@ -3044,7 +3052,7 @@ function syncRoutePresentation() {
   app.classList.toggle('route-guiding',guiding);
   lockRouteMapGestures(false);
   document.getElementById('nav-map-controls').hidden=!guiding;
-  document.getElementById('route-pick-hint').hidden=!picking||!document.getElementById('route-transit-confirm').hidden;
+  syncRoutePickHint();
   const mapCard=document.getElementById('route-map-card');
   mapCard.hidden=!preview;
   const priTrigger=mapCard.querySelector('.dj-route-pri-trigger');
@@ -3404,14 +3412,18 @@ function selectNamedRouteMapPlace(place){
   return routeMapPickArbiter.named(()=>showTransitRouteConfirmation({...place,lng:Number(place.lng),lat:Number(place.lat)}));
 }
 function showTransitRouteConfirmation(place) {
-  if(!routePickMode||app.dataset.tab!=='map'||!requireRouteEndpoint(place,routePickMode))return false;
-  immersiveChrome.restore();
-  closeTransitRouteConfirmation();
+  const panel=document.getElementById('route-transit-confirm');
+  if(!routePickMode||app.dataset.tab!=='map'||communityPickMode||addMode||!panel.hidden||!requireRouteEndpoint(place,routePickMode))return false;
+  // A named POI and a generic map click may arrive in the same turn.
+  // Cancel the coordinate fallback without closing/reopening either surface.
+  routeMapPickArbiter.cancel();
+  routeCandidateMarker?.remove();routeCandidateMarker=null;
   routeTransitCandidate=place;
+  syncRoutePickHint();
+  immersiveChrome.restore();
   routeCandidateMarker=new maplibregl.Marker({color:'#ec6d35',scale:1.05})
     .setLngLat([place.lng,place.lat]).addTo(map);
   routeCandidateMarker.getElement?.()?.classList.add('dj-route-candidate-marker');
-  const panel=document.getElementById('route-transit-confirm');
   document.getElementById('route-transit-confirm-name').textContent=place.name;
   document.getElementById('route-transit-confirm-desc').textContent=place.kind==='bus'
     ? ['버스정류장',place.arsId?`ARS ${place.arsId}`:'',place.direction||''].filter(Boolean).join(' · ')
@@ -3424,8 +3436,6 @@ function showTransitRouteConfirmation(place) {
     chip.style.setProperty('--route-line-color',subwayLineColor(line));tags.append(chip);
   }
   document.getElementById('route-transit-accept').textContent=routePickMode==='start'?'여기서 출발':routePickMode==='waypoint'?'경유지 추가':'여기로 도착';
-  panel.hidden=false;
-  document.getElementById('route-pick-hint').hidden=true;
   if(place.kind==='point'&&!['search','facility'].includes(place.source)&&!place.address){
     const name=document.getElementById('route-transit-confirm-name'),desc=document.getElementById('route-transit-confirm-desc');
     name.textContent='주변 도로명 주소 확인 중…';desc.textContent='선택한 좌표와 가장 가까운 도로명 주소를 확인하고 있습니다.';
@@ -3435,6 +3445,8 @@ function showTransitRouteConfirmation(place) {
       else{name.textContent='도로명 주소 미확인';desc.textContent='주소를 불러오지 못했습니다. 선택한 지도 좌표로 경로를 계산합니다.';}
     });
   }
+  // Publish only after all synchronous name, address and action writes.
+  panel.hidden=false;
   return true;
 }
 // Some HTML-based facility pins stop the map click from reaching the route
@@ -3448,10 +3460,11 @@ window.addEventListener('dongjak:route-map-place',event=>{
 
 function closeTransitRouteConfirmation() {
   routeMapPickArbiter.cancel();
-  document.getElementById('route-transit-confirm').hidden=true;
+  const panel=document.getElementById('route-transit-confirm');
+  if(!panel.hidden)panel.hidden=true;
   routeCandidateMarker?.remove();routeCandidateMarker=null;
   routeTransitCandidate=null;
-  document.getElementById('route-pick-hint').hidden=!(routePickMode&&app.dataset.tab==='map');
+  syncRoutePickHint();
 }
 function closeRouteSearch(){
   routeSearchController?.abort();routeSearchController=null;routeSearchSequence++;
@@ -3592,8 +3605,8 @@ document.getElementById('route-transit-accept').addEventListener('click',()=>{
   const place=routeTransitCandidate;
   if(!requireRouteEndpoint(place,routePickMode))return;
   const which=routePickMode;
-  closeTransitRouteConfirmation();
   routePickMode=null;
+  closeTransitRouteConfirmation();
   const label=place.kind==='point'
     ?(['search','facility'].includes(place.source) ? place.name : (place.address||'도로명 주소 미확인'))
     :describeTransitPlace(place);
@@ -3618,11 +3631,14 @@ function beginRoutePick(which) {
   if (addMode) setAddMode(false);
   if (editingPointId) {editingPointId=null;showOverview();}
   closeRouteSearch();
+  routePickMode=null;
   closeTransitRouteConfirmation();
+  // The persistent picker hint already supplies the instruction and cancel.
+  // Do not queue a duplicate toast that can reappear when leaving the picker.
+  clearTimeout(toastTimeout);toastEl.classList.remove('show');
   routePickMode=which;
   navigate('map');
   syncRoutePresentation();
-  toast(which==='start'?'지도에서 출발지를 선택해 주세요.':which==='waypoint'?'지도에서 경유지를 선택해 주세요.':'지도에서 목적지를 선택해 주세요.');
 }
 function pickRouteLocation(lngLat,point) {
   if (!routePickMode)return;
@@ -3647,8 +3663,9 @@ function resetRoute() {
   closeCommunityLocation();
   clearTransitPreview();
   stopNavigation();
+  routePickMode=null;
   closeRouteSearch();closeTransitRouteConfirmation();
-  routePickMode=null;routeStart=null;routeEnd=null;routeResult=null;
+  routeStart=null;routeEnd=null;routeResult=null;
   routeWaypoints=[];routeProductTools?.setWaypoints([]);
   window.dispatchEvent(new CustomEvent('dongjak:route-editor-reset'));
   clearPriRouteAdvice();
@@ -4098,7 +4115,7 @@ async function calculateRoute() {
 }
 document.getElementById('route-pick-start').addEventListener('click',()=>beginRoutePick('start'));
 document.getElementById('route-pick-end').addEventListener('click',()=>beginRoutePick('end'));
-document.getElementById('route-pick-cancel').addEventListener('click',()=>{closeTransitRouteConfirmation();routePickMode=null;quickSearch.clearMapResults?.();navigate('route');});
+document.getElementById('route-pick-cancel').addEventListener('click',()=>{routePickMode=null;closeTransitRouteConfirmation();quickSearch.clearMapResults?.();navigate('route');});
 // A different close owner may hide the confirmation directly. Its marker must
 // follow the sheet, even when the original cancel button was not invoked.
 const routeConfirmation=document.getElementById('route-transit-confirm');

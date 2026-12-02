@@ -36,9 +36,11 @@
         "app/src/mobile-compact-transport-sheet.js",
         "app/src/mobile-next.js",
         "app/src/v860-onboarding.js",
-        "app/src/mobile-map-controls.js"
+        "app/src/mobile-map-controls.js",
+        "app/src/main.js",
+        "app/src/route-crossfade.css"
       ],
-      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. The permission intro in mobile-next.js serializes consent and delegates motion to the shared window owner; onboarding delegates map-guide opening to mobile-map-controls.js. Surface state and legacy CSS migration remain transitional."
+      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. The permission intro in mobile-next.js serializes consent and delegates motion to the shared window owner; onboarding delegates map-guide opening to mobile-map-controls.js. Route map picking and candidate visibility are committed synchronously by main.js, with one stationary candidate fade in route-crossfade.css; no retained outgoing pick hint or duplicate legacy animation. Other surface state and legacy CSS migration remain transitional."
     },
     {
       "domain": "map.facilities",

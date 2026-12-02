@@ -36,3 +36,14 @@ test('detail and guide do not stack the old fallback on supported browsers',()=>
   assert.match(detail,/root.hidden=true;root.inert=true;if\(!crossfade\(\)\)root.replaceChildren\(\)/);
   for(const name of ['.dj-tr-start','.dj-tr-step-guide','.dj-tr-guide-body'])assert.ok(css.includes(name));
 });
+
+
+test('map selection uses an immediate hint swap and only one stationary candidate fade',()=>{
+ const css=read('route-crossfade.css'),legacy=read('v7131-motion-search-hotfix.css');
+ const discrete=css.slice(0,css.indexOf('/* Map picking'));
+ assert.doesNotMatch(discrete,/#route-pick-hint|#route-transit-confirm/);
+ assert.match(css,/#app :is\(#route-pick-hint,#route-transit-confirm\)\{transition:none!important;\}/);
+ assert.match(css,/animation:dj-route-candidate-enter 180ms ease-out both!important/);
+ const entrance=legacy.slice(legacy.indexOf('/* Main nav pages'),legacy.indexOf('/* Sidebar drawers'));
+ assert.doesNotMatch(entrance,/#route-transit-confirm/);
+});

@@ -46,7 +46,7 @@ html #dj-full-transition:not([hidden]) .dj-transition-card{
 }
 /* Main nav pages, station information and route/dialog sheets. */
 html body #app#app :is(#route-panel,#participation-panel,#news-panel,#mine-panel).page-panel:not([hidden]),
-html body #app#app :is(#overview-sheet,#transport-sheet,#route-transit-confirm,#route-search-confirm,#route-place-search,#route-map-card,#nav-live-card,#pza-road-sheet,#night-visibility-float):not([hidden]),
+html body #app#app :is(#overview-sheet,#transport-sheet,#route-search-confirm,#route-place-search,#route-map-card,#nav-live-card,#pza-road-sheet,#night-visibility-float):not([hidden]),
 html body #app#app .detail-sheet:not([hidden]),
 html body #app#app .entry-sheet:not([hidden]){
   animation:dj-7131-panel-enter .29s cubic-bezier(.18,.82,.25,1) both!important;
