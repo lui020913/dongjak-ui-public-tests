@@ -68,12 +68,15 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  const fromMeters=prior?.match?.data===match?.data&&from?.meters!=null?from.meters:projected?.errorMeters<=15?projected.meters:null;
  const along=match&&fromMeters!=null&&Math.abs(match.meters-fromMeters)<=1000;
  const animate=from&&distance>=1&&distance<=1000&&(along||distance<=300);
- return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?Math.min(duration,distance>35?1800:3000):0,heading:match?.headingKnown?match.heading:visualHeading,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
+ return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?Math.max(Math.min(duration,3000),distance/15*1000):0,heading:match?.headingKnown?match.heading:visualHeading,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
 export function addBusPrediction(m,prior,at,previousAt,learning=null){
  const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
  if(m.atStop)return m;
+ // Large reconciliation must finish at a bounded speed rather than restarting
+ // a prediction at the new observation and visibly teleporting.
+ if(m.from&&haversineMeters(m.from.coordinates,m.target)>35)return m;
  // Prefer the provider's next-stop ETA when the adjacent section is identified.
  const eta=m.nextStopEtaSeconds;
  if(match?.sign&&Number.isFinite(match.sectionEnd)&&Number.isFinite(eta)&&eta>0&&eta<=1800&&Number.isFinite(at)){
