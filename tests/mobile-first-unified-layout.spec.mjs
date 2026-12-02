@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {AI_DISMISS_GUARD_MS} from '../app/src/ai-surface-dismiss-guard.js';
 
 test('same mobile-first app shell is used at every viewport',async({page},testInfo)=>{
   const externalRequests=[];
@@ -481,6 +482,10 @@ test('merged route search returns to AI keyboard without a background seam',asyn
   await route.locator('[data-v3="back"]').click();
   await expect(page.locator('#app')).toHaveAttribute('data-tab','map');
   await expect(route).toBeHidden();
+  // This is a new intentional AI interaction, not a click falling through
+  // a dismissed surface. Respect the production guard's explicit deadline.
+  await page.waitForTimeout(AI_DISMISS_GUARD_MS+100);
+  await expect(page.locator('#transport-sheet:not([hidden]),.dj-place-detail-popup:not([hidden])')).toHaveCount(0);
   await page.locator('#dj890-ai-orb').click({timeout:15000});
   const modal=page.locator('#dj-ai-search-modal');
   await expect(modal).toBeVisible();

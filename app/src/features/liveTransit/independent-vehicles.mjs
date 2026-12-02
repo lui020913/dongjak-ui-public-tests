@@ -1,3 +1,4 @@
+import {createSpriteUploadScratch} from '../../gpu-lab.mjs';
 import {TRAIN_ICON_SIZE_STOPS} from './train-lanes.js';
 import {createTrainBeamSprite} from './train-beams.js';
 import {neutralBusArt,topViewBusArt,busArtCategory,busRouteRoofLabel,BUS_ICON_SIZE,withBusHeadlights,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
@@ -35,10 +36,10 @@ export function createIndependentVehicles(map,{trainSprite,doc=globalThis.docume
  const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return null;
  Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'1'});
  canvas.setAttribute('aria-hidden','true');canvas.hidden=true;parent.append(canvas);
- const sprites=createVehicleSpriteCache();let hits=[],cameraSignature='',active=false,failed=false,releaseTimer=null;
+ const sprites=createVehicleSpriteCache(),uploadSprite=createSpriteUploadScratch();let hits=[],cameraSignature='',active=false,failed=false,releaseTimer=null;
  const cancelRelease=()=>{if(releaseTimer!==null)clearTimeout(releaseTimer);releaseTimer=null;};
  const scheduleRelease=()=>{if(releaseTimer!==null||canvas.width===1&&canvas.height===1)return;releaseTimer=setTimeout(()=>{releaseTimer=null;if(!hits.length&&canvas.hidden){canvas.width=1;canvas.height=1;}},30000);};
- const sprite=(key,make,ratio)=>{const cached=sprites.get(key);if(cached)return cached;const art=make();if(!art)return null;const c=doc.createElement('canvas');c.width=art.width;c.height=art.height;const g=c.getContext('2d');if(!g)return null;const pixels=g.createImageData(art.width,art.height);pixels.data.set(art.data);g.putImageData(pixels,0,0);return sprites.set(key,{canvas:c,ratio});};
+ const sprite=(key,make,ratio)=>{const cached=sprites.get(key);if(cached)return cached;const art=make();if(!art)return null;const c=doc.createElement('canvas');c.width=art.width;c.height=art.height;const g=c.getContext('2d');if(!g)return null;uploadSprite(g,art);return sprites.set(key,{canvas:c,ratio});};
  function clear(){if(active){if(!canvas.hidden)canvas.hidden=true;if(hits.length){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}}active=false;hits=[];cameraSignature='';scheduleRelease();}
  function draw(collection,atlasChanged=false){
   if(failed||Math.abs(map.getPitch?.()||0)>.001||map.getTerrain?.()||typeof map.project!=='function'){clear();return false;}

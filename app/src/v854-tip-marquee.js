@@ -3,7 +3,8 @@ import {setClassIfChanged} from './idle-ui-work.mjs';
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
   const media=win.matchMedia('(max-width:699px)'),reduced=win.matchMedia('(prefers-reduced-motion: reduce)');
-  const compositor=new URLSearchParams(win.location?.search||'').get('thermal-v10')==='compositor';
+  const params=new URLSearchParams(win.location?.search||'');
+  const compositor=params.get('thermal-v10')==='compositor'||(params.get('gpu-lab')||'').split(',').includes('tip');
   let observer=null,resize=null,raf=0,motion=0,lastKey='',disposed=false,tracked=null,animation=null,restoreAnimation=null;
   const tip=()=>doc.getElementById('dj840-map-tip');
   const stop=()=>{
