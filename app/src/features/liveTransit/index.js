@@ -455,7 +455,7 @@ export function attachLiveTransitOverlay(map,opts={}){
   function scheduleRender(){
     if(!started||destroyed||pageHidden()||presentationPaused)return;
     const active=payload&&Date.now()-lastUpdate<=staleMs&&!belowVisibleZoom()&&(visible.metro||visible.bus&&(!opts.streamBuses||[...busMotions.values()].some(m=>busMotionActive(m,Date.now()))));
-    if(plannedActive()&&!belowVisibleZoom()){rendering=setTimeout(()=>{rendering=0;if(started&&!destroyed){render(false);scheduleRender();}},150);return;}
+    if(plannedActive()&&!belowVisibleZoom()){rendering=setTimeout(()=>{rendering=0;if(started&&!destroyed){render(false);scheduleRender();}},frameMs);return;}
     if(!opts.demandRender&&opts.streamBuses&&!visible.metro&&!active){rendering=setTimeout(()=>{rendering=0;if(started&&!destroyed&&payload&&Date.now()-lastUpdate>staleMs&&display.features.length)render(false);},Math.max(500,staleMs-(Date.now()-lastUpdate)+1));return;}
     const delay=opts.demandRender?(renderPending?frameMs:nextVehicleRenderDelay({payload,features:display.features,visible,now:Date.now(),lastUpdate,frameMs,staleMs,transitionMs,stationLines:opts.stationLines,busMotions,below:belowVisibleZoom()})):active?frameMs:500;
     if(delay===null)return;
