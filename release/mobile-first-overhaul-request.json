@@ -2,11 +2,11 @@
   "source": "public-app",
   "application_version": "9.2.328",
   "public_work_branch": "main",
-  "purpose": "PR #714 verified transit geometry and motion, facility cards, and disabled-by-default Kakao live lookup; protected preview QA before production",
-  "attempt": 578,
+  "purpose": "Owner explicitly requested skipping Preview as a production prerequisite for v9.2.328 due to HTTP 403. Keep build tests, protected Production, exact artifact verification and guarded rollback; Kakao live lookup remains disabled.",
+  "attempt": 579,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
   "gemini_repair_count": 0,
-  "release_mode": "protected"
+  "release_mode": "direct_visual"
 }
