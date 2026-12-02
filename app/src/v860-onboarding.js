@@ -480,8 +480,8 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
   if(guide&&!guide.querySelector('[data-dj860-open]')){
     const button=make('button','dj860-guide-launch','앱 처음부터 둘러보기');button.type='button';button.dataset.dj860Open='true';bindOpenButton(button);
     const footer=guide.querySelector('.map-guide-footer')||guide;
-    const remember=footer.querySelector('.map-gesture-guide-remember');
-    footer.insertBefore(button,remember||null);
+    const done=footer.querySelector('#map-gesture-guide-done');
+    footer.insertBefore(button,done||null);
   }
   function ensureMoreEntry(){
     const panel=doc.getElementById('dj-mobile-utilities');

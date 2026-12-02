@@ -5,6 +5,9 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
   const element=documentRef?.getElementById?.('map-startup-overlay');
   const message=documentRef?.getElementById?.('map-startup-message');
   const button=documentRef?.getElementById?.('map-startup-continue');
+  const route=documentRef?.getElementById?.('map-startup-route-fill');
+  const dot=documentRef?.getElementById?.('map-startup-route-dot');
+  const pin=documentRef?.getElementById?.('map-startup-pin-shape');
   if(!element)return {baseReady(){},boundaryReady(){},transportReady(){},error(){},dismiss(){}};
   // Milestone-based visual estimate, not network-byte progress. Optional
   // transit/live data stays outside the initial navigable-map gate.
@@ -12,16 +15,49 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
   const done={base:false,boundary:false};
   let ended=false,renderQueued=false,complete=false,recoveryOffered=false;
   let progress=0,timer=null,finishTimer=null,frame=null;
+  let routeFrame=null,visual=0,routeLength=0;
+  try{routeLength=route?.getTotalLength?.()||0;}catch{}
   const reduced=()=>Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   const requestFrame=fn=>typeof win.requestAnimationFrame==='function'
     ?win.requestAnimationFrame(fn):win.setTimeout(fn,16);
   const cancelFrame=id=>typeof win.requestAnimationFrame==='function'
     ?win.cancelAnimationFrame?.(id):win.clearTimeout(id);
   const stage=text=>{if(message&&!ended)message.textContent=text;};
+  const paintRoute=value=>{
+    visual=value;
+    if(!route||!dot||!routeLength)return;
+    route.setAttribute('stroke-dasharray',`${value*100} 100`);
+    route.setAttribute('visibility',value>0?'visible':'hidden');
+    const p=route.getPointAtLength(routeLength*value);
+    dot.setAttribute('transform',`translate(${p.x} ${p.y})`);
+    dot.setAttribute('visibility',value>0&&value<1?'visible':'hidden');
+    pin?.setAttribute('fill',value>=1?'#0a9770':'#91b5a4');
+  };
+  const animateRoute=target=>{
+    if(!route||!dot||!routeLength)return;
+    if(routeFrame!==null)cancelFrame(routeFrame);
+    routeFrame=null;
+    if(reduced()){paintRoute(target);return;}
+    const from=visual;
+    let started=null;
+    const tick=now=>{
+      routeFrame=null;
+      if(ended||element.hidden)return;
+      if(started===null)started=now;
+      const t=Math.min(1,Math.max(0,(now-started)/280));
+      paintRoute(from+(target-from)*(1-(1-t)**2));
+      if(t<1)routeFrame=requestFrame(tick);
+    };
+    // Without a native animation frame use a synchronous update, avoiding a
+    // second timer loop and handling browsers with reduced animation support.
+    if(typeof win.requestAnimationFrame!=='function'){paintRoute(target);return;}
+    routeFrame=requestFrame(tick);
+  };
   const advance=value=>{
     if(ended||element.hidden||value<=progress)return;
     progress=Math.min(1,value);
     element.style.setProperty('--start-progress',String(progress));
+    animateRoute(progress);
   };
   const dismiss=()=>{
     if(ended)return;
@@ -30,6 +66,8 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
     if(finishTimer!==null)win.clearTimeout(finishTimer);
     if(frame!==null)cancelFrame(frame);
     frame=null;
+    if(routeFrame!==null)cancelFrame(routeFrame);
+    routeFrame=null;
     button?.removeEventListener('click',dismiss);
     map?.off?.('idle',onIdle);
     element.classList.add('is-hidden');
@@ -62,7 +100,7 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
         if(button)button.hidden=true;
         advance(1);
         stage('지도 준비가 완료되었습니다');
-        // Let the CSS fill reach its endpoint before starting the overlay fade.
+        // Let the route reach its endpoint before starting the overlay fade.
         finishTimer=win.setTimeout(dismiss,reduced()?0:420);
       });
     });

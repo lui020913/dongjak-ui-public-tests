@@ -2103,6 +2103,16 @@ test('phone map guide holds header and footer steady with exclusive disclosures'
  const body=guide.locator('.dj856-guide-body'),footer=guide.locator('.map-guide-footer');
  await expect(guide.locator('.map-guide-gestures .map-guide-item')).toHaveCount(4);
  await expect(guide.locator('.map-guide-tools .map-guide-item')).toHaveCount(3);
+ const layout=await guide.evaluate(el=>{
+  const center=n=>{const r=n.getBoundingClientRect();return r.left+r.width/2;};
+  const cards=[...el.querySelectorAll('.map-guide-gestures .map-guide-item')].map(n=>n.getBoundingClientRect().height);
+  const tools=[...el.querySelectorAll('.map-guide-tools .map-guide-item')].map(n=>Math.abs(center(n)-center(n.querySelector('dt svg'))));
+  const body=el.querySelector('.dj856-guide-body'),tip=el.querySelector('.dj852-tip-toggle');
+  return {cards,tools,tipVisible:tip.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom+1};
+ });
+ expect(Math.max(...layout.cards)-Math.min(...layout.cards)).toBeLessThan(2);
+ expect(Math.max(...layout.tools)).toBeLessThan(2);
+ if(page.viewportSize().height>=800&&page.viewportSize().width>=375)expect(layout.tipVisible).toBe(true);
  const a=await guide.boundingBox(),b=await footer.boundingBox();
  const install=guide.locator('.dj803-ios-install-help>summary'),tips=guide.locator('.dj852-tip-toggle');
  await install.click();await expect(install).toHaveAttribute('aria-expanded','true');

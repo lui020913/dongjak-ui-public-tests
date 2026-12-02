@@ -110,19 +110,20 @@ html body #app#app#app[data-dj860-onboarding-open="true"] .topbar .map-quick-sea
 }
 
 /* Map guide: one bounded scroll region, stable header and footer. */
-#app #map-gesture-guide .map-guide-heading{flex:1;min-width:0;display:grid;gap:3px}
+#app #map-gesture-guide .map-guide-heading{flex:1;min-width:0;display:grid;gap:1px}
 #app #map-gesture-guide .map-guide-heading>span{font-size:12px;color:var(--djNext-muted,#52675d);line-height:1.4}
-#app #map-gesture-guide .map-guide-section-title{margin:2px 0 0;font-size:12px;font-weight:700;color:var(--djNext-muted,#52675d)}
-#app #map-gesture-guide .map-guide-item{min-width:0;padding:8px 10px;border:1px solid var(--djNext-border,#d6e4dc);border-radius:12px;background:var(--djNext-raised,#e5f1eb);display:flex;flex-direction:column;gap:4px}
+#app #map-gesture-guide .map-guide-section-title{margin:1px 0 0;font-size:12px;line-height:1.35;font-weight:700;color:var(--djNext-muted,#52675d)}
+#app #map-gesture-guide .map-guide-item{min-width:0;padding:7px 9px;border:1px solid var(--djNext-border,#d6e4dc);border-radius:12px;background:var(--djNext-raised,#e5f1eb);display:flex;flex-direction:column;justify-content:center;gap:3px}
 #app #map-gesture-guide .map-guide-item dt{color:var(--djNext-active,#088674);font-weight:750!important}
-#app #map-gesture-guide .map-guide-item dd{color:var(--djNext-text,#203d32)}
-#app #map-gesture-guide .map-guide-tools .map-guide-item{align-items:center;text-align:center;background:transparent;border:0;padding:6px 2px;gap:5px}
-#app #map-gesture-guide .map-guide-tools .dj-guide-action-label{flex-direction:column;text-align:center}
-#app #map-gesture-guide .map-guide-tools .dj-guide-action-label svg{width:26px;height:26px}
+#app #map-gesture-guide .map-guide-item dd{color:var(--djNext-muted,#52675d)}
+#app #map-gesture-guide .map-guide-tools .map-guide-item{align-items:center;text-align:center;background:transparent;border:0;padding:5px 2px;gap:4px;justify-content:flex-start}
+#app #map-gesture-guide .map-guide-tools .dj-guide-action-label{flex-direction:column;text-align:center;justify-content:center;width:100%}
+#app #map-gesture-guide .map-guide-tools .dj-guide-action-label svg{width:24px;height:24px}
 #app #map-gesture-guide .map-guide-disclosure-label{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
 #app #map-gesture-guide .map-guide-disclosure-label svg{width:18px!important;height:18px!important;flex:none;color:var(--djNext-active,#088674)}
-#app #map-gesture-guide .map-guide-footer{flex:0 0 auto;display:grid;gap:2px;padding:8px 14px;border-top:1px solid var(--djNext-border,#d6e4dc);background:var(--djNext-surface,#fff)}
-#app #map-gesture-guide #map-gesture-guide-done{width:100%;min-height:44px;padding:8px 12px;font:inherit;font-weight:750;background:var(--djNext-active,#088674);color:#fff;border:0;border-radius:12px;cursor:pointer}
+#app #map-gesture-guide .map-guide-footer{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:6px 14px 10px;border-top:1px solid var(--djNext-border,#d6e4dc);background:var(--djNext-surface,#fff)}
+#app #map-gesture-guide #map-gesture-guide-done{width:100%;min-height:44px;padding:8px 12px;font:inherit;font-weight:750;min-width:0;background:var(--djNext-active,#088674);color:#fff;border:0;border-radius:12px;cursor:pointer}
+#app #map-gesture-guide .map-guide-footer:not(:has(.dj860-guide-launch)) #map-gesture-guide-done{grid-column:1/-1}
 #app #map-gesture-guide .dj852-tip-chevron{flex:none;transition:transform .18s ease;line-height:1}
 #app #map-gesture-guide .dj852-tip-chevron svg{width:18px!important;height:18px!important;display:block;flex:none}
 #app #map-gesture-guide :is(summary,[aria-expanded]) .dj852-tip-chevron{transform:rotate(0deg)}

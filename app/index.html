@@ -315,7 +315,7 @@
       html,body{margin:0;min-height:100%;}
       .map-startup-overlay{
         --start-bg:#f3f7f5;--start-fg:#183b32;--start-muted:#688177;--start-track:#dceae3;
-        position:fixed;inset:0;z-index:16000;display:grid;place-items:center;
+        position:fixed;inset:0;z-index:16000;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;
         background:var(--start-bg);
         color:var(--start-fg);font-family:'Pretendard Variable',Pretendard,system-ui,sans-serif;
         opacity:1;transition:opacity .3s ease;overflow:hidden;
@@ -332,9 +332,10 @@
       html[data-dj-theme-refresh="true"] .map-startup-overlay{display:none!important;}
       .map-startup-overlay.is-hidden{opacity:0;pointer-events:none;}
       .map-startup-inner{
-        box-sizing:border-box;width:min(340px,calc(100vw - 44px));
-        display:flex;flex-direction:column;align-items:center;gap:0;padding:26px 20px;
-        text-align:center;transform:translateY(-3vh);
+        box-sizing:border-box;
+        display:flex;flex-direction:column;align-items:center;gap:0;
+        padding:clamp(20px,8vh,80px) 0 12px;text-align:center;
+        height:100%;min-height:0;width:min(440px,100%);
       }
       .map-startup-eyebrow{color:var(--start-muted);font-size:11px;font-weight:700;letter-spacing:.16em;margin-bottom:28px;}
       .map-startup-logo{display:grid;place-items:center;box-sizing:border-box;
@@ -347,23 +348,23 @@
         object-fit:contain;opacity:0;transition:opacity .22s ease;}
       .map-startup-logo img.is-ready{opacity:1;}
       .map-startup-title{font-size:25px;font-weight:800;line-height:1.32;letter-spacing:-.055em;margin:0;color:var(--start-fg);}
-      .map-startup-subtitle{font-size:13px;line-height:1.55;color:var(--start-muted);margin:9px 0 29px;}
-      .map-startup-progress{width:184px;height:3px;overflow:hidden;border-radius:99px;background:var(--start-track);position:relative;margin-bottom:19px;}
-      .map-startup-progress::before{content:'';display:block;position:absolute;inset:0;width:100%;border-radius:99px;background:#0a9770;
-        transform:scaleX(var(--start-progress,0));transform-origin:left center;transition:transform .32s ease-out;animation:none;}
+      .map-startup-subtitle{font-size:13px;line-height:1.55;color:var(--start-muted);margin:9px 0 8px;}
+      .map-startup-progress{width:100%;flex:1 1 350px;min-height:0;max-height:360px;position:relative;margin:0 0 12px;overflow:hidden;}
+      .map-startup-route{display:block;width:100%;height:100%;}
       .map-startup-spinner{display:none!important;}
       /* Startup fill is controlled by the map readiness milestones. */
       .map-startup-inner #map-startup-message{font-size:13px;color:var(--start-fg);margin:0;line-height:1.55;font-weight:650;}
-      .map-startup-inner #map-startup-continue{margin-top:23px;padding:10px 15px;font-size:12px;font-weight:650;
+      .map-startup-inner #map-startup-continue{margin-top:10px;padding:10px 15px;font-size:12px;font-weight:650;
         border-radius:9px;background:transparent;color:var(--start-fg);border:1px solid var(--start-track);cursor:pointer;}
       .map-startup-inner #map-startup-continue[hidden]{display:none!important;}
-      .map-startup-footer{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));
-        left:0;right:0;text-align:center;color:var(--start-muted);font-size:11px;letter-spacing:-.01em;
+      .map-startup-footer{padding:10px 0 calc(24px + env(safe-area-inset-bottom,0px));
+        width:100%;text-align:center;color:var(--start-muted);font-size:11px;letter-spacing:-.01em;
         display:grid;justify-items:center;gap:5px;line-height:1.45;pointer-events:none;}
       .map-startup-version{font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--start-muted);}
-      @media(max-height:480px){.map-startup-footer{bottom:calc(8px + env(safe-area-inset-bottom,0px));gap:2px;}}
-      @media(max-width:480px){.map-startup-inner{transform:translateY(-1.5vh)}html body #app .map-startup-logo{width:116px!important;height:116px!important;min-width:116px!important;min-height:116px!important;max-width:116px!important;max-height:116px!important}.map-startup-title{font-size:23px}}
-      @media(prefers-reduced-motion:reduce){.map-startup-progress::before{animation:none;transition:none}.map-startup-logo img{transition:none}.map-startup-overlay{transition:none}}
+      @media(max-height:650px){.map-startup-inner{padding-top:12px;padding-bottom:5px;}.map-startup-logo{margin-bottom:8px;}html body #app .map-startup-logo{width:86px!important;height:86px!important;min-width:86px!important;min-height:86px!important;max-width:86px!important;max-height:86px!important;}.map-startup-footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));}}
+      @media(max-height:400px){.map-startup-inner{padding-top:4px;}html body #app .map-startup-logo{width:58px!important;height:58px!important;min-width:58px!important;min-height:58px!important;max-width:58px!important;max-height:58px!important;}}
+      @media(max-width:480px) and (min-height:651px){html body #app .map-startup-logo{width:116px!important;height:116px!important;min-width:116px!important;min-height:116px!important;max-width:116px!important;max-height:116px!important}.map-startup-title{font-size:23px}}
+      @media(prefers-reduced-motion:reduce){.map-startup-logo img{transition:none}.map-startup-overlay{transition:none}}
     </style>
     <link rel="preload" as="image" href="/icons/dongjak-light-512.png" />
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
@@ -426,11 +427,11 @@
           <div class="map-startup-logo" aria-hidden="true"><img class="dj-app-artwork" src="/icons/dongjak-light-512.png" alt="" /></div>
           <h1 class="map-startup-title">동작하는 안전지도</h1>
           <p class="map-startup-subtitle">우리 동네 길을 더 안전하게</p>
-          <div class="map-startup-progress" aria-hidden="true"></div>
+          <div class="map-startup-progress" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 393 350" class="map-startup-route" focusable="false"><image href="/icons/startup-road-map.webp" width="393" height="350"/><path d="M96.68 274.31 L97.84 265.98 L100.74 258.24 L137.84 233.14 L144.93 226.28 L156.45 220.44 L160.81 217.18 L163.37 213.24 L165.33 211.95 L227.75 205.36 L248.53 204.12 L248.06 199.84 L251.94 198.28 L255.34 192.75 L267.72 163.49 L270.05 160.38 L273.84 157.65 L277.95 157.11 L285.77 157.88 L288.79 147.76 L289.02 143.17 L292.35 140.45 L297.08 140.84 L304.36 143.56 L309.64 144.10 L313.05 142.78 L316.84 136.32 L317.69 130.33 L316.84 127.14 L309.93 121.96 L307.14 118.07 L307.53 116.28 L317.60 106.55 L310.77 91.46 L311.77 70.95 L313.86 66.67 L319.13 64.57 L320.37 66.20" fill="none" stroke="#f5faf7" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/><path d="M96.68 274.31 L97.84 265.98 L100.74 258.24 L137.84 233.14 L144.93 226.28 L156.45 220.44 L160.81 217.18 L163.37 213.24 L165.33 211.95 L227.75 205.36 L248.53 204.12 L248.06 199.84 L251.94 198.28 L255.34 192.75 L267.72 163.49 L270.05 160.38 L273.84 157.65 L277.95 157.11 L285.77 157.88 L288.79 147.76 L289.02 143.17 L292.35 140.45 L297.08 140.84 L304.36 143.56 L309.64 144.10 L313.05 142.78 L316.84 136.32 L317.69 130.33 L316.84 127.14 L309.93 121.96 L307.14 118.07 L307.53 116.28 L317.60 106.55 L310.77 91.46 L311.77 70.95 L313.86 66.67 L319.13 64.57 L320.37 66.20" fill="none" stroke="#b7d1c4" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/><path d="M96.68 274.31 L97.84 265.98 L100.74 258.24 L137.84 233.14 L144.93 226.28 L156.45 220.44 L160.81 217.18 L163.37 213.24 L165.33 211.95 L227.75 205.36 L248.53 204.12 L248.06 199.84 L251.94 198.28 L255.34 192.75 L267.72 163.49 L270.05 160.38 L273.84 157.65 L277.95 157.11 L285.77 157.88 L288.79 147.76 L289.02 143.17 L292.35 140.45 L297.08 140.84 L304.36 143.56 L309.64 144.10 L313.05 142.78 L316.84 136.32 L317.69 130.33 L316.84 127.14 L309.93 121.96 L307.14 118.07 L307.53 116.28 L317.60 106.55 L310.77 91.46 L311.77 70.95 L313.86 66.67 L319.13 64.57 L320.37 66.20" fill="none" id="map-startup-route-fill" pathLength="100" stroke="#0a9770" stroke-dasharray="0 100" visibility="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/><circle cx="96.67962792167422" cy="274.30719999994153" fill="#0a9770" opacity=".11" r="10"/><circle cx="96.67962792167422" cy="274.30719999994153" fill="#0a9770" r="5.5" stroke="#fff" stroke-width="2.5"/><g id="map-startup-route-pin" transform="translate(320.36583715589 66.20340000005172)"><ellipse cx="0" cy="0" fill="#0a9770" opacity=".15" rx="13" ry="6"/><path d="M0 1 C-8 -8 -14 -15 -14 -23 A14 14 0 0 1 14 -23 C14 -15 8 -8 0 1Z" fill="#91b5a4" id="map-startup-pin-shape" stroke="#fff" stroke-width="2"/><circle cx="0" cy="-23" fill="#fff" r="4.5"/></g><g id="map-startup-route-dot" transform="translate(96.68 274.31)" visibility="hidden"><circle fill="#0a9770" opacity=".14" r="8"/><circle fill="#fff" r="4.5" stroke="#0a9770" stroke-width="2"/></g></svg></div>
           <p id="map-startup-message">동작구 지도를 준비하고 있습니다</p>
           <button id="map-startup-continue" type="button" hidden>기본 지도 먼저 보기</button>
         </div>
-        <div class="map-startup-footer"><span aria-hidden="true">동작구 보행안전 지도 서비스</span><span class="map-startup-version" id="map-startup-version" aria-label="앱 버전">버전 1.0</span></div>
+        <div class="map-startup-footer"><span class="map-startup-version" id="map-startup-version" aria-label="앱 버전">버전 1.0</span></div>
       </div>
       <header class="topbar">
 
@@ -667,15 +668,15 @@
           <h3 class="map-guide-section-title">기본 조작</h3>
           <dl class="map-guide-gestures">
             <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>지도 이동</dt><dd><span class="dj807-guide-platform"><b>PC</b> 드래그</span><span class="dj807-guide-platform"><b>모바일</b> 한 손가락으로 밀기</span></dd></div>
-            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 3l6 6M21 3l-6 6M21 21l-6-6M3 21l6-6"/></svg>확대·축소</dt><dd><span class="dj807-guide-platform"><b>PC</b> 마우스 휠</span><span class="dj807-guide-platform"><b>모바일</b> 두 손가락 벌리기/오므리기</span></dd></div>
+            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 3l6 6M21 3l-6 6M21 21l-6-6M3 21l6-6"/></svg>확대·축소</dt><dd><span class="dj807-guide-platform"><b>PC</b> 마우스 휠</span><span class="dj807-guide-platform"><b>모바일</b> 두 손가락 벌리기·모으기</span></dd></div>
             <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a9 9 0 1 0 1 6M20 2v6h-6"/></svg>회전</dt><dd><span class="dj807-guide-platform"><b>PC</b> 마우스 오른쪽 버튼 드래그</span><span class="dj807-guide-platform"><b>모바일</b> 두 손가락 회전</span></dd></div>
-            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>기울기(3D)</dt><dd><span class="dj807-guide-platform"><b>PC</b> 오른쪽 버튼을 누른 채 위아래로 드래그</span><span class="dj807-guide-platform"><b>모바일</b> 두 손가락을 함께 위아래로 이동</span></dd></div>
+            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>기울기(3D)</dt><dd><span class="dj807-guide-platform"><b>PC</b> 오른쪽 버튼을 누른 채 위아래로 드래그</span><span class="dj807-guide-platform"><b>모바일</b> 두 손가락 위아래로 밀기</span></dd></div>
           </dl>
           <h3 class="map-guide-section-title">지도 도구</h3>
           <dl class="map-guide-tools">
-            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 2 6 18-6-4-6 4z"/></svg>북쪽 정렬</dt><dd>나침반을 눌러 북쪽으로 맞춥니다.</dd></div>
-            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>전체 보기</dt><dd>동작구 전체 지도를 표시합니다.</dd></div>
-            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>현재 위치</dt><dd>내 위치로 지도 중심을 이동합니다.</dd></div>
+            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 2 6 18-6-4-6 4z"/></svg>북쪽 정렬</dt><dd>지도 방향 초기화</dd></div>
+            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>전체 보기</dt><dd>동작구 전체 지도</dd></div>
+            <div class="map-guide-item"><dt class="dj-guide-action-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>현재 위치</dt><dd>내 위치로 이동</dd></div>
           </dl>
           <details class="dj803-ios-install-help dj8212-ios-install-help" aria-label="iPhone 홈 화면 앱 안내">
             <summary aria-expanded="false"><span class="map-guide-disclosure-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM10 18h4"/></svg><span>iPhone에서 앱처럼 사용하기</span></span><span class="dj852-tip-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
@@ -690,8 +691,8 @@
           </details>
         </div>
         <footer class="map-guide-footer">
-          <button id="map-gesture-guide-done" type="button">확인</button>
           <label class="map-gesture-guide-remember"><input id="map-gesture-guide-hide-next" type="checkbox">다음부터 안내 표시하지 않기</label>
+          <button id="map-gesture-guide-done" type="button">확인</button>
         </footer>
       </section>
       <div class="map-actions" aria-label="지도 조작">

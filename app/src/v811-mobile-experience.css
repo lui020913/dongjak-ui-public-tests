@@ -55,7 +55,6 @@
 html body #app#app #map-startup-overlay:not([hidden]) :is(.map-startup-title,.map-startup-subtitle,#map-startup-message,.map-startup-progress){
   display:block!important;visibility:visible!important;opacity:1!important;
 }
-html body #app#app #map-startup-overlay:not([hidden]) .map-startup-inner {gap:4px!important;}
 html body #app#app #map-startup-overlay:not([hidden]) #map-startup-message{font-size:14px!important;font-weight:800!important;}
 @media(prefers-reduced-motion:reduce){
   html body #app#app [data-dj810-animating]{animation-duration:.01ms!important;}

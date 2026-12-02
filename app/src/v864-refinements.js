@@ -19,9 +19,14 @@ export function installV864Refinements(doc=document,win=window){
     const opening=trigger===summary?!install.open:Boolean(list?.hidden);
     if(install){install.open=trigger===summary&&opening;summary?.setAttribute('aria-expanded',String(install.open));}
     if(list&&toggle){const expanded=trigger===toggle&&opening;list.hidden=!expanded;tips.classList.toggle('is-collapsed',!expanded);toggle.setAttribute('aria-expanded',String(expanded));}
-    if(opening){const body=guide.querySelector('.dj856-guide-body');const section=trigger===summary?install:tips;
-      // Keep the active heading visible without moving the document or dialog.
-      if(body&&section){const delta=section.getBoundingClientRect().top-body.getBoundingClientRect().top;if(delta<0||delta>body.clientHeight-44)body.scrollTop+=delta;}
+    const body=guide.querySelector('.dj856-guide-body');const section=trigger===summary?install:tips;
+    if(body&&section){
+      // The scroll area, not the dialog, moves. Show the complete active heading
+      // and as much of its newly opened content as the viewport allows.
+      if(opening){const rect=body.getBoundingClientRect();const target=section.getBoundingClientRect();
+        if(target.bottom>rect.bottom-8){const delta=Math.min(target.top-rect.top-8,target.bottom-rect.bottom+8);if(delta>0)body.scrollTop+=delta;}
+        else if(target.top<rect.top+8)body.scrollTop+=target.top-rect.top-8;
+      }
     }
   };
   guide?.addEventListener('click',onDisclosure);
