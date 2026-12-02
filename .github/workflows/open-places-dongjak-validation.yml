@@ -23,7 +23,7 @@ jobs:
           run-id: 46827843337
           github-token: ${{ github.token }}
           path: snapshot
-      - name: Download verified regional OSM file and extract local named features
+      - name: Download Seoul regional OSM file and extract local named features
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -31,12 +31,12 @@ jobs:
           python3 -m pip install 'osmium>=4,<5'
           mkdir -p "$RUNNER_TEMP/osm-research"
           cd "$RUNNER_TEMP/osm-research"
-          url=https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
-          curl -fsSL --retry 2 --max-time 180 --max-filesize 500000000 "$url" -o south-korea-latest.osm.pbf
-          curl -fsSL --max-time 30 "$url.md5" -o south-korea-latest.osm.pbf.md5
-          md5sum -c south-korea-latest.osm.pbf.md5
-          osmium fileinfo south-korea-latest.osm.pbf > source-info.txt
-          osmium extract -b 126.900,37.473,126.989,37.521 -s complete_ways south-korea-latest.osm.pbf -o local.osm.pbf
+          # Seoul-only regional extract is smaller and avoids the unavailable Geofabrik host.
+          url=https://tiles.osm.kr/download/seoul-non-military.osm.pbf
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 90 --max-filesize 60000000 "$url" -o seoul.osm.pbf
+          sha256sum seoul.osm.pbf > source.sha256
+          osmium fileinfo -e seoul.osm.pbf > source-info.txt
+          osmium extract -b 126.900,37.473,126.989,37.521 -s complete_ways seoul.osm.pbf -o local.osm.pbf
           osmium tags-filter local.osm.pbf nwr/amenity nwr/shop nwr/leisure nwr/tourism nwr/office nwr/healthcare -o places.osm.pbf
           python3 - <<'PY'
           import osmium,json,math,collections
@@ -62,7 +62,7 @@ jobs:
           Handler().apply_file('places.osm.pbf',locations=True,idx='flex_mem')
           assert len(rows)>100,'OSM extract unexpectedly sparse'
           Path('local-pois.json').write_text(json.dumps(rows,ensure_ascii=False))
-          Path('osm-summary.json').write_text(json.dumps({'named_node_way_rows':len(rows),'excluded':dict(counts),'source_md5':Path('south-korea-latest.osm.pbf.md5').read_text().split()[0],'source_info':Path('source-info.txt').read_text(),'license':'ODbL 1.0, © OpenStreetMap contributors; https://www.openstreetmap.org/copyright'},ensure_ascii=False))
+          Path('osm-summary.json').write_text(json.dumps({'named_node_way_rows':len(rows),'excluded':dict(counts),'source_url':'https://tiles.osm.kr/download/seoul-non-military.osm.pbf','local_sha256':Path('source.sha256').read_text().split()[0],'checksum_note':'Locally computed SHA-256; no independent publisher checksum supplied','source_info':Path('source-info.txt').read_text(),'license':'ODbL 1.0, © OpenStreetMap contributors; https://www.openstreetmap.org/copyright'},ensure_ascii=False))
           print('OSM named node/way rows:',len(rows),'limitations:',dict(counts))
           PY
       - name: Verify existing archive and compare against official active and closed data and local OSM extract
