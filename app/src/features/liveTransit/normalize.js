@@ -1,3 +1,4 @@
+import {publicBusRouteName} from '../../bus-route-identity.mjs';
 import {metroEtaMinutes} from '../../tracked-bus-continuity.mjs';
 import {metroSegmentKey,segmentLearning,observeMetroSegment} from '../../transit-segment-learning.mjs';
 import {busArtCategory,busArtColor} from '../../live-bus-art.js';
@@ -122,13 +123,14 @@ export function busToFeatures(bus=[],routes={},now=Date.now(),maxAgeMs=90000){
     const lng=Number(item.longitude), lat=Number(item.latitude);
     if(!validLngLat([lng,lat])||lng<124||lng>132||lat<32||lat>40)continue;
     const line=routes?.[String(item.routeId)];
+    const routeName=publicBusRouteName(item.routeName,item.routeId)||publicBusRouteName(line?.routeName??line?.name,item.routeId);
     let pos=[lng,lat], accuracy='reported', description=item.observedAt?'버스 위치 API 수신 좌표':'버스 위치 API 좌표 · 측정 시각 미제공';
     const geom=line?.geometry?.coordinates??line?.coordinates;
     if(Array.isArray(geom)&&geom.length>1){
       const snapped=projectOnLine(geom,pos);
       if(snapped&&snapped.errorMeters<=60){pos=snapped.point;accuracy='map-matched';description='버스 위치 API 좌표를 노선에 보정';}
     }
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:String(item.routeName??item.routeId??''),vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),nextStation:String(item.nextStation??''),nextStopId:String(item.nextStopId??''),sectionOrder:item.sectionOrder??null,nextStopEtaSeconds:Number.isFinite(item.nextStopEtaSeconds)?item.nextStopEtaSeconds:null,accuracy,accuracyText:description,routeType:String(item.routeType??line?.routeType??''),color:busArtColor(busArtCategory(item.routeName??'',item.routeType??line?.routeType??'')),observedAt:item.observedAt,receivedAt:item.receivedAt,...(item.resumedObservation?{resumedObservation:true}:{}),...(item.trackingMissing?{trackingMissing:true}:{})}});
+    features.push({type:'Feature',geometry:{type:'Point',coordinates:pos},properties:{id:String(item.id),mode:'bus',routeId:String(item.routeId??''),name:routeName||'버스',vehicleLabel:String(item.vehicleNumber??''),destination:String(item.destination??''),nextStation:String(item.nextStation??''),nextStopId:String(item.nextStopId??''),sectionOrder:item.sectionOrder??null,nextStopEtaSeconds:Number.isFinite(item.nextStopEtaSeconds)?item.nextStopEtaSeconds:null,accuracy,accuracyText:description,routeType:String(item.routeType||line?.routeType||''),color:busArtColor(busArtCategory(routeName,item.routeType||line?.routeType||'')),observedAt:item.observedAt,receivedAt:item.receivedAt,...(item.resumedObservation?{resumedObservation:true}:{}),...(item.trackingMissing?{trackingMissing:true}:{})}});
   }
   return features;
 }
