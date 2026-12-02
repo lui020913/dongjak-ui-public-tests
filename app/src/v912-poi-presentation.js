@@ -1,4 +1,4 @@
-import {setAttributeIfChanged,setHiddenIfChanged} from './idle-ui-work.mjs';
+import {setAttributeIfChanged,setHiddenIfChanged,setTextIfChanged} from './idle-ui-work.mjs';
 import {normalizeFacilityCategory} from './facility-display-names.js';
 /* Facility display is separate from source data, search and safety-analysis layers. */
 export const POI_GROUPS=Object.freeze([['safety','안전시설','Safety'],['public','공공시설','Public'],['convenience','생활편의','Convenience'],['food','음식점','Food'],['cafe','카페','Café']]);
@@ -61,10 +61,11 @@ const POI_BUTTON_PATHS=Object.freeze({
 const MOBILE_TOOLBAR_MEDIA='(min-width: 0px)';
 function setPoiButtonLabel(button,label){
  if(button.dataset.dj912Toolbar==='true'){
-  button.dataset.dj832Label=label;button.setAttribute('aria-label',label);button.title=label;
+  if(button.dataset.dj832Label!==label)button.dataset.dj832Label=label;
  }else{
-  button.textContent=label;button.setAttribute('aria-label',label);button.title=label;
+  setTextIfChanged(button,label);
  }
+ setAttributeIfChanged(button,'aria-label',label);if(button.title!==label)button.title=label;
 }
 function decoratePoiToolbarButton(button,label){
  const id=button.dataset.poiGroup||'default';

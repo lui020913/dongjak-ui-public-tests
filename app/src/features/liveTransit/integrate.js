@@ -105,6 +105,8 @@ export function prefetchDongjakLiveBus(app){
 const installedLiveTransit=new WeakMap();
 export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBoundary,onNotice=()=>{},renderLab={}}){
   if(installedLiveTransit.has(map))return installedLiveTransit.get(map);
+  const controls=document.getElementById('dj-live-vehicle-controls');
+  if(!controls)return null;
   // Preserve the official/fallback subway source, but render only one
   // colored corridor. The secondary overview's geometry remains queryable.
   const synchronizeRailStyle=()=>{
@@ -129,8 +131,6 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBo
   };
   map.on?.('style.load',synchronizeRailStyle);
   synchronizeRailStyle();
-  const controls=document.getElementById('dj-live-vehicle-controls');
-  if(!controls)return null;
   const btnMetro=controls.querySelector('[data-live-vehicle="metro"]');
   const btnBus=controls.querySelector('[data-live-vehicle="bus"]');
   const message=controls.querySelector('#dj-live-vehicle-status');
@@ -204,11 +204,16 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBo
     else if(!overlay.getStatus().lastUpdate)setStatus('실시간 위치정보 조회 중 · 역간 위치는 추정');
     if(!state.metro)showQuota(0);
   }
-  for(const [button,mode] of [[btnMetro,'metro'],[btnBus,'bus']])button?.addEventListener('click',()=>{
-    Object.assign(state,toggleLiveVehicleSelection(state,mode));
-    try{localStorage.setItem(LIVE_PREF_KEY,JSON.stringify(state));}catch{}
-    sync();
-  });
+  const toggleListeners=[];
+  for(const [button,mode] of [[btnMetro,'metro'],[btnBus,'bus']]){
+    if(!button)continue;
+    const toggle=()=>{
+      Object.assign(state,toggleLiveVehicleSelection(state,mode));
+      try{localStorage.setItem(LIVE_PREF_KEY,JSON.stringify(state));}catch{}
+      sync();
+    };
+    button.addEventListener('click',toggle);toggleListeners.push([button,toggle]);
+  }
   const observer=new MutationObserver(sync);
   observer.observe(app,{attributes:true,attributeFilter:['data-tab']});
   const onBase=()=>sync();document.addEventListener('dongjak-base-layer-change',onBase);
@@ -216,6 +221,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBo
   const onCovered=event=>overlay.setPresentationPaused(event.detail?.covered===true);
   window.addEventListener('dongjak:composer-map-covered',onCovered);
   sync();
-  const handle={overlay,sync,destroy:()=>{observer.disconnect();window.removeEventListener('dongjak:composer-map-covered',onCovered);document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
+  let destroyed=false;
+  const handle={overlay,sync,destroy:()=>{if(destroyed)return;destroyed=true;for(const [button,toggle] of toggleListeners)button.removeEventListener('click',toggle);observer.disconnect();window.removeEventListener('dongjak:composer-map-covered',onCovered);document.removeEventListener('dongjak-base-layer-change',onBase);document.removeEventListener('visibilitychange',onVisibility);map.off?.('style.load',synchronizeRailStyle);map.off?.('dongjak:selected-bus-click',selectedClick);map.off?.('dongjak:selected-bus-frame',selectedFrame);popupTracker.destroy();overlay.destroy();installedLiveTransit.delete(map);}};
   installedLiveTransit.set(map,handle);return handle;
 }

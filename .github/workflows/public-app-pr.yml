@@ -195,6 +195,8 @@ jobs:
         if: ${{ github.head_ref == 'refactor/canonical-architecture-20261202' }}
         working-directory: .
         run: |
+          # Trust only this checkout inside the disposable Playwright container.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
           git fetch --no-tags --depth=1 origin 40ea050f8c419a16cb7d96d0a51035debed64a5d
           node app/tests/canonical-theme-browser.mjs
       - name: Retest failed AI dismissal and history PRI geometry only

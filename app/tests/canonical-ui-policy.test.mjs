@@ -42,3 +42,11 @@ test('facility lifecycle removes its category, gesture and map subscriptions and
  assert.match(categories,/languageObserver\.disconnect\(\)/);
  assert.match(categories,/removeIntegration\(\);shell\.remove\(\)/);
 });
+
+test('live vehicle integration owns control listeners for exactly one mounted overlay lifetime',()=>{
+ const code=read('features/liveTransit/integrate.js');
+ assert.ok(code.indexOf("if(!controls)return null;")<code.indexOf("map.on?.('style.load',synchronizeRailStyle)"));
+ assert.match(code,/toggleListeners\.push\(\[button,toggle\]\)/);
+ assert.match(code,/for\(const \[button,toggle\] of toggleListeners\)button\.removeEventListener\('click',toggle\)/);
+ assert.match(code,/if\(destroyed\)return;destroyed=true/);
+});

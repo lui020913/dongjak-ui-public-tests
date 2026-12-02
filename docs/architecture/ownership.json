@@ -47,9 +47,11 @@
       "status": "transitional",
       "owners": [
         "app/src/transport-map.js",
-        "app/src/features/liveTransit/index.js"
+        "app/src/features/liveTransit/index.js",
+        "app/src/features/liveTransit/integrate.js",
+        "app/src/features/liveTransit/startup-feed.mjs"
       ],
-      "rule": "Trace display, state, cache and animation ownership before merging; preserve route direction, motion and API fallback."
+      "rule": "Reuse existing overlay, cache and route geometry ownership; integration removes all toggle listeners on teardown and never binds style events without a mounted control. Actual line/vehicle geometry and shared scheduler review remain transitional."
     },
     {
       "domain": "map.geometry.building",
