@@ -96,6 +96,29 @@ jobs:
                   lines.append('Access configuration read unavailable: HTTP '+str(e.code))
               except Exception:
                   lines.append('Access configuration read unavailable')
+          lines+=['','### Production deployment identity']
+          try:
+              with opener.open('https://dongjak-walk-safety-preview.pages.dev/release-source.json',timeout=15) as res:
+                  marker=json.load(res)
+              import re
+              version=str(marker.get('application_version',''))
+              sha=str(marker.get('source_commit',''))
+              lines.append('Public marker: '+(version if re.fullmatch(r'[0-9]+\\.[0-9]+\\.[0-9]+',version) else 'invalid')+'; source='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'invalid'))
+          except Exception:
+              lines.append('Public Production marker unavailable')
+          if token and account:
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/dongjak-walk-safety-preview/deployments?env=production&per_page=5',headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      deployments=json.load(response)
+                  import re
+                  for item in deployments.get('result',[])[:5]:
+                      metadata=item.get('deployment_trigger',{}).get('metadata',{})
+                      sha=str(metadata.get('commit_hash',''))
+                      stage=str(item.get('latest_stage',{}).get('status',''))
+                      lines.append('Production history: source='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'unknown')+'; status='+ (stage if stage in ['success','failure','active','idle','canceled','skipped'] else 'unknown'))
+              except Exception:
+                  lines.append('Production deployment history unavailable')
           result='\n'.join(lines)
           print(result)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f: f.write(result+'\n')
