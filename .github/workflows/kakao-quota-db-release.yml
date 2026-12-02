@@ -1,0 +1,64 @@
+name: Kakao quota and link database migration
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kakao-quota-db-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: kakao-quota-db-release
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE: 3fff838b22cca4a3de423b3e3f4753995d1e25b3
+      HEAD: 39150645730361921d2bacd15b914c34326266bc
+      GH_TOKEN: ${{ github.token }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DB_ID: 6bc278d1-ee7a-45e9-b451-680b88041b5a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verify exact tested migrations and database identity
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/718" | jq -e --arg sha "$CANDIDATE" --arg head "$HEAD" '.merged and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46794092568" | jq -e --arg head "$HEAD" '.head_sha==$head and .status=="completed" and .conclusion=="success" and .path==".github/workflows/public-app-pr.yml"' >/dev/null
+          for f in app/migrations/0003_kakao_local_daily_quota.sql app/migrations/0004_kakao_facility_links.sql; do
+            test "$(git rev-parse "$CANDIDATE:$f")" = "$(gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$HEAD" --jq .sha)"
+          done
+          (cd app && node --test tests/facility-kakao-live.test.mjs)
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$PAGES_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/d1/database/$DB_ID" | jq -e --arg db "$DB_ID" '.success and .result.uuid==$db and .result.name=="dongjak-seoul-facilities"' >/dev/null
+          curl -fsS --max-time 30 -H "Authorization: Bearer $PAGES_TOKEN" "$api/pages/projects/dongjak-walk-safety-preview" | jq -e --arg db "$DB_ID" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.SEOUL_FACILITIES_DB.id==$db and (.result.deployment_configs.production.env_vars.KAKAO_LOCAL_LIVE_ENABLED.value!="1")' >/dev/null
+      - name: Apply additive tables only and verify columns
+        working-directory: app
+        run: |
+          set -euo pipefail
+          umask 077
+          for f in migrations/0003_kakao_local_daily_quota.sql migrations/0004_kakao_facility_links.sql; do
+            if ! npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config wrangler.seoul-facilities.jsonc --remote --file "$f" > "$RUNNER_TEMP/kakao-schema.log" 2>&1; then
+              echo "::error::Additive Kakao migration failed"
+              exit 1
+            fi
+          done
+          npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config wrangler.seoul-facilities.jsonc --remote --json --command "SELECT name FROM pragma_table_info('kakao_local_daily_quota') ORDER BY cid; SELECT name FROM pragma_table_info('kakao_facility_links') ORDER BY cid;" > "$RUNNER_TEMP/kakao-columns.json"
+          jq -e '[.[].results|map(.name)]==[["day","calls"],["facility_key","place_id","place_url"]]' "$RUNNER_TEMP/kakao-columns.json" >/dev/null
+          echo 'Both additive tables verified. Existing facility records unchanged. Kakao live flag not enabled.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kakao-schema.log" "$RUNNER_TEMP/kakao-columns.json"
