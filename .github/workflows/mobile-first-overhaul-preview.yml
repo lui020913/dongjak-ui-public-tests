@@ -106,7 +106,9 @@ jobs:
 
   preview:
     needs: build
-    if: needs.build.result == 'success'
+    # Owner explicitly skips the unregistered Cloudflare Preview for direct releases.
+    # Protected / exhaustive QA releases still require their original Preview gate.
+    if: needs.build.result == 'success' && (needs.build.outputs.release_mode != 'direct_visual' || needs.build.outputs.app_version == '9.3.0' || vars.ENABLE_GEMINI_QA == 'true' || vars.ENABLE_DESIGN_CAPTURE_QA == 'true')
     name: '2. Preview 배포'
     runs-on: ubuntu-24.04
     environment: public-cloudflare-preview
