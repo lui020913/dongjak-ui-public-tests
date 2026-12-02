@@ -8,6 +8,7 @@
  * This is a reproducible candidate crosswalk, NOT field verification.
  */
 import {validateSpeedRiskSource,speedLimitRiskScore} from './pri-speed-risk.mjs';
+import {createOrderedPointIndex} from './ordered-point-index.mjs';
 
 const RAD=Math.PI/180;
 const X=111320*Math.cos(37.5*RAD),Y=111320;
@@ -49,7 +50,7 @@ function sourceEdges(source){
  }
  return edges;
 }
-function candidateForRoad(road,edges){
+function candidateForRoad(road,edges,index=null){
  const geometry=road?.geometry;
  if(geometry?.type!=='LineString'||!Array.isArray(geometry.coordinates)||geometry.coordinates.length<2)
   return {kind:'unmatched'};
@@ -60,7 +61,8 @@ function candidateForRoad(road,edges){
  const samples=[first,halfPoint(points),last],candidate=new Map();
  for(let k=0;k<samples.length;k++){
   const p=samples[k];
-  for(const edge of edges){
+  const candidates=index?.(p);
+  for(const edge of candidates?candidates.map(i=>edges[i]):edges){
    if(p[0]<edge.minX||p[0]>edge.maxX||p[1]<edge.minY||p[1]>edge.maxY)continue;
    const angle=Math.abs((ax*edge.ux+ay*edge.uy)/roadLength);
    if(angle<MIN_COSINE)continue;
@@ -87,9 +89,9 @@ function candidateForRoad(road,edges){
 export function spatialMatchSpeedFactor(bundle,rawSpeedLinks){
  if(!bundle||typeof bundle.networkVersion!=='string'||!Array.isArray(bundle.segments))
   throw Error('제한속도 매칭에는 확정된 공통 조사도로 버전이 필요합니다.');
- const edges=sourceEdges(rawSpeedLinks),stats={observed:0,unmatched:0,ambiguous:0,unknownSpeed:0},scores=[];
+ const edges=sourceEdges(rawSpeedLinks),index=createOrderedPointIndex(edges,e=>[e.minX,e.minY,e.maxX,e.maxY],32,32),stats={observed:0,unmatched:0,ambiguous:0,unknownSpeed:0},scores=[];
  for(const road of bundle.segments){
-  const result=candidateForRoad(road,edges);
+  const result=candidateForRoad(road,edges,index);
   if(result.kind!=='matched'&&!(result.kind in stats))throw Error('알 수 없는 공간 정합 상태');
   if(result.kind==='matched'){
    stats.observed++;

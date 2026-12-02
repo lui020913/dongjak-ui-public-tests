@@ -1,4 +1,4 @@
-import {setClassIfChanged} from './idle-ui-work.mjs';
+import {setClassIfChanged,hasUiMutation} from './idle-ui-work.mjs';
 /** Mobile TIP: measure rendered text, keep the viewport fixed and move only the copy. */
 export function installTipMarquee(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||!win.matchMedia)return ()=>{};
@@ -77,7 +77,9 @@ export function installTipMarquee(doc=document,win=window){
     if(typeof win.ResizeObserver==='function'){resize=new win.ResizeObserver(schedule);resize.observe(node);const lane=node.querySelector('.dj840-tip-copy-viewport'),copy=node.querySelector('.dj840-tip-copy');if(lane)resize.observe(lane);if(copy)resize.observe(copy);}
     schedule();
   }
-  const rootObserver=new win.MutationObserver(()=>{attach();schedule();});
+  // Map-renderer-only DOM churn cannot change an already attached external TIP.
+  // Missing/replaced TIPs and all other UI mutations retain the existing wakeup.
+  const rootObserver=new win.MutationObserver(records=>{const node=tip();if(observer&&node&&!node.closest?.('.maplibregl-canvas-container')&&Array.isArray(records)&&!hasUiMutation(records))return;attach();schedule();});
   rootObserver.observe(app,{childList:true,subtree:true});
   const stateObserver=new win.MutationObserver(schedule);
   stateObserver.observe(app,{attributes:true,attributeFilter:['data-tab','data-search-open','data-dj-pri-visible','class']});
