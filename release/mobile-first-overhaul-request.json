@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.336",
+  "application_version": "9.2.337",
   "public_work_branch": "main",
-  "purpose": "Deploy integrated PR #726 gesture work reductions, common planned vehicle cadence, opt-in device gesture FPS measurement; all integrated CI passed. Retain facility changes, direct Production verification and guarded rollback. 45 FPS is not yet confirmed.",
-  "attempt": 589,
+  "purpose": "Deploy validated PR #731 event filtering and ordered spatial index. Paired moving building loading and exact road decisions passed, source CI 30/30 and Chromium/WebKit regressions passed. Keep existing direct Production verification and guarded rollback; GPU instancing remains isolated QA.",
+  "attempt": 590,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
