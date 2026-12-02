@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.341",
+  "application_version": "9.2.342",
   "public_work_branch": "main",
-  "purpose": "Deploy merged PR #744 (26c0d47f): 45 official school points, distinct university-affiliated school identities, 12 confirmed postal facility identities and contact data. Integrated source CI 46839255509 (38 jobs) and mobile overlay compatibility passed. Preserve v9.2.340 transit improvements, skip unregistered Preview in existing direct mode, retain Production identity verification and guarded rollback. Postal coordinate research and unmatched medical candidates remain separate and unapproved.",
-  "attempt": 594,
+  "purpose": "Deploy merged PR #747: canonical architecture ownership enforcement, canonical runtime entrypoint, duplicate school renderer retirement and integrated regression tests. Preserve existing production transit and facility functionality. Skip Preview and use the existing direct_visual Production release path with protected Production, exact-source verification, API health checks, Cloudflare binding verification and guarded rollback.",
+  "attempt": 595,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
