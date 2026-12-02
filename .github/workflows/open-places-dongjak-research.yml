@@ -13,6 +13,7 @@ jobs:
   extract:
     if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: public-cloudflare-production
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +108,8 @@ jobs:
           PY
       - name: Compare against current official registry (read only)
         env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
           OUTPUT: ${{ runner.temp }}/open-places
         run: |
           python - <<'PY'
@@ -114,22 +117,30 @@ jobs:
           from pathlib import Path
           out=Path(os.environ['OUTPUT'])
           with (out/'overture-dongjak.csv').open(encoding='utf-8-sig') as f: rows=list(csv.DictReader(f))
-          def page(offset):
-              req=urllib.request.Request('https://dongjak-walk-safety-preview.pages.dev/api/seoul-facilities?limit=1000&offset='+str(offset),headers={'Accept':'application/json'})
-              with urllib.request.urlopen(req,timeout=25) as res: p=json.load(res)
-              assert p.get('ok') and isinstance(p.get('places'),list)
-              return p
-          official=[];sync=None;ids=set()
+          # Authenticated read-only D1 access: public Pages can return Cloudflare Access 403.
+          account=os.environ['CF_ACCOUNT'];token=os.environ['D1_TOKEN']
+          assert account and token, 'protected registry read credentials missing'
+          endpoint='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def query(sql,params=[]):
+              assert sql.lstrip().upper().startswith('SELECT ')
+              req=urllib.request.Request(endpoint,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res:data=json.load(res)
+              except Exception:raise RuntimeError('D1 read failed') from None
+              assert data.get('success'),'D1 read failed'
+              return data['result'][0]['results']
+          sync_sql="SELECT source_id,status,last_success,last_attempt,row_count FROM seoul_facility_sync ORDER BY source_id"
+          sync=query(sync_sql)
+          official=[];ids=set()
+          expected=query('SELECT count(*) AS total FROM seoul_facilities')[0]['total']
           for offset in range(0,20000,1000):
-              p=page(offset)
-              if sync is None:sync=p.get('sync')
-              assert p.get('sync')==sync
-              for b in p['places']:
+              page=query("SELECT id,name,category,lng,lat,address,phone,website,source_id FROM seoul_facilities ORDER BY id LIMIT 1000 OFFSET ?",[offset])
+              for b in page:
                   assert b['id'] not in ids
                   ids.add(b['id']);official.append(b)
-              if not p.get('hasMore'):break
+              if len(page)<1000:break
           else:raise RuntimeError('pagination bound exceeded')
-          assert len(official)>1000 and page(0).get('sync')==sync
+          assert len(official)==expected and len(official)>1000 and query(sync_sql)==sync,'official snapshot changed or incomplete'
           def norm(s):return re.sub(r'\s+','',unicodedata.normalize('NFKC',str(s or '')).lower()).strip()
           def phone(s):
               n=re.sub(r'\D','',str(s or ''))
@@ -181,6 +192,7 @@ jobs:
           print(json.dumps(stats,ensure_ascii=False,indent=2))
           PY
       - name: Retain aggregate research report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dongjak-open-places-summary
