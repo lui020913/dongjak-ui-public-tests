@@ -10,7 +10,7 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/map-gesture-45fps-20261202'
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.56.1-noble
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -47,7 +47,7 @@ jobs:
           import {readFileSync,writeFileSync} from 'node:fs';
           const p='src/main.js',a='installSolidMapLines(map);',s=readFileSync(p,'utf8');
           if(s.split(a).length!==2)throw Error('QA anchor drift');
-          writeFileSync(p,s.replace(a,'globalThis.__qaMap=map;'+a));
+          writeFileSync(p,"import {installRenderWorkProbe as qaWorkProbe} from './render-work-probe.mjs';\n"+s.replace(a,'globalThis.__qaMap=map;globalThis.__qaMakeWorkProbe=()=>qaWorkProbe(map);'+a));
           NODE
             npm ci --no-audit --no-fund
             npm run build
