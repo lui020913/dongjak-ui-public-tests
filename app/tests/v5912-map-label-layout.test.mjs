@@ -52,7 +52,7 @@ test('왼쪽 메뉴 또는 지도 경계에서 부분 노출되는 대학·공�
   assert.equal(markerHiddenAtScreenPoint({...screen,x:9,y:300}),true);
   assert.equal(markerHiddenAtScreenPoint({...screen,x:500,y:300}),false);
   assert.equal(markerHiddenAtScreenPoint({...screen,x:200,y:180}),false);
-  assert.match(read('src/education-layer.js'),/isMarkerOccluded/);
+  assert.doesNotMatch(read('src/education-layer.js'),/new maplibregl\.Marker|isMarkerOccluded/);
   assert.match(read('src/landmark-layer.js'),/isMarkerOccluded/);
 });
 
