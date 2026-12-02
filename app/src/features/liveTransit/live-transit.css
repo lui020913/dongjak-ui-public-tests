@@ -66,3 +66,12 @@ html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-b
 #app .dj-live-vehicle-dock .dj-live-train-row :is(dt,dd){margin:0;min-width:0;overflow-wrap:anywhere}
 #app .dj-live-vehicle-dock .dj-live-train-row dt{font-size:11px;color:#526b60}
 #app .dj-live-vehicle-dock .dj-live-train-row dd{font-size:13px;font-weight:700}
+
+/* Passenger information temporarily takes precedence over the rotating TIP.
+ * CSS only: the existing TIP dismiss preference/state is not changed. */
+html body #app#app#app#app#app#app#app#app#app:has(.dj-live-vehicle-dock) #dj840-map-tip:not([hidden]){
+ display:none!important;visibility:hidden!important;pointer-events:none!important;
+}
+#app .dj-live-vehicle-dock .dj-live-train-head{flex-wrap:wrap}
+#app .dj-live-vehicle-dock .dj-live-bus-follow,#app .dj-live-vehicle-dock .dj-live-dock-close{flex:none}
+#app .dj-live-vehicle-dock .dj-live-train-row dd{white-space:normal;overflow-wrap:anywhere}
