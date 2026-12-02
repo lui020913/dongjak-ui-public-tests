@@ -13,6 +13,11 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned workbook parser
+        run: python3 -m pip install openpyxl==3.1.5
       - name: Validate parser fixtures
         run: python3 scripts/research-official-bulk-acquisition.py --selftest
       - name: Acquire and validate official bulk public files
