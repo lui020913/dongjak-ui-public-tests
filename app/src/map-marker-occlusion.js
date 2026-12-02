@@ -53,3 +53,16 @@ export function isMarkerOccluded(map,lng,lat,element=null,context=undefined){
       boxWidth,boxHeight:naturalHeight,obstacles,margin:edgeInset});
   }catch{return true;} // fail closed: never pin a logo at the top-left when projection fails
 }
+
+// During movement all these supplemental HTML markers are already hidden.
+// Skip identical hidden-state scans, but recheck newly added markers and
+// class threshold changes. Stationary occlusion always runs from live geometry.
+export function createMovingMarkerGate(){
+ let previous=null;
+ return (moving,count,...classes)=>{
+  if(!moving){previous=null;return true;}
+  const key=[count,...classes].join('/');
+  if(key===previous)return false;
+  previous=key;return true;
+ };
+}

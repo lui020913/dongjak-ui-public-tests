@@ -1,5 +1,5 @@
 import {openPlaceDetails} from './place-details.js';
-import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation} from './map-marker-occlusion.js';
+import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation,createMovingMarkerGate} from './map-marker-occlusion.js';
 import {koreanOSMName} from './korean-labels.js';
 
 // 대학 대표 마커. 중앙대학교는 후문이나 도로명주소 포인트가 아닌
@@ -159,8 +159,10 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
       map.setFilter(layer.id,['all',...(filter?[filter]:[]),['!', ['any',...clauses]]]);
     }catch(error){console.debug('[대학 중복] 원본 레이블 숨김 제외:',layer.id,error);}
   }
+  const movingGate=createMovingMarkerGate();
   function syncZoom(){
     const zoom=map.getZoom(),moving=map.isMoving?.()===true;
+    if(!movingGate(moving,markers.size,zoom<15.5,zoom<15.9))return;
     const nativeLabels=Boolean(map.getLayer?.('dongjak-featured-place-names'));
     let context;
     const occluded=(place,el)=>{if(context===undefined)context=markerOcclusionContext(map);return isMarkerOccluded(map,place.lng,place.lat,el,context);};

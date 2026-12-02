@@ -160,8 +160,9 @@ export function installMapOrientationControls(map,maplibregl){
   if(!btn)return;
   const pointer=btn.querySelector('.compass-direction');
   const render=()=>{
-    if(pointer)pointer.style.transform=`rotate(${-map.getBearing()}deg)`;
-    btn.setAttribute('aria-label',`북쪽으로 지도 회전 (${Math.round(map.getBearing())}°)`);
+    const bearing=map.getBearing(),transform=`rotate(${-bearing}deg)`,label=`북쪽으로 지도 회전 (${Math.round(bearing)}°)`;
+    if(pointer&&pointer.style.transform!==transform)pointer.style.transform=transform;
+    if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);
   };
   btn.addEventListener('click',()=>{
     const bearing=((Number(map.getBearing?.()||0)%360)+360)%360;

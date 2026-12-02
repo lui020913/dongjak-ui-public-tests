@@ -1,5 +1,5 @@
 import {openPlaceDetails} from './place-details.js';
-import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation} from './map-marker-occlusion.js';
+import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation,createMovingMarkerGate} from './map-marker-occlusion.js';
 // 동작구 대표시설: 주소·좌표가 확인된 두 장소는 기본 제공,
 // 다른 장소는 공개 OSM 조회에 있을 때만 추가합니다.
 export const VERIFIED_LANDMARKS = [
@@ -57,8 +57,10 @@ export function installLandmarks({map,maplibregl,isDongjak}) {
     mounted.set(place.id,marker);positions.set(place.id,place);
   }
   for(const place of VERIFIED_LANDMARKS)add(place); // universities are provided by education-layer.js
+  const movingGate=createMovingMarkerGate();
   function syncZoom(){
     const zoom=map.getZoom(),moving=map.isMoving?.()===true;
+    if(!movingGate(moving,mounted.size,zoom<13.4))return;
     const nativeLabels=Boolean(map.getLayer?.('dongjak-featured-place-names'));
     let context;
     const occluded=(place,el)=>{if(context===undefined)context=markerOcclusionContext(map);return isMarkerOccluded(map,place.lng,place.lat,el,context);};
