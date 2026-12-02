@@ -62,7 +62,7 @@ test('delayed POI response during a gesture performs zero source writes; settled
   moving=true;events.get('movestart')();requestResolve();await work;
   t.mock.timers.tick(2000);assert.equal(writes,0);
   moving=false;events.get('moveend')();t.mock.timers.tick(349);assert.equal(writes,0);
-  t.mock.timers.tick(1);assert.equal(writes,1);assert.equal(source.data.features.length,1);
+  t.mock.timers.tick(1);assert.equal(writes,1);assert.equal(source.data.features.filter(f=>f.properties.category==='학교').length,45);assert.equal(source.data.features.filter(f=>f.properties.category!=='학교').length,1);
   const before=fetches;await controller.refresh();assert.equal(fetches,before);
   buildLayers(map,source.data);assert.equal(writes,1);assert.equal(styleWrites,0);
  }finally{controller?.stop();for(const [k,d] of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
