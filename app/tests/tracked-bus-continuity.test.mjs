@@ -62,3 +62,13 @@ test('metro ETA uses remaining learned duration, dwell and station entry',()=>{
  assert.equal(metroEtaMinutes({status:'1',time:100,nextTime:150,eventTime:now-10000,now}),3);
  assert.equal(metroEtaMinutes({status:'0',time:115,eventTime:now-2000,now}),1);
 });
+
+test('missing stop identifiers use only unambiguous oriented route progress',()=>{
+ const stops=[{seq:1,name:'A',projection:{meters:0}},{seq:2,name:'B',projection:{meters:100}},{seq:3,name:'C',projection:{meters:220}}];
+ const route={stops};
+ const motion={match:{headingKnown:true,sign:1,meters:40,data:{stops}}};
+ assert.equal(busPassengerDetails({},route,motion).nextStation,'B');
+ assert.equal(busPassengerDetails({},route,motion,{meters:120}).nextStation,'C');
+ assert.equal(busPassengerDetails({nextStopId:'unknown'},route,motion).nextStation,'');
+ assert.equal(busPassengerDetails({},route,{match:{...motion.match,headingKnown:false}}).nextStation,'');
+});
