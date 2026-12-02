@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const base=process.env.APPROVED_THEME_BASE||'40ea050f8c419a16cb7d96d0a51035debed64a5d';
 const before=execFileSync('git',['show',base+':app/src/theme-contract.css'],{encoding:'utf8'});
-const after=readFileSync(new URL('../src/theme-contract.css',import.meta.url),'utf8');
+const after=readFileSync(new URL('../app/src/theme-contract.css',import.meta.url),'utf8');
 const tokens=[...new Set([...before.matchAll(/(--[\w-]+)\s*:/g)].map(m=>m[1]))];
 const browser=await chromium.launch({headless:true});
 try{
