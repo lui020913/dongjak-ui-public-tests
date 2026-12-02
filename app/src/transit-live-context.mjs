@@ -11,6 +11,7 @@ export function setLiveBusContext(rows=[]){
 }
 export function liveBusContext(){return Date.now()-contextAt<=180000?[...busRoutes]:[];}
 export function decorateContextBus(row){rememberBusRouteMetadata(knownBusRoutes,[row]);return applyBusRouteMetadata(row,knownBusRoutes);}
+export function resolveContextBus(row){return applyBusRouteMetadata(row,knownBusRoutes);}
 export function busArrivalVehicleId(value){
  const id=String(value??'').trim();
  return /^\d{1,15}$/.test(id)&&!/^0+$/.test(id)?'bus:'+id:'';
