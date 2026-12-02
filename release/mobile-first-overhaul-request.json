@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.340",
+  "application_version": "9.2.341",
   "public_work_branch": "main",
-  "purpose": "Deploy merged PR #734 (f13fdd95): shared fixed passenger dock with numeric-only vehicle labels, consistent bus artwork, bounded road positioning and rail display simplification, speed-limited bus reconciliation and same-section metro corrections, tracked shared snapshot checks. Source CI #1996 and phone QA passed. Preserve PR #733 official facility matching, existing parallel direct Production verification and guarded rollback. Actual live vehicle and phone visual verification remains required.",
-  "attempt": 593,
+  "purpose": "Deploy merged PR #744 (26c0d47f): 45 official school points, distinct university-affiliated school identities, 12 confirmed postal facility identities and contact data. Integrated source CI 46839255509 (38 jobs) and mobile overlay compatibility passed. Preserve v9.2.340 transit improvements, skip unregistered Preview in existing direct mode, retain Production identity verification and guarded rollback. Postal coordinate research and unmatched medical candidates remain separate and unapproved.",
+  "attempt": 594,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
