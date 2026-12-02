@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onRequestGet,onRequestPost,matchKakaoFacility} from '../functions/api/facility-kakao.js';
+import {onRequestGet,onRequestPost,matchKakaoFacility,reserveKakaoQuota,DAILY_LIMIT,QUOTA_SQL} from '../functions/api/facility-kakao.js';
 const q={name:'테스트 독서실',lng:126.95,lat:37.5};
 const doc={place_name:q.name,x:'126.95',y:'37.5',road_address_name:'서울 동작구 시험로 1',phone:'02-123-4567',place_url:'http://place.map.kakao.com/123'};
-const env={KAKAO_LOCAL_LIVE_ENABLED:'1',KAKAO_LOCAL_REST_API_KEY:'test-key'};
+const db={prepare:()=>({bind:()=>({first:async()=>({calls:1})})})};
+const env={SEOUL_FACILITIES_DB:db,KAKAO_LOCAL_LIVE_ENABLED:'1',KAKAO_LOCAL_REST_API_KEY:'test-key'};
 const req=(body=q,origin='https://app.example')=>new Request('https://app.example/api/facility-kakao',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
 test('disabled without explicit flag and key; invalid requests never reach provider',async()=>{
  assert.deepEqual(await onRequestGet({env:{}}).json(),{enabled:false});
@@ -19,4 +20,26 @@ test('live lookup stays no-store and strips raw provider data and credentials',a
  const r=await onRequestPost({request:req(),env,fetcher:async(url,o)=>{assert.equal(url.searchParams.get('radius'),'100');assert.equal(o.headers.Authorization,'KakaoAK test-key');assert.equal(o.redirect,'manual');return Response.json({documents:[{...doc,secret:'PRIVATE'}]});}});
  assert.equal(r.headers.get('cache-control'),'private, no-store');
  assert.deepEqual(await r.json(),{status:'ok',place:{address:doc.road_address_name,phone:doc.phone,url:'https://place.map.kakao.com/123'}});
+});
+
+test('shared quota is atomic and fails closed before external requests',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {readFileSync}=await import('node:fs');
+ const sqlite=new DatabaseSync(':memory:');
+ try{
+  sqlite.exec(readFileSync(new URL('../migrations/0003_kakao_local_daily_quota.sql',import.meta.url),'utf8'));
+  const makeDb=()=>({prepare(sql){assert.equal(sql,QUOTA_SQL);return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)??null;}};}};}});
+  const before=Date.parse('2026-12-02T14:59:59Z');
+  const after=before+1000;
+  const results=await Promise.all(Array.from({length:DAILY_LIMIT+20},()=>reserveKakaoQuota(makeDb(),before)));
+  assert.equal(results.filter(Boolean).length,DAILY_LIMIT);
+  assert.equal(await reserveKakaoQuota(makeDb(),before),false);
+  assert.equal(await reserveKakaoQuota(makeDb(),after),true);
+  assert.equal(sqlite.prepare('SELECT calls FROM kakao_local_daily_quota WHERE day=?').get('2026-12-02').calls,DAILY_LIMIT);
+  assert.equal(sqlite.prepare('SELECT calls FROM kakao_local_daily_quota WHERE day=?').get('2026-12-03').calls,1);
+ }finally{sqlite.close();}
+ for(const [database,status] of [[undefined,503],[{prepare(){throw Error('offline');}},503],[{prepare:()=>({bind:()=>({first:async()=>null})})},429]]){
+  const response=await onRequestPost({request:req(),env:{...env,SEOUL_FACILITIES_DB:database},fetcher:()=>assert.fail('quota not reserved')});
+  assert.equal(response.status,status);
+ }
 });
