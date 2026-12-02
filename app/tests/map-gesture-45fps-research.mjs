@@ -145,7 +145,10 @@ async function sample(url,variant,round){
  }finally{await ctx.close();}
 }
 try{
- for(let i=0;i<3;i++)for(const n of (i%2?[1,0]:[0,1]))await sample(urls[n],n?'candidate':'baseline',i+1);
+ const rounds=process.env.GESTURE_ROUND?[Number(process.env.GESTURE_ROUND)]:[1,2,3];
+ assert.ok(rounds.every(n=>[1,2,3].includes(n)),'invalid round');
+ for(const round of rounds)for(const n of (round%2===0?[1,0]:[0,1]))await sample(urls[n],n?'candidate':'baseline',round);
+ if(!process.env.GESTURE_ROUND){
  const stats=rows=>{const a=rows.flatMap(x=>x.frames).sort((x,y)=>x-y);return {samples:a.length,p50:a[Math.floor((a.length-1)*.5)],p95:a[Math.floor((a.length-1)*.95)],slowPct:100*a.filter(x=>x>32).length/a.length,gestureWrites:rows.reduce((n,x)=>n+Object.values(x.writes).reduce((s,v)=>s+v,0),0)};};
  report.summary=Object.fromEntries(['baseline','candidate'].map(v=>[v,stats(report.samples.filter(x=>x.variant===v))]));
  for(const variant of ['baseline','candidate']){const rows=report.samples.filter(x=>x.variant===variant);const post=rows.flatMap(x=>x.settle.flatMap(s=>s.frames)).sort((a,b)=>a-b);const tasks=rows.flatMap(x=>x.longTasks);report.summary[variant].postMoveP95=post[Math.floor((post.length-1)*.95)];report.summary[variant].longTaskCount=tasks.length;report.summary[variant].longTaskMax=tasks.reduce((m,x)=>Math.max(m,x.duration),0);}
@@ -154,4 +157,5 @@ try{
  assert.equal(report.summary.candidate.gestureWrites,0,'candidate must not mutate monitored POI or label sources/styles during camera motion');
  const a=report.summary.baseline,z=report.summary.candidate;
  assert.ok(z.p95<=a.p95*1.20+8&&z.slowPct<=a.slowPct+5,'candidate materially regressed compared with pre-transit source');
+ }
 }finally{mkdirSync('audit-map-gesture-output',{recursive:true});writeFileSync('audit-map-gesture-output/results.json',JSON.stringify(report,null,2));await browser.close();}
