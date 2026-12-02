@@ -601,16 +601,34 @@ jobs:
             sleep 5
           done
           test "$verified" = 1
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/version.json" | jq -e --arg version "$APP_VERSION" '.version==$version' >/dev/null
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/api/transport/status" | jq -e '.bus==true and .subway==true' >/dev/null
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/api/seoul-facilities?limit=1" | jq -e '.ok==true and .configured==true and (.places|length)>0' >/dev/null
+          # Allow propagation after deployment, but never waive any existing health criterion.
+          health_check(){
+            local label="$1" path="$2" filter="$3"
+            shift 3
+            local code attempt
+            for attempt in $(seq 1 8); do
+              code="$(curl -sS -L --max-time 25 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/production-health.json" -w '%{http_code}' "$PRODUCTION_URL$path" || true)"
+              if [ "$code" = 200 ] && jq -e "$@" "$filter" "$RUNNER_TEMP/production-health.json" >/dev/null 2>&1; then
+                echo "PASS Production health: $label (HTTP 200)"
+                return 0
+              fi
+              echo "Production health retry: $label attempt=$attempt HTTP=$code"
+              if [ "$attempt" != 8 ]; then sleep 5; fi
+            done
+            echo "::error::Production health failed: $label"
+            return 1
+          }
+          health_check version '/version.json' '.version==$version' --arg version "$APP_VERSION"
+          health_check transport '/api/transport/status' '.bus==true and .subway==true'
+          health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
+          rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
           cmp -s "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after"
           trap - EXIT
           echo "Mobile-only Production promotion verified for $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove decrypted release and private diagnostics
         if: always()
-        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json"
+        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json"
 
   production-direct:
     needs: [build]
@@ -730,16 +748,34 @@ jobs:
             sleep 5
           done
           test "$verified" = 1
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/version.json" | jq -e --arg version "$APP_VERSION" '.version==$version' >/dev/null
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/api/transport/status" | jq -e '.bus==true and .subway==true' >/dev/null
-          curl -fsSL --max-time 30 "$PRODUCTION_URL/api/seoul-facilities?limit=1" | jq -e '.ok==true and .configured==true and (.places|length)>0' >/dev/null
+          # Allow propagation after deployment, but never waive any existing health criterion.
+          health_check(){
+            local label="$1" path="$2" filter="$3"
+            shift 3
+            local code attempt
+            for attempt in $(seq 1 8); do
+              code="$(curl -sS -L --max-time 25 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/production-health.json" -w '%{http_code}' "$PRODUCTION_URL$path" || true)"
+              if [ "$code" = 200 ] && jq -e "$@" "$filter" "$RUNNER_TEMP/production-health.json" >/dev/null 2>&1; then
+                echo "PASS Production health: $label (HTTP 200)"
+                return 0
+              fi
+              echo "Production health retry: $label attempt=$attempt HTTP=$code"
+              if [ "$attempt" != 8 ]; then sleep 5; fi
+            done
+            echo "::error::Production health failed: $label"
+            return 1
+          }
+          health_check version '/version.json' '.version==$version' --arg version "$APP_VERSION"
+          health_check transport '/api/transport/status' '.bus==true and .subway==true'
+          health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
+          rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
           cmp -s "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after"
           trap - EXIT
           echo "Mobile-only Production promotion verified for $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove decrypted release and private diagnostics
         if: always()
-        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json"
+        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json"
 
   notify-preview:
     needs: [build, preview, mobile-qa, desktop-tablet-qa, visual-capture, visual-qa, explore-qa]
