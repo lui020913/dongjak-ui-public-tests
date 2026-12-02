@@ -1,0 +1,86 @@
+name: Postal coordinate evidence from independent public map snapshots
+on:
+  pull_request:
+    paths: ['.github/workflows/postal-coordinate-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: official-school-postal-export
+          run-id: 46837183285
+          github-token: ${{ github.token }}
+          path: official
+      - name: Compare postal identities with exact OSM nodes and ways
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python3 -m pip install 'osmium>=4,<5' 'shapely>=2,<3'
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 90 --max-filesize 60000000 https://tiles.osm.kr/download/seoul-non-military.osm.pbf -o seoul.osm.pbf
+          sha256sum seoul.osm.pbf > osm-source.sha256
+          osmium extract -b 126.89,37.44,127.01,37.54 -s complete_ways seoul.osm.pbf -o local.osm.pbf
+          osmium tags-filter local.osm.pbf nw/amenity=post_office -o post.osm.pbf
+          python3 - <<'PY'
+          import json,re,unicodedata,math,osmium
+          from pathlib import Path
+          from shapely.geometry import shape,Point
+          official=json.loads(Path('official/postal-review.json').read_text())
+          assert len(official)==12 and all(r['status']=='directory_identity_confirmed' for r in official)
+          boundary=shape(json.loads(Path('app/public/data/dongjak_sig_reference.geojson').read_text())['features'][0]['geometry'])
+          def norm(s):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(s or '')).lower())
+          def road(s):
+              s=re.sub(r'(?<=[가-힣])\s+(?=\d+(?:번)?(?:가|나|다)?길\b)','',str(s or ''))
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',s)
+              return (norm(m[1]),m[2]) if m else None
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if 9<=len(n)<=11 else ''
+          def postalname(s):return norm(s).removeprefix('서울')
+          points=[]
+          class Handler(osmium.SimpleHandler):
+              def emit(self,obj,x,y,kind):
+                  tags=obj.tags
+                  if tags.get('amenity')!='post_office' or not boundary.covers(Point(x,y)):return
+                  name=tags.get('name:ko') or tags.get('name') or ''
+                  addr=tags.get('addr:full') or ((tags.get('addr:street') or '')+' '+(tags.get('addr:housenumber') or ''))
+                  points.append(dict(osm_id=kind+'/'+str(obj.id),name=name,address=addr,phone=tags.get('contact:phone') or tags.get('phone') or '',lng=x,lat=y))
+              def node(self,n):
+                  if n.location.valid():self.emit(n,n.location.lon,n.location.lat,'node')
+              def way(self,w):
+                  if w.tags.get('amenity')!='post_office':return
+                  coords=[(n.location.lon,n.location.lat) for n in w.nodes if n.location.valid()]
+                  if coords and len(coords)==len(w.nodes):
+                      self.emit(w,(min(x for x,y in coords)+max(x for x,y in coords))/2,(min(y for x,y in coords)+max(y for x,y in coords))/2,'way')
+          Handler().apply_file('post.osm.pbf',locations=True,idx='flex_mem')
+          results=[]
+          for r in official:
+              same_name=[p for p in points if postalname(r['name'])==postalname(p['name'])]
+              strong=[]
+              for p in same_name:
+                  a,b=road(r['address']),road(p['address']);x,y=phone(r['phone']),phone(p['phone'])
+                  if (a and b and a!=b) or (x and y and x!=y):continue
+                  if (a and b and a==b) or (x and y and x==y):strong.append(p)
+              state='unique_coordinate_candidate' if len(strong)==1 else 'ambiguous' if len(strong)>1 else 'name_only_review' if same_name else 'unresolved'
+              results.append(dict(name=r['name'],address=r['address'],phone=r['phone'],status=state,candidates=strong or same_name,approved_for_import=False))
+          out=Path('postal-evidence');out.mkdir()
+          (out/'review.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))
+          (out/'README.txt').write_text('OSM © OpenStreetMap contributors, ODbL 1.0. Node/way evidence only, no campus-centroid inference, no production writes. https://www.openstreetmap.org/copyright')
+          print(json.dumps({'rows':len(results),'osm_postal_objects':len(points),'states':{s:sum(r['status']==s for r in results) for s in sorted({r['status'] for r in results})},'approved_imports':0},ensure_ascii=False))
+          for r in results:print('POSTAL_COORD '+json.dumps(r,ensure_ascii=False))
+          PY
+          cp osm-source.sha256 postal-evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postal-coordinate-evidence
+          path: postal-evidence/
+          if-no-files-found: error
