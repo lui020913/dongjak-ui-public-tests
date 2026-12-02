@@ -289,7 +289,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       const transitionVisible=f.properties.mode==='bus'&&earlier&&now-lastUpdate<transitionMs&&vehicleViewportContains(bounds,earlier);
       // 0.001 degree exceeds the maximum 38m road snap in both axes. Only reject points guaranteed to remain outside the existing padded viewport.
       if(f.properties.mode==='bus'&&!vehicleViewportContains(bounds,coords,isSelected,.001)&&!transitionVisible)continue;
-      const road=f.properties.mode==='bus'&&!f.properties.planned&&opts.streamBuses&&!includeOffscreen?roadIndex?.matchVehicle(coords,sampled?.headingKnown?sampled.heading:null,38):null;
+      const road=f.properties.mode==='bus'&&!f.properties.planned&&!motion?.match&&opts.streamBuses&&!includeOffscreen?roadIndex?.matchVehicle(coords,sampled?.headingKnown?sampled.heading:null,38):null;
       if(road)coords=road.point;
       if(!vehicleViewportContains(bounds,coords,isSelected)&&!transitionVisible)continue;
       if(f.properties.mode==='metro'){
