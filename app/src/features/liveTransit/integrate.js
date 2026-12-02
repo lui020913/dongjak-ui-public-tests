@@ -73,7 +73,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       badge.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(data.color||'')?data.color:'#526d64';
       badge.style.color=metro&&['4호선','9호선','신림선'].includes(data.line)?'#112421':'#fff';
       const number=metro?String(data.vehicleLabel||'').trim().replace(/호$/,''):vehicleNumberSuffix(data.vehicleLabel);
-      safeText(heading,metro?(data.planned?'예상 열차':number?number+'호':'열차 번호 미제공'):(data.planned?'예상 버스':number?number+'호':'버스'));
+      safeText(heading,metro?(data.planned?'예상 열차':number||'열차 번호 미제공'):(data.planned?'예상 버스':number||'버스'));
       safeText(values.destination,metro?destinationLabel(data.destination):data.destination||data.directionName||'확인 중');
       const next=data.nextStation||'';
       safeText(values.next,missing||data.trackingMissing?'확인 중':nextStopWithEta(next?(metro?stationLabel(next):next):'',data.etaMinutes));
