@@ -19,7 +19,7 @@ export function installRenderWorkProbe(map){
  for(const key of ['triggerRepaint','setPaintProperty','setLayoutProperty','setFilter','setFeatureState','removeFeatureState','addSource','removeSource','addImage','removeImage'])wrap(map,key,'map.');
  // Observe the existing context only: no getContext, allocation, timer, or extra render.
  const gl=map.painter?.context?.gl;
- for(const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','createBuffer','deleteBuffer','createTexture','deleteTexture'])wrap(gl,key,'gl.');
+ for(const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','createBuffer','deleteBuffer','createTexture','deleteTexture','bindBuffer','bindTexture','createProgram','deleteProgram','useProgram','compileShader','linkProgram','createFramebuffer','deleteFramebuffer','bindFramebuffer','renderbufferStorage','texStorage2D','generateMipmap'])wrap(gl,key,'gl.');
  const snapshot=()=>({counts:{...counts},sources:Object.fromEntries(sources),glObserved:Boolean(gl)});
  const reset=()=>{for(const key of Object.keys(counts))delete counts[key];sources.clear();};
  const destroy=()=>{while(undo.length)undo.pop()();map.off?.('remove',destroy);};
