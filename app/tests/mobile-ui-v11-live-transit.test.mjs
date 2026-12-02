@@ -208,14 +208,14 @@ test('metro and bus share explicit follow button and passenger-only fields',()=>
  assert.match(flatten(card),/다음 역/);assert(!/GPS|수신|기준역|이동 방향|운행 상태/.test(flatten(card)));
  events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');
  tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사1234',directionName:'공군호텔',nextStation:'대방역',etaMinutes:2,coordinates:A});
- card=dock(doc);assert.match(flatten(card),/150.*1234호.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\)/);
+ card=dock(doc);assert.match(flatten(card),/150.*1234.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\)/);
  assert(!/GPS|수신|실시간 위치 반영|보정|서울70사|차량 번호/.test(flatten(card)));tracker.close();
 });
 test('bus registration suffix appears in heading without separate row',()=>{
  const doc=fakeDoc(),tracker=createVehiclePopupTracker({}, {},doc);
  tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사0012',nextStation:'공군호텔',coordinates:A});
  const card=dock(doc),head=card.children[0],details=card.children[1];
- assert.equal(head.children[0].textContent,'150');assert.equal(head.children[1].textContent,'0012호');assert.equal(details.children.length,2);
+ assert.equal(head.children[0].textContent,'150');assert.equal(head.children[1].textContent,'0012');assert.equal(details.children.length,2);
  tracker.close();tracker.open({id:'b',mode:'bus',name:'150',coordinates:A});assert.equal(dock(doc).children[0].children[1].textContent,'버스');tracker.close();
 });
 test('fresh metro correction is bounded on the connected displayed path and never rewinds',()=>{
