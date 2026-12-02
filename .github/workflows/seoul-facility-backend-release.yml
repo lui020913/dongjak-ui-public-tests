@@ -12,9 +12,9 @@ concurrency:
   group: seoul-facility-backend-protected-release
   cancel-in-progress: false
 env:
-  CANDIDATE: c9c6a3c10df11e18a55bfd627d9bfa8438b40d9d
-  PR_HEAD: b1e45bf3327616fc00d0224131757c9e4a424b62
-  CI_RUN: '46644059798'
+  CANDIDATE: 8a311ab9a8c7939721f59a4cb68378a21fc4a57c
+  PR_HEAD: 4ae9dae6395042ba84158b673236e3b52b1c6067
+  CI_RUN: '46833387214'
   DB_ID: 6bc278d1-ee7a-45e9-b451-680b88041b5a
   WORKER: dongjak-seoul-facilities-sync
 jobs:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/688" | jq -e --arg head "$PR_HEAD" --arg sha "$CANDIDATE" '.merged==true and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/733" | jq -e --arg head "$PR_HEAD" --arg sha "$CANDIDATE" '.merged==true and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$PR_HEAD" '.head_sha==$sha and .path==".github/workflows/public-app-pr.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
           for sha in "$CANDIDATE" "$PR_HEAD"; do
             gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha?recursive=1" | jq -e -S '[.tree[]|select(.path|test("^app/(migrations/000[12]_seoul_facility_.*[.]sql|src/workers/seoul-facility-sync[.]mjs|functions/lib/seoul-facility-core[.]mjs|wrangler[.]seoul-facilities[.]jsonc|tests/seoul-facility.*[.]test[.]mjs)$"))|{path,sha}]' > "$RUNNER_TEMP/$sha.json"
@@ -77,16 +77,15 @@ jobs:
           curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_PAGES_READ_TOKEN" "$api/pages/projects/dongjak-walk-safety-preview" | jq -e --arg db "$DB_ID" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.SEOUL_FACILITIES_DB.id==$db' >/dev/null
           cf "$api/workers/scripts/$WORKER/settings" | jq -S '[.result.bindings[]|{name,type,id}]|sort_by(.name)' > "$RUNNER_TEMP/facility-bindings-before.json"
           echo "Existing D1, cron, Worker and Pages bindings verified." >> "$GITHUB_STEP_SUMMARY"
-      - name: Add backward-compatible schema then deploy exact sync Worker
+      - name: Verify existing schema then deploy exact sync Worker
         working-directory: app
         run: |
           set -euo pipefail
           umask 077
           config=wrangler.seoul-facilities.jsonc
-          if ! npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config "$config" --remote --file migrations/0002_seoul_facility_stage.sql > "$RUNNER_TEMP/facility-migrate.log" 2>&1; then echo "::error::D1 additive migration failed; Worker not deployed"; exit 1; fi
           if ! npx --yes wrangler@4 d1 execute dongjak-seoul-facilities --config "$config" --remote --command "SELECT count(*) FROM seoul_facility_stage; SELECT count(*) FROM seoul_facility_closed_stage; SELECT count(*) FROM seoul_facility_closed;" > "$RUNNER_TEMP/facility-schema.log" 2>&1; then echo "::error::D1 schema check failed; Worker not deployed"; exit 1; fi
-          echo "Additive D1 migration and schema verification passed." >> "$GITHUB_STEP_SUMMARY"
-          if ! npx --yes wrangler@4 deploy --config "$config" --keep-vars > "$RUNNER_TEMP/facility-worker.log" 2>&1; then echo "::error::Worker deployment failed; additive schema is backward compatible"; exit 1; fi
+          echo "Existing D1 schema verification passed." >> "$GITHUB_STEP_SUMMARY"
+          if ! npx --yes wrangler@4 deploy --config "$config" --keep-vars > "$RUNNER_TEMP/facility-worker.log" 2>&1; then echo "::error::Worker deployment failed; existing schema unchanged"; exit 1; fi
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/workers/scripts/$WORKER/settings" | jq -S '[.result.bindings[]|{name,type,id}]|sort_by(.name)' > "$RUNNER_TEMP/facility-bindings-after.json"
           cmp "$RUNNER_TEMP/facility-bindings-before.json" "$RUNNER_TEMP/facility-bindings-after.json"
@@ -104,7 +103,7 @@ jobs:
             exit 0
           fi
           printf 'x-dongjak-sync-token: %s\n' "$SEOUL_SYNC_TOKEN" > "$RUNNER_TEMP/facility-sync-header"
-          for source in pharmacy animal_pharmacy restaurant cafe hospital clinic bakery; do
+          for source in restaurant cafe; do
             response="$RUNNER_TEMP/facility-sync-response.json"
             code="$(curl -sS --max-time 120 -X POST -H "@$RUNNER_TEMP/facility-sync-header" -o "$response" -w '%{http_code}' "$url/admin/sync?source=$source")"
             if [ "$code" != 200 ] || ! jq -e --arg s "$source" '.status=="ok" and .source==$s and .received==.expected and (.stored|type=="number")' "$response" >/dev/null; then echo "::error::Live source $source did not complete (HTTP $code)"; exit 1; fi
