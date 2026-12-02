@@ -121,3 +121,15 @@ test('conservative nearby clinic and postal variants match only with category an
  assert.equal(matchKakaoFacility([postal],{...post,name:'노량진2동우편취급국'}),null);
  assert.equal(matchKakaoFacility([{...postal,x:''}],post),null);
 });
+
+test('postal name fallback remains local, unique and spends a separate quota reservation',async()=>{
+ const input={...q,name:'노량진우편취급국',type:'우체국'};
+ let reservations=0,queries=[];
+ const database={prepare(sql){return {bind(){return {first:async()=>{assert.equal(sql,QUOTA_SQL);return {calls:++reservations};},run:async()=>{}};}};}};
+ const response=await onRequestPost({request:req(input),env:{...env,SEOUL_FACILITIES_DB:database},fetcher:async url=>{
+  queries.push(url.searchParams.get('query'));
+  return Response.json({documents:queries.length===1?[]:[{...doc,place_name:'서울노량진1동우편취급국',category_name:'공공기관 > 우체국'}]});
+ }});
+ assert.equal((await response.json()).status,'ok');
+ assert.deepEqual(queries,['노량진우편취급국','우편취급국']);assert.equal(reservations,2);
+});

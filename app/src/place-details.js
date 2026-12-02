@@ -201,8 +201,8 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
     if(!p.website)setValue(siteRow,'');
     else siteRow.classList.remove('dj-place-fact-missing');
     // All ordinary facilities share three fixed rows and one compact map link.
-    show(addressRow,true);show(phoneRow,true);show(siteRow,true);
-    show(meta,true);show(external,true);show(infoCard,true);
+    show(addressRow,Boolean(address));show(phoneRow,Boolean(phone));show(siteRow,Boolean(p.website));
+    show(meta,Boolean(address||phone||p.website));show(external,true);show(infoCard,true);
   }
   function setKakaoLink(url){
     if(!/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(url||''))return;
@@ -392,7 +392,7 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
     const timer=setTimeout(()=>{
       Promise.race([enriched,new Promise(resolve=>setTimeout(resolve,400))]).then(async()=>{
         if(controllerAI.signal.aborted||(p.address&&p.phone))return;
-        const facts=await autoKakaoDetails(p,{signal:controllerAI.signal,onLink:setKakaoLink});
+        const facts=await autoKakaoDetails(p,{signal:controllerAI.signal,onLink:setKakaoLink,needsFacts:()=>!p.address||!p.phone});
         if(!facts||controllerAI.signal.aborted)return;
         liveFacts=facts;setKakaoLink(facts.url);syncFacts();
       }).catch(()=>{});

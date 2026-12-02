@@ -2,7 +2,7 @@ import {retainTrackedBusRows,busPassengerDetails,busEtaMinutes} from './tracked-
 import {liveObservationStore} from './transit-live-context.mjs';
 import {busBadgeColor} from './bus-route-colors.mjs';
 import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,LIVE_BUS_MIN_ZOOM,advanceBusObservation,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from './live-bus-art.js';
-import {visibleBusRoadIndex} from './bus-roadside-placement.mjs';
+import {visibleBusRoadIndex,busLaneDisplayPoint} from './bus-roadside-placement.mjs';
 import {alignBusRouteToRoads} from './bus-route-road-alignment.mjs';
 import {createRoadAlignmentWorker} from './road-alignment-worker-client.mjs';
 import {indexBusCells,busesInViewport} from './live-bus-stream.js';
@@ -144,9 +144,9 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         const motion=motions.get(f.properties.id),sample=motion?sampleBusMotion(motion,now):null;
         const coords=sample?.coordinates??f.geometry.coordinates;
         const road=motion?.match?null:roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,38);
-        const p={...f.properties,...busPassengerDetails(f.properties,cache.get(active?.id)),tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:f.properties.trackingMissing?'실시간 위치 갱신 대기 · 마지막 관측 기반':sample?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
+        const p={...f.properties,...busPassengerDetails(f.properties,cache.get(active?.id),motion,sample),tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:sample?.headingKnown?sample.heading:f.properties.headingKnown?f.properties.heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:f.properties.trackingMissing?'실시간 위치 갱신 대기 · 마지막 관측 기반':sample?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
         p.etaMinutes=busEtaMinutes(p,cache.get(active?.id),motion,sample,coords,now,segmentLearning);
-        return {...f,geometry:{...f.geometry,coordinates:road?.point??coords},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
+        return {...f,geometry:{...f.geometry,coordinates:busLaneDisplayPoint(road?.point??coords,p.heading,p.headingKnown,roadIndex)},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
       }):[]};
       const source=map.getSource(VEHICLES),signature=JSON.stringify(decorated);
       renderedVehicles=decorated;

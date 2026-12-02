@@ -39,8 +39,21 @@ function resolveBusNextStop(row,route){
  else if(!next&&!(Number.isInteger(seq)&&seq>0)&&matches.length===1)next=matches[0];
  return next;
 }
-export function busPassengerDetails(row,route){
- const stops=route?.stops||[],next=resolveBusNextStop(row,route);
+// Geometry fallback only when an oriented route match exists and no official
+// section identity conflicts. Never select a stop solely by straight-line proximity.
+function nextFromMotion(row,motion,sampled){
+ if(row.nextStopId||Number(row.sectionOrder)>0)return null;
+ const m=motion?.match;
+ if(!m?.headingKnown||!m.sign||!Array.isArray(m.data?.stops))return null;
+ const meters=Number.isFinite(sampled?.meters)?sampled.meters:m.meters;
+ if(!Number.isFinite(meters))return null;
+ const candidates=m.data.stops.filter(s=>Number.isFinite(s.projection?.meters)&&(s.projection.meters-meters)*m.sign>=-2&&(s.projection.meters-meters)*m.sign<=1500).sort((a,b)=>(a.projection.meters-b.projection.meters)*m.sign);
+ const next=candidates[0],other=candidates[1];
+ if(!next||other&&Math.abs(next.projection.meters-other.projection.meters)<8)return null;
+ return next;
+}
+export function busPassengerDetails(row,route,motion,sampled){
+ const stops=route?.stops||[],next=resolveBusNextStop(row,route)||nextFromMotion(row,motion,sampled);
  const following=next?stops.find(s=>Number(s.seq)===Number(next.seq)+1):null;
  const name=next?.name||row.nextStation||'';
  return {nextStation:name,destination:row.destination||'',directionName:following?.name&&following.name!==name?following.name:name};
@@ -57,7 +70,7 @@ export function busEtaMinutes(row,route,motion,sampled,coords,now=Date.now(),lea
  if(!row.nextStation||row.trackingMissing)return null;
  const at=Date.parse(row.observedAt||row.receivedAt||''),age=Number.isFinite(at)?Math.max(0,(now-at)/1000):0;
  if(Number.isFinite(row.nextStopEtaSeconds)&&row.nextStopEtaSeconds>=0&&row.nextStopEtaSeconds<=1800&&Number.isFinite(at)&&age<=90&&row.nextStopEtaSeconds>=age)return etaMinuteBucket(row.nextStopEtaSeconds-age);
- const m=motion?.match,next=resolveBusNextStop(row,route);
+ const m=motion?.match,next=resolveBusNextStop(row,route)||nextFromMotion(row,motion,sampled);
  if(m?.confirmedSection&&Number.isFinite(m.sectionStart)&&Number.isFinite(m.sectionEnd)&&Number.isFinite(m.sign)&&m.sign!==0){
   const length=Math.abs(m.sectionEnd-m.sectionStart);
   const position=Number.isFinite(sampled?.meters)?sampled.meters:m.meters;

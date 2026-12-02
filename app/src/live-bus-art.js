@@ -54,10 +54,10 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
  // The unknown-heading version has matching end caps instead of implying travel direction.
  const end=(y)=>rr(19,y,46,12,4,glass);
- end(top+10);{
+ end(top+10);if(known){
   rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
   rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
- }
+ }else end(bottom-22);
  // Unobstructed roof: the route number occupies the body length.
  if(label){const available=bottom-top-48;g.save?.();g.translate?.(42,(top+bottom)/2);g.rotate?.(flipLabel?-Math.PI/2:Math.PI/2);
   g.font='bold 44px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
@@ -70,6 +70,7 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
 // Symmetric transparent padding retains the original icon centre and physical body size.
 export function withBusHeadlights(sprite,category,known=true){
  const {width:w,height:h,data}=sprite,pad=64;
+ if(!known){const height=h+pad*2,out=new Uint8Array(w*height*4);out.set(data,pad*w*4);return {width:w,height,data:out};}
  const horizontal=new Uint8Array(w*h*4);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)horizontal.set(data.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+h-1-y)*4);
  const front=withTrainHeadlights({width:h,height:w,data:horizontal},'right');
@@ -85,7 +86,7 @@ export function withBusHeadlights(sprite,category,known=true){
 }
 export function busMapIconProperties(map,route,type='',known=false){
  const category=busArtCategory(route,type),label=busRouteRoofLabel(route);
- const prefix='dj-live-topbus-v3-'+category+'-'+(known?'headed':'neutral');
+ const prefix='dj-live-topbus-v4-'+category+'-'+(known?'headed':'neutral');
  const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,withBusHeadlights(art,category,known),{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
  const busIcon=register(label?prefix+'-'+encodeURIComponent(label):prefix,label);
  return {busIcon,busIconSmall:busIcon};

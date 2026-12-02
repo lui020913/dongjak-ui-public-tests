@@ -68,3 +68,13 @@ export function visibleBusRoadIndex(map,capture){
  if(capture)capture(features.map(f=>({geometry:f.geometry,properties:f.properties})));
  return createBusRoadIndex(features);
 }
+
+// Render-only right-hand lane displacement. Divided one-way roads already have
+// separate carriageway geometry, so never shift those a second time.
+export function busLaneDisplayPoint(coords,heading,known,index){
+ if(!known||!valid(coords)||!Number.isFinite(heading)||!index)return coords;
+ const road=index.matchVehicle(coords,heading,4);
+ if(!road||road.edge.oneway||road.distance>2||road.t<.03||road.t>.97)return coords;
+ const offset=major.has(road.edge.cls)?2.5:1.4,rad=heading*Math.PI/180;
+ return [coords[0]+Math.cos(rad)*offset/X,coords[1]-Math.sin(rad)*offset/Y];
+}
