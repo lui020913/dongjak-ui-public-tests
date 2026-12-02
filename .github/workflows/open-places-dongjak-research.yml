@@ -135,24 +135,7 @@ jobs:
               n=re.sub(r'\D','',str(s or ''))
               if n.startswith('82'):n='0'+n[2:].lstrip('0')
               return n if 9<=len(n)<=11 else ''
-          def address(s):return norm(re.sub(r'\s*\([^)]*\)\s*
-        uses: actions/upload-artifact@v4
-        with:
-          name: dongjak-open-places-summary
-          path: |
-            ${{ runner.temp }}/open-places/summary.json
-            ${{ runner.temp }}/open-places/comparison-summary.json
-          retention-days: 14
-      # The processed files remain research data; avoid publishing raw licensed
-      # provider records in a public GitHub artifact until notices are verified.
-      - name: Retain reproducible open-source extract if repository is private
-        if: github.event.repository.private == true
-        uses: actions/upload-artifact@v4
-        with:
-          name: dongjak-open-places-research-data
-          path: ${{ runner.temp }}/open-places/
-          retention-days: 14
-,'',re.sub(r'^(서울특별시|서울시|서울)\s*','',str(s or '').strip())))
+          def address(s):return norm(re.sub(r'\s*\([^)]*\)\s*$','',re.sub(r'^(서울특별시|서울시|서울)\s*','',str(s or '').strip())))
           def cat(c):
               if c=='pharmacy':return '약국'
               if c=='convenience_store':return '편의점'
@@ -201,7 +184,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dongjak-open-places-summary
-          path: ${{ runner.temp }}/open-places/summary.json
+          path: |
+            ${{ runner.temp }}/open-places/summary.json
+            ${{ runner.temp }}/open-places/comparison-summary.json
           retention-days: 14
       # The processed files remain research data; avoid publishing raw licensed
       # provider records in a public GitHub artifact until notices are verified.
