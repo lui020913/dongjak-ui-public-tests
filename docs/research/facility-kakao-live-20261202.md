@@ -1,6 +1,6 @@
 # Kakao Local live facility details
 - Existing app: enable Kakao Map and register REST API key as encrypted Pages secret KAKAO_LOCAL_REST_API_KEY (preview and production separately).
-- Keep KAKAO_LOCAL_LIVE_ENABLED unset until provider quota and Cloudflare edge rate-limiting on POST /api/facility-kakao are configured and preview verification passes. The local 30/minute per-isolate guard is not a global rate limit; Origin is not authentication.
+- Keep KAKAO_LOCAL_LIVE_ENABLED unset until migration 0003 is applied to the production D1 database, actual provider authentication is verified, and the shared cap is verified. Atomic SQL reservation limits this app endpoint to 1,000 attempted calls per KST calendar day, shared by all isolates. D1 failure or missing binding prevents upstream calls. The separate 30/minute per-isolate guard is supplementary; Origin is not authentication. This cap does not govern other applications or other endpoints using the same Kakao key. Configure edge rate limiting as additional abuse protection.
 - When ready, set KAKAO_LOCAL_LIVE_ENABLED=1 in the relevant environment. The button appears for missing facility information only; upstream call requires a tap. Exact unique facility name and <=80m proximity; ambiguous result stays empty.
 - No response persistence or AI input; separate live provider attribution. Independently licensed public data remains the permanent database.
 - No key values in chat, git, logs, or client bundles. Verify preview first.
