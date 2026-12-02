@@ -1,0 +1,116 @@
+name: Dongjak official school and postal source acquisition
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/open-places-official-school-postal.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-pilot-review
+          run-id: 46830292839
+          github-token: ${{ github.token }}
+          path: pilot
+      - name: Acquire public file records and compare educational and postal identities
+        run: |
+          python3 - <<'PY'
+          import csv,json,re,urllib.request,urllib.parse,hashlib,collections,io,datetime
+          from pathlib import Path
+          from html.parser import HTMLParser
+          out=Path('official');out.mkdir()
+          pilot=[json.loads(x) for x in Path('pilot/pilot-review.jsonl').read_text().splitlines()]
+          assert len(pilot)==45
+          sources={
+              'schools':{'id':'15053600','url':'https://www.data.go.kr/data/15053600/fileData.do','direct':'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000002495555&fileDetailSn=1&insertDataPrcus=N','date':'2026-04-01','license':'이용허락범위 제한 없음'},
+              'postal':{'id':'15070368','url':'https://www.data.go.kr/data/15070368/fileData.do','date':'2026-08-31','license':'이용허락범위 제한 없음'}
+          }
+          def fetch(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 Dongjak public-data research','Accept':'*/*'})
+              with urllib.request.urlopen(req,timeout=35) as r:
+                  assert urllib.parse.urlsplit(r.geturl()).hostname in ('www.data.go.kr','data.go.kr')
+                  return r.read(10000001)
+          def links(html):
+              # Extract only file IDs explicitly present in the official dataset page.
+              result=[]
+              for m in re.finditer(r'FILE_\d{15,}',html):
+                  x=m.group()
+                  if x not in result:result.append(x)
+              return result[:4]
+          def decode(raw):
+              for enc in ['utf-8-sig','cp949','euc-kr']:
+                  try:return raw.decode(enc)
+                  except UnicodeDecodeError:pass
+              raise ValueError('unknown CSV encoding')
+          def clean(s):return re.sub(r'\s+','',str(s or '').replace('\ufeff',''))
+          def parse(raw,kind):
+              if not raw or len(raw)>10000000:raise ValueError('file length')
+              data=decode(raw)
+              if '<html' in data[:1000].lower() or '<!doctype' in data[:1000].lower():raise ValueError('HTML instead of CSV')
+              reader=csv.DictReader(io.StringIO(data))
+              fields={clean(x):x for x in (reader.fieldnames or [])}
+              if kind=='schools':
+                  names=['학교명','유치원/학교명','유치원명'];addresses=['주소','기관주소','학교주소'];regions=['소재구','자치구'];types=['학교급','학교종류']
+              else:
+                  names=['우체국명','우체국명칭'];addresses=['주소(도로명)','도로명주소','주소'];regions=[];types=[]
+              def col(opts):return next((fields[x] for x in opts if x in fields),None)
+              nk,ak=col(names),col(addresses)
+              if not nk or not ak:raise ValueError('unrecognized header: '+','.join(fields))
+              rk,tk,pk=col(regions),col(types),col(['전화번호','기관전화번호','학교전화번호'])
+              result=[]
+              for r in reader:
+                  address=str(r.get(ak) or '').strip()
+                  region=str(r.get(rk) or '') if rk else address
+                  if '동작구' not in region:continue
+                  name=str(r.get(nk) or '').strip()
+                  if not name or not address:continue
+                  result.append(dict(name=name,address=address,category=str(r.get(tk) or '') if tk else '우편시설',phone=str(r.get(pk) or '') if pk else ''))
+              if not result:raise ValueError('no Dongjak rows')
+              return result
+          registries={};stats={}
+          for kind,source in sources.items():
+              attempts=[]
+              candidates=[source['direct']] if 'direct' in source else []
+              try:
+                  page=fetch(source['url']).decode('utf-8','replace')
+                  candidates += ['https://www.data.go.kr/cmm/cmm/fileDownload.do?'+urllib.parse.urlencode({'atchFileId':x,'fileDetailSn':'1','insertDataPrcus':'N'}) for x in links(page)]
+              except Exception as e:attempts.append('dataset page: '+type(e).__name__)
+              for url in dict.fromkeys(candidates):
+                  try:
+                      raw=fetch(url);rows=parse(raw,kind)
+                      registries[kind]=rows
+                      stats[kind]={'status':'downloaded','rows':len(rows),'sha256':hashlib.sha256(raw).hexdigest(),'source':source,'actual_download_url':url,'attempts':attempts}
+                      (out/(kind+'.jsonl')).write_text(''.join(json.dumps({**r,'source':source['url'],'source_date':source['date']},ensure_ascii=False)+'\n' for r in rows),encoding='utf-8')
+                      break
+                  except Exception as e:attempts.append(type(e).__name__+': '+str(e)[:150])
+              else:stats[kind]={'status':'unavailable','source':source,'attempts':attempts}
+          def norm(s):return re.sub(r'[\W_]+','',str(s or '').lower())
+          def road(s):
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',str(s or ''))
+              return m.groups() if m else None
+          counts=collections.Counter()
+          for r in pilot:
+              names=[(kind,b) for kind,rows in registries.items() for b in rows if norm(b['name'])==norm(r['name'])]
+              exact=[(k,b) for k,b in names if road(r['address']) and road(r['address'])==road(b['address'])]
+              if len(exact)==1:label='official_name_and_address_confirmed'
+              elif names:label='official_name_address_review'
+              else:label='unresolved_not_absence'
+              counts[label]+=1
+              if names:print(json.dumps({'name':r['name'],'result':label,'official_category':names[0][1]['category']},ensure_ascii=False))
+          report={'sources':stats,'pilot_comparison':dict(counts),'approved_for_import':0,'note':'Read-only public data acquisition. Postal file may include suspended facilities. Name/address confirmation does not verify exact coordinates or current operation. No publication to production.'}
+          (out/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-official-school-postal-research
+          path: official/
+          retention-days: 90
+          if-no-files-found: error
