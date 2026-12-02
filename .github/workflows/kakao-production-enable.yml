@@ -30,7 +30,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/46794849346" | jq -e '.status=="completed" and .conclusion=="success"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/jobs/143170916242" | jq -e '.status=="completed" and .conclusion=="success" and .run_id==46796041493' >/dev/null
           python3 - <<'PY'
-          import json,os,urllib.request,urllib.error
+          import json,os,urllib.request,urllib.error,urllib.parse
           account=os.environ['CF_ACCOUNT']; token=os.environ['CF_TOKEN']; d1token=os.environ['D1_TOKEN']
           dbid='6bc278d1-ee7a-45e9-b451-680b88041b5a'
           base='https://api.cloudflare.com/client/v4/accounts/'+account
@@ -41,11 +41,21 @@ jobs:
               def redirect_request(self,*args,**kwargs): return None
           client=urllib.request.build_opener(NoRedirect)
           def request(url,method='GET',data=None,auth=None):
-              headers={'Accept':'application/json','Cache-Control':'no-cache'}
-              if auth: headers['Authorization']='Bearer '+auth
-              if data is not None: headers['Content-Type']='application/json'
-              with client.open(urllib.request.Request(url,method=method,headers=headers,data=None if data is None else json.dumps(data).encode()),timeout=25) as res:
-                  return json.load(res)
+              import subprocess, time
+              label=('Cloudflare '+method if auth else 'Public '+urllib.parse.urlsplit(url).path)
+              args=['curl','--silent','--show-error','--max-time','25','--request',method,'--header','Accept: application/json','--header','Cache-Control: no-cache','--write-out','\\n%{http_code}']
+              if auth: args+=['--header','Authorization: Bearer '+auth]
+              if data is not None: args+=['--header','Content-Type: application/json','--data-binary',json.dumps(data)]
+              args+=[url]
+              for i in range(3 if method=='GET' else 1):
+                  response=subprocess.run(args,capture_output=True,text=True)
+                  body,sep,code=response.stdout.rpartition('\n')
+                  if response.returncode==0 and code=='200':
+                      print(label+': HTTP 200',flush=True)
+                      return json.loads(body)
+                  print(label+': HTTP '+(code if code.isdigit() else 'unavailable'),flush=True)
+                  if method=='GET' and i<2: time.sleep(5)
+              raise RuntimeError(label+' failed; no response body logged')
           def config():
               result=request(base+path,auth=token)
               assert result.get('success') is True
