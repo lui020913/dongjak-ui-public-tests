@@ -46,7 +46,7 @@ test('map-native place labels stay visible during moves, and support location cl
 test('native named facilities replace duplicated floating logo markers',()=>{
   const main=read('src/main.js');
   assert.match(main,/installFeaturedPlaceLabels\(\{map,maplibregl,app\}\)/);
-  assert.match(read('src/education-layer.js'),/usesNativePlaceLabel/);
+  assert.doesNotMatch(read('src/education-layer.js'),/new maplibregl\.Marker|usesNativePlaceLabel/);
   assert.match(read('src/landmark-layer.js'),/usesNativePlaceLabel/);
   assert.match(read('src/important-place-click.js'),/dongjak-featured-place-names/);
   const code=read('src/featured-place-labels.js');
