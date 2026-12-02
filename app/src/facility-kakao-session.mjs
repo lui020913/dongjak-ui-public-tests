@@ -28,7 +28,7 @@ export async function autoKakaoDetails(p,{session=kakaoSession,signal,fetcher=fe
   if(!active())return null;
   if(data?.link)onLink(data.link);
   if(!data?.enabled||!needsFacts())return null;
-  const response=await fetcher('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat}),signal,cache:'no-store'});
+  const response=await fetcher('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat,type:p.type||''}),signal,cache:'no-store'});
   if(!response.ok)return null;
   const result=await response.json();
   if(!active()||!result.place||!/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(result.place.url||''))return null;
