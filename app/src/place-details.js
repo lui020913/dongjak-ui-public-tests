@@ -1,4 +1,4 @@
-import {kakaoSession} from './facility-kakao-session.mjs';
+import {autoKakaoDetails} from './facility-kakao-session.mjs';
 import {normalizeFacilityName,normalizeFacilityCategory,facilityDisplayType,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility,isRepurposedPoliceFacility} from './facility-display-names.js';
 import {usableMapSelectionOffset} from './transport-selection-marker.js';
 import {markAiSurfaceDismissal} from './ai-surface-dismiss-guard.js';
@@ -190,17 +190,20 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   external.href='https://map.naver.com/p/search/'+encodeURIComponent(p.address?p.name+' '+p.address:p.name+' '+p.lng+','+p.lat);
   external.target='_blank';external.rel='noopener noreferrer';external.textContent='외부 지도에서 상세정보 확인';
   if(!layerContent)infoCard.append(external);
-  const kakaoButton=document.createElement('button');kakaoButton.type='button';kakaoButton.className='dj-place-official-lookup';kakaoButton.textContent='카카오맵 시설정보 조회';
-  const kakaoResult=document.createElement('section');kakaoResult.setAttribute('aria-live','polite');
-  show(kakaoResult,false);show(kakaoButton,false);
-  if(!layerContent)infoCard.append(kakaoButton,kakaoResult);
+  // Display provider facts in the existing rows, without mutating saved places or AI input.
+  let liveFacts=null,kakaoLink='';
   function syncFacts(){
-    addressRow.querySelector('strong').textContent=p.address||'';
-    phoneRow.querySelector('strong').textContent=p.phone||'';
-    show(addressRow,Boolean(p.address));show(phoneRow,Boolean(p.phone));show(siteRow,Boolean(p.website));
-    show(meta,Boolean(p.address||p.phone||p.website));
-    show(external,!p.address||!p.phone||!p.website);
-    show(infoCard,Boolean(layerContent||p.note||p.address||p.phone||p.website||!external.hidden));
+    const address=p.address||liveFacts?.address||'',phone=p.phone||liveFacts?.phone||'';
+    addressRow.querySelector('strong').textContent=address;
+    phoneRow.querySelector('strong').textContent=phone;
+    show(addressRow,Boolean(address));show(phoneRow,Boolean(phone));show(siteRow,Boolean(p.website));
+    show(meta,Boolean(address||phone||p.website));
+    show(external,Boolean(kakaoLink||!address||!phone||!p.website));
+    show(infoCard,Boolean(layerContent||p.note||address||phone||p.website||!external.hidden));
+  }
+  function setKakaoLink(url){
+    if(!/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(url||''))return;
+    kakaoLink=url;external.href=url;external.textContent='카카오맵에서 보기';syncFacts();
   }
   function displayWebsite(){
     if(!p.website)return;
@@ -296,51 +299,6 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   const reviewController=layerContent?null:installPlaceReviews(body,p);
   const aiEndpoint=String(import.meta.env?.VITE_PLACE_AI_API_URL||'/api/place-insight');
   const controllerAI=new AbortController();
-  if(!layerContent&&!policeNotice&&(!p.address||!p.phone||!p.website)){
-    const kakaoSignal=controllerAI.signal;
-    const renderKakaoLink=url=>{
-      if(!/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(url||''))return;
-      const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='카카오맵 상세정보';kakaoResult.append(link);show(kakaoResult,true);
-    };
-    const renderKakaoFacts=place=>{
-      kakaoResult.replaceChildren();
-      const facts=document.createElement('div');facts.className='dj-place-meta';
-      if(place.address)row(facts,'주소',place.address);
-      if(place.phone)row(facts,'전화번호',place.phone);
-      kakaoResult.append(text('small','카카오맵 · 실시간 조회'),facts);
-      renderKakaoLink(place.url);show(kakaoButton,false);
-    };
-    let cachedLink='';
-    const cached=kakaoSession.get(p);
-    if(cached)renderKakaoFacts(cached);
-    else{
-      // Saved link lookup only; no provider request until a tap.
-      const params=new URLSearchParams({name:p.name,lng:String(p.lng),lat:String(p.lat)});
-      fetch('/api/facility-kakao?'+params,{signal:kakaoSignal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
-        if(kakaoSignal.aborted||kakaoSession.get(p))return;
-        if(data?.link){cachedLink=data.link;kakaoResult.replaceChildren();renderKakaoLink(data.link);}
-        if(data?.enabled)show(kakaoButton,true);
-      }).catch(()=>{});
-    }
-    kakaoButton.addEventListener('click',async()=>{
-      if(kakaoButton.disabled||kakaoSignal.aborted)return;
-      const cached=kakaoSession.get(p);if(cached){renderKakaoFacts(cached);return;}
-      kakaoButton.disabled=true;kakaoButton.textContent='조회 중…';
-      try{
-        const response=await fetch('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat}),signal:kakaoSignal,cache:'no-store'});
-        const data=await response.json();if(kakaoSignal.aborted)return;
-        if(!response.ok||!data.place){
-          kakaoResult.replaceChildren(text('p',data.status==='not_found'?'일치하는 시설을 찾지 못했습니다.':'카카오맵 정보를 불러오지 못했습니다.'));show(kakaoResult,true);
-          if(cachedLink)renderKakaoLink(cachedLink);
-          return;
-        }
-        // Provider facts remain in current page memory, never in p, AI or persistent storage.
-        if(document.visibilityState!=='hidden')kakaoSession.put(p,data.place);
-        renderKakaoFacts(data.place);
-      }catch{if(!kakaoSignal.aborted){kakaoResult.replaceChildren(text('p','카카오맵 조회에 실패했습니다.'));show(kakaoResult,true);if(cachedLink)renderKakaoLink(cachedLink);}}
-      finally{kakaoButton.disabled=false;kakaoButton.textContent='카카오맵 시설정보 조회';}
-    });
-  }
   popup=new maplibregl.Popup({offset:22,maxWidth:'min(520px, calc(100vw - 24px))',closeButton:false,anchor:'top',className:'dj-place-detail-popup'})
     .setLngLat([p.lng,p.lat]).setDOMContent(root).addTo(map);
   popup.on('close',disposeCloseInput);
@@ -432,6 +390,18 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
       if(!p.website&&found.website){p.website=verifiedWeb(found.website);displayWebsite();}
       syncFacts();
     }).catch(()=>{}); // Unknown fields stay hidden; never show provider error strings.
+  }
+  if(!layerContent&&!policeNotice&&(!p.address||!p.phone)){
+    // Let independent enrichment win; never delay the sheet or trigger on map movement.
+    const timer=setTimeout(()=>{
+      Promise.race([enriched,new Promise(resolve=>setTimeout(resolve,400))]).then(async()=>{
+        if(controllerAI.signal.aborted||(p.address&&p.phone))return;
+        const facts=await autoKakaoDetails(p,{signal:controllerAI.signal,onLink:setKakaoLink});
+        if(!facts||controllerAI.signal.aborted)return;
+        liveFacts=facts;setKakaoLink(facts.url);syncFacts();
+      }).catch(()=>{});
+    },250);
+    popup.on('close',()=>clearTimeout(timer));
   }
   let pending=false;
   async function loadExplanation(){
