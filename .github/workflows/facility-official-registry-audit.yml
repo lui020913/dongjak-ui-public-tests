@@ -1,0 +1,49 @@
+name: Official facility registry read-only audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/facility-official-registry-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+    steps:
+      - name: Inspect official source freshness and known identity mismatches (SELECT only)
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,datetime,re
+          account=os.environ['CF_ACCOUNT']; token=os.environ['D1_TOKEN']
+          assert account and token
+          endpoint='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def query(sql,params=[]):
+              assert sql.lstrip().upper().startswith('SELECT ')
+              req=urllib.request.Request(endpoint,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res: data=json.load(res)
+              except Exception: raise RuntimeError('D1 read failed') from None
+              assert data.get('success'), 'D1 read failed'
+              return data['result'][0]['results']
+          lines=['### Official registry audit (read only)']
+          for row in query("SELECT source_id,status,last_success,row_count,received_count FROM seoul_facility_sync ORDER BY source_id"):
+              lines.append(json.dumps(row,ensure_ascii=False))
+          for row in query("SELECT source_id,category,count(*) AS total,sum(CASE WHEN trim(coalesce(address,''))<>'' THEN 1 ELSE 0 END) AS with_address,sum(CASE WHEN trim(coalesce(phone,''))<>'' THEN 1 ELSE 0 END) AS with_phone,sum(CASE WHEN trim(coalesce(website,''))<>'' THEN 1 ELSE 0 END) AS with_website FROM seoul_facilities GROUP BY source_id,category ORDER BY source_id,category"):
+              lines.append(json.dumps(row,ensure_ascii=False))
+          for name in ['신천지약국','찬솔약국','프라임피부과','프라임의원','노량진우편취급국']:
+              rows=query("SELECT name,category,source_id,address,lng,lat,CASE WHEN trim(coalesce(phone,''))<>'' THEN 1 ELSE 0 END AS has_phone FROM seoul_facilities WHERE replace(name,' ','') LIKE ? LIMIT 20",['%'+name+'%'])
+              lines.append(name+': '+json.dumps(rows,ensure_ascii=False))
+          try:
+              for row in query("SELECT name,category,source_id,address FROM seoul_facility_closed WHERE replace(name,' ','') IN ('신천지약국','찬솔약국') LIMIT 20"):
+                  lines.append('Explicit closure: '+json.dumps(row,ensure_ascii=False))
+          except Exception: lines.append('Closure evidence unavailable')
+          result='\n'.join(lines)
+          print(result)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f: f.write(result+'\n')
+          PY
