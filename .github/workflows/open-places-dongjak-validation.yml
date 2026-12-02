@@ -23,7 +23,49 @@ jobs:
           run-id: 46827843337
           github-token: ${{ github.token }}
           path: snapshot
-      - name: Verify existing archive and compare against official active and closed data and live OSM
+      - name: Download verified regional OSM file and extract local named features
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python3 -m pip install 'osmium>=4,<5'
+          mkdir -p "$RUNNER_TEMP/osm-research"
+          cd "$RUNNER_TEMP/osm-research"
+          url=https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
+          curl -fsSL --retry 2 --max-time 180 --max-filesize 500000000 "$url" -o south-korea-latest.osm.pbf
+          curl -fsSL --max-time 30 "$url.md5" -o south-korea-latest.osm.pbf.md5
+          md5sum -c south-korea-latest.osm.pbf.md5
+          osmium fileinfo south-korea-latest.osm.pbf > source-info.txt
+          osmium extract -b 126.900,37.473,126.989,37.521 -s complete_ways south-korea-latest.osm.pbf -o local.osm.pbf
+          osmium tags-filter local.osm.pbf nwr/amenity nwr/shop nwr/leisure nwr/tourism nwr/office nwr/healthcare -o places.osm.pbf
+          python3 - <<'PY'
+          import osmium,json,math,collections
+          from pathlib import Path
+          rows=[];counts=collections.Counter()
+          def emit(obj,x,y):
+              tags=obj.tags
+              name=tags.get('name:ko') or tags.get('name')
+              kind=next((tags.get(k) for k in ['amenity','shop','leisure','tourism','office','healthcare'] if tags.get(k)),None)
+              if not name or not kind or not (126.900<=x<=126.989 and 37.473<=y<=37.521):return
+              rows.append(dict(name=name,lng=x,lat=y,phone=tags.get('contact:phone') or tags.get('phone'),type=kind))
+          class Handler(osmium.SimpleHandler):
+              def node(self,n):
+                  if n.location.valid():emit(n,n.location.lon,n.location.lat)
+              def way(self,w):
+                  if not (w.tags.get('name') or w.tags.get('name:ko')):return
+                  coords=[(n.location.lon,n.location.lat) for n in w.nodes if n.location.valid()]
+                  if not coords or len(coords)!=len(w.nodes):counts['incomplete_way']+=1;return
+                  # Bounding-box center matches earlier Overpass center semantics.
+                  emit(w,(min(x for x,y in coords)+max(x for x,y in coords))/2,(min(y for x,y in coords)+max(y for x,y in coords))/2)
+              def relation(self,r):
+                  if r.tags.get('name') or r.tags.get('name:ko'):counts['named_relation_not_evaluated']+=1
+          Handler().apply_file('places.osm.pbf',locations=True,idx='flex_mem')
+          assert len(rows)>100,'OSM extract unexpectedly sparse'
+          Path('local-pois.json').write_text(json.dumps(rows,ensure_ascii=False))
+          Path('osm-summary.json').write_text(json.dumps({'named_node_way_rows':len(rows),'excluded':dict(counts),'source_md5':Path('south-korea-latest.osm.pbf.md5').read_text().split()[0],'source_info':Path('source-info.txt').read_text(),'license':'ODbL 1.0, © OpenStreetMap contributors; https://www.openstreetmap.org/copyright'},ensure_ascii=False))
+          print('OSM named node/way rows:',len(rows),'limitations:',dict(counts))
+          PY
+      - name: Verify existing archive and compare against official active and closed data and local OSM extract
         env:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
@@ -82,25 +124,11 @@ jobs:
               return {norm(x) for x in [r.get('name'),*(common.values() if isinstance(common,dict) else [])] if isinstance(x,str) and norm(x)}
           def distance(a,b):
               return math.hypot((float(a['lng'])-float(b['lng']))*88300,(float(a['lat'])-float(b['lat']))*111320)
-          # OSM is an independent map source; fetch only named POIs in bounded bbox.
-          bbox='37.473,126.900,37.521,126.989'
-          query='[out:json][timeout:35];(nwr["name"]["amenity"]('+bbox+');nwr["name"]["shop"]('+bbox+');nwr["name"]["leisure"]('+bbox+');nwr["name"]["tourism"]('+bbox+');nwr["name"]["office"]('+bbox+');nwr["name"]["healthcare"]('+bbox+'););out center tags;'
-          osm=None
-          for endpoint in ['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter']:
-              try:
-                  req=urllib.request.Request(endpoint,data=urllib.parse.urlencode({'data':query}).encode(),headers={'User-Agent':'DongjakOpenPlacesResearch/1.0 (bounded public POI validation)'})
-                  with urllib.request.urlopen(req,timeout=55) as res:p=json.load(res)
-                  if isinstance(p.get('elements'),list) and not p.get('remark'):
-                      osm=p['elements'];break
-              except Exception:pass
-          osm_available=osm is not None
-          osm_rows=[]
-          for e in osm or []:
-              t=e.get('tags') or {};c=e.get('center') or e
-              if 'lon' not in c or 'lat' not in c:continue
-              n=t.get('name:ko') or t.get('name')
-              if not n:continue
-              osm_rows.append({'name':n,'lng':c['lon'],'lat':c['lat'],'phone':t.get('contact:phone') or t.get('phone'),'type':t.get('amenity') or t.get('shop') or t.get('leisure') or t.get('tourism') or t.get('healthcare') or t.get('office')})
+          # Use a verified file snapshot instead of a rate-limited Overpass request.
+          osm_root=Path(os.environ['RUNNER_TEMP'])/'osm-research'
+          osm_rows=json.loads((osm_root/'local-pois.json').read_text())
+          osm_meta=json.loads((osm_root/'osm-summary.json').read_text())
+          osm_available=True
           def cat(r):
               c=r['category']
               if c=='pharmacy':return '약국'
@@ -143,7 +171,7 @@ jobs:
           out=Path('validation');out.mkdir(exist_ok=True)
           with (out/'validation-status.jsonl').open('w') as f:
               for r in cases:f.write(json.dumps(r,ensure_ascii=False)+'\n')
-          summary={'overture_rows':len(rows),'official_rows':len(official),'closed_evidence_rows':len(closed),'fresh_sources':sorted(fresh),'osm_available':osm_available,'osm_named_rows':len(osm_rows),'counts':dict(counts),'note':'Review labels only; absence from OSM is not proof of a new facility. No D1 writes or app deployment. OSM © OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright'}
+          summary={'overture_rows':len(rows),'official_rows':len(official),'closed_evidence_rows':len(closed),'fresh_sources':sorted(fresh),'osm_available':osm_available,'osm_named_rows':len(osm_rows),'osm_snapshot':osm_meta,'counts':dict(counts),'note':'Review labels only; named nodes and complete ways only, relations excluded. Absence from OSM is not proof of a new facility. No D1 writes or app deployment. OSM © OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright'}
           (out/'validation-summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
           print(json.dumps(summary,ensure_ascii=False,indent=2))
           PY
