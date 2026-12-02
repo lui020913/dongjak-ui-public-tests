@@ -2045,6 +2045,9 @@ test('phone selected dock has no color plate and route form is vertically balanc
  await tap(page,page.locator('#mine-panel .dj834-detail-back'));
  await tap(page,page.locator('#mine-panel [data-dj834-action="records"]'));
  await expect(page.locator('#mine-panel .dj834-records-container:not([hidden])')).toBeVisible();
+ const recordActive=page.locator('#mine-panel .dj-record-tabs button[aria-pressed=true]');
+ await expect(recordActive).toHaveCSS('background-color',contrast.active.bg);
+ await expect(recordActive).toHaveCSS('color',contrast.active.color);
  const recordsGeometry=await page.evaluate(()=>{
   const panel=document.getElementById('mine-panel'),body=panel.querySelector(':scope > .dj836-sheet-body');
   const title=panel.querySelector(':scope > .dj-sheet-chrome .dj834-detail-nav');

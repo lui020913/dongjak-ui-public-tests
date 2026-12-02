@@ -44,8 +44,8 @@ test('community status has no opaque blank white panel and refresh remains a com
 
 test('typography options are flat rounded segments, with consistent history child surface and retained content',()=>{
  const css=prod('mobile-next.css'),history=read('src/version-history-v7.js'),phone=read('src/phone-surface-consistency-20261123.css');
- assert.match(css,/\.dj885-type-choices button\{border-radius:11px!important/);
- assert.match(css,/\.dj885-type-choices button\[aria-pressed=true\]\{box-shadow:none!important/);
+ assert.match(phone,/\.dj885-type-choices,\.dj-record-tabs,\.dj820-manage-tabs,\.dj820-auth-tabs/);
+ assert.match(phone,/button:is\(\[aria-pressed="true"\],\.active\)[\s\S]*?background:var\(--djNext-tool-primary/);
  assert.match(phone,/\.v707-release-head \.dj-semver-size \{\s*display:none!important/);
  assert.doesNotMatch(history,/el\('details','dj-edition-patch/);
  assert.match(history,/historyHighlights\(type.id,sourceNotes\)/);

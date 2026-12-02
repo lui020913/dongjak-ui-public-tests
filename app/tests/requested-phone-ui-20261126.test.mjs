@@ -37,5 +37,5 @@ test('phone layout aligns metro arrival times horizontally and shrinks the nearb
  assert.match(css,/\.dj-gps-status h3\{font-size:14px!important/);
  assert.match(css,/#ped-tools-heading\{font-size:17px!important/);
  assert.match(css,/#participation-panel\[hidden\]:not\(\[data-dj-tab-outgoing="true"\]\)/);
- assert.match(css,/\.dj885-type-choices,\.dj-record-tabs\)\{border-radius:999px!important\}/);
+ assert.match(css,/\.dj885-type-choices,\.dj-record-tabs,\.dj820-manage-tabs,\.dj820-auth-tabs\)\{border-radius:999px!important\}/);
 });

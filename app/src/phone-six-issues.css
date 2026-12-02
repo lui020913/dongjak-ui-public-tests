@@ -105,11 +105,11 @@
     width:100%;min-height:55px;padding:13px 18px;
     border:1px solid var(--dj800-border,#d6e5dc)!important;border-radius:15px;
     color:var(--dj-primary-page-ink,#203e34)!important;
-    background:var(--dj800-elevated,#f9fcfa)!important;
+    background:var(--dj800-surface,#fff)!important;
     font:inherit;font-weight:650;text-align:left;
   }
   html body #app#app#app#app#app #mine-panel .dj834-choice-settings > button[aria-pressed="true"] {
-    border-color:#78b6a5!important;background:#e8f5ee!important;color:#0d7b65!important;
+    border-color:var(--djNext-tool-primary-edge,#0b7864)!important;background:var(--djNext-tool-primary,#0d806a)!important;color:#fff!important;
   }
   html body #app#app#app#app#app #mine-panel .dj834-choice-settings > button[aria-pressed="false"] > span {visibility:hidden;}
   /* The nearby sheet must dock a consistent short gap above the pill bar. */

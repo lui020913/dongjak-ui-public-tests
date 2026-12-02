@@ -39,8 +39,8 @@
     overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;
   }
   html body #app#app#app .dj877-photo-box{
-    background:var(--dj800-elevated,#f1f8f3);border:1px solid var(--dj800-border,#dceadf);
-    border-radius:19px;padding:16px;margin-bottom:16px;
+    background:var(--dj800-surface,#fff);border:1px solid var(--dj800-border,#dceadf);
+    border-radius:18px;padding:14px;margin-bottom:16px;
   }
   html body #app#app#app .dj877-photo-top{display:flex;align-items:center;gap:13px}
   html body #app#app#app .dj877-photo-top strong{display:block;font-size:16px}
@@ -49,7 +49,7 @@
   html body #app#app#app .dj877-photo-preview svg{width:30px;height:30px}
   html body #app#app#app .dj877-photo-actions{display:flex;gap:8px;margin-top:14px}
   html body #app#app#app .dj877-photo-actions button{
-    min-height:40px;border-radius:12px;padding:8px 14px;border:1px solid var(--dj800-border,#d7e6df);
+    min-height:44px;border-radius:999px;padding:8px 14px;border:1px solid var(--dj800-border,#d7e6df);
     background:var(--dj800-surface,#fff);color:var(--dj800-text,#23493c);font-weight:650;
   }
   html body #app#app#app .dj877-photo-status{font-size:12px;line-height:1.45;margin:8px 0 0;color:var(--dj800-muted,#657b70)}

@@ -326,6 +326,17 @@ test('map-first walking route preview only lists actually supplied options and f
   await expect(cards.nth(1)).toContainText('낮음 · 22.8점');
   await expect(cards.nth(1)).toContainText('평가 구간 91%');
   await expect(page.locator('#dj-route-pri-legend')).toBeVisible();
+  await expect(page.locator('#route-map-card .dj-route-pri-trigger')).toHaveCount(0);
+  const scale=await page.locator('#dj-route-pri-legend').evaluate(el=>{
+    const [ramp,low,high,unknown]=[...el.children].map(n=>n.getBoundingClientRect());
+    return {left:Math.abs(ramp.left-low.left),right:Math.abs(ramp.right-high.right),
+      labelsBelow:low.top>=ramp.bottom-1&&high.top>=ramp.bottom-1,
+      unknownBelow:unknown.top>=Math.max(low.bottom,high.bottom)-1};
+  });
+  expect(scale.left).toBeLessThanOrEqual(2);
+  expect(scale.right).toBeLessThanOrEqual(2);
+  expect(scale.labelsBelow).toBe(true);
+  expect(scale.unknownBelow).toBe(true);
   await expect(page.locator('#route-guide-start')).toBeVisible();
   await expect(page.locator('#dj-walk-map-head')).toBeVisible();
   const boxes=await page.evaluate(()=>{
