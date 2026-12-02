@@ -623,12 +623,25 @@ jobs:
           health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
           rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
+          # Only the explicit source-declared production flag may be added.
+          # Keep strict comparison for every other binding, including D1 and AI.
+          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml; then
+            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
+            if ! cmp -s "$RUNNER_TEMP/bindings-expected" "$RUNNER_TEMP/bindings-after"; then
+              echo "::error::Unexpected binding metadata change (expected only Kakao flag)"
+              exit 1
+            fi
+            cf "$api" | jq -e '.result.deployment_configs.production.env_vars.KAKAO_LOCAL_LIVE_ENABLED | .type=="plain_text" and .value=="1"' >/dev/null
+            health_check kakao '/api/facility-kakao' '.enabled==true'
+            rm -f "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
+          else
           cmp -s "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after"
+          fi
           trap - EXIT
           echo "Mobile-only Production promotion verified for $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove decrypted release and private diagnostics
         if: always()
-        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json"
+        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
 
   production-direct:
     needs: [build]
@@ -770,12 +783,25 @@ jobs:
           health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
           rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
+          # Only the explicit source-declared production flag may be added.
+          # Keep strict comparison for every other binding, including D1 and AI.
+          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml; then
+            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
+            if ! cmp -s "$RUNNER_TEMP/bindings-expected" "$RUNNER_TEMP/bindings-after"; then
+              echo "::error::Unexpected binding metadata change (expected only Kakao flag)"
+              exit 1
+            fi
+            cf "$api" | jq -e '.result.deployment_configs.production.env_vars.KAKAO_LOCAL_LIVE_ENABLED | .type=="plain_text" and .value=="1"' >/dev/null
+            health_check kakao '/api/facility-kakao' '.enabled==true'
+            rm -f "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
+          else
           cmp -s "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after"
+          fi
           trap - EXIT
           echo "Mobile-only Production promotion verified for $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove decrypted release and private diagnostics
         if: always()
-        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json"
+        run: rm -rf "$RUNNER_TEMP/encrypted" "$RUNNER_TEMP/release" "$RUNNER_TEMP/mobile-overhaul.tar.gz" "$RUNNER_TEMP/release-marker.json" "$RUNNER_TEMP/project-before.json" "$RUNNER_TEMP/bindings-before" "$RUNNER_TEMP/bindings-after" "$RUNNER_TEMP/production-deploy.log" "$RUNNER_TEMP/production-before-marker.json" "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
 
   notify-preview:
     needs: [build, preview, mobile-qa, desktop-tablet-qa, visual-capture, visual-qa, explore-qa]
