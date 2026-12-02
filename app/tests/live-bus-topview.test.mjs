@@ -59,11 +59,11 @@ test('short GPS steps accumulate without pointing north; stale jumps and route c
  assert.equal(stale.headingKnown,false);
 });
 
-test('known and unknown headings share identical lighting artwork',()=>{
+test('unknown heading does not project an arbitrary directional headlight',()=>{
  const width=84,height=168,data=new Uint8Array(width*height*4);
  for(let y=5;y<163;y++)for(let x=13;x<71;x++)data.set([35,70,120,255],(y*width+x)*4);
  const a=withBusHeadlights({width,height,data},'trunk',false),b=withBusHeadlights({width,height,data},'trunk',true);
  assert.equal(a.height,b.height);
  const bright=y=>{let count=0;for(let k=y;k<y+12;k++)for(let x=13;x<71;x++){const j=(k*width+x)*4;if(a.data[j]>200&&a.data[j+3])count++;}return count;};
- assert.ok(bright(69)>0);assert.deepEqual(a.data,b.data);assert.equal(TRACKED_BUS_MIN_ZOOM,12.5);
+ assert.equal(bright(69),0);assert.notDeepEqual(a.data,b.data);assert.deepEqual(a.data.slice(64*width*4,(64+height)*width*4),data);assert.equal(TRACKED_BUS_MIN_ZOOM,12.5);
 });
