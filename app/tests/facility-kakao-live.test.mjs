@@ -74,3 +74,34 @@ test('session memory reuses matched facts only until expiry or clear; no persist
  session.put(q,place);session.clear();assert.equal(session.get(q),null);
  session.put(q,{...place,url:'https://evil.example/123'});assert.equal(session.get(q),null);
 });
+
+test('auto lookup only fills missing facts; cached result avoids new calls',async()=>{
+ const {createKakaoSession,autoKakaoDetails}=await import('../src/facility-kakao-session.mjs');
+ const session=createKakaoSession();let calls=[];
+ const place={address:'서울 동작구 시험로 1',phone:'02-123-4567',url:'https://place.map.kakao.com/123'};
+ const fetcher=async(url,options)=>{calls.push(options.method||'GET');return Response.json(options.method==='POST'?{place}:{enabled:true});};
+ assert.equal(await autoKakaoDetails({...q,address:'known',phone:'known'},{session,fetcher}),null);
+ assert.deepEqual(calls,[]);
+ assert.deepEqual(await autoKakaoDetails(q,{session,fetcher}),place);
+ assert.deepEqual(await autoKakaoDetails(q,{session,fetcher}),place);
+ assert.deepEqual(calls,['GET','POST']);
+});
+test('auto lookup deduplicates failed and concurrent requests and respects hidden or closed sheets',async()=>{
+ const {createKakaoSession,autoKakaoDetails}=await import('../src/facility-kakao-session.mjs');
+ let now=0,posts=0;const session=createKakaoSession({now:()=>now,retryAge:60});
+ const fetcher=async(url,o)=>{if(o.method==='POST'){posts++;return Response.json({status:'not_found'});}return Response.json({enabled:true});};
+ await Promise.all([autoKakaoDetails(q,{session,fetcher}),autoKakaoDetails(q,{session,fetcher})]);
+ await autoKakaoDetails(q,{session,fetcher});assert.equal(posts,1);
+ now=61;await autoKakaoDetails(q,{session,fetcher});assert.equal(posts,2);
+ const closed=new AbortController();closed.abort();
+ await autoKakaoDetails(q,{session,fetcher,signal:closed.signal});
+ await autoKakaoDetails(q,{session,fetcher,visible:()=>false});assert.equal(posts,2);
+});
+test('auto lookup rechecks independent facts after capability check and preserves saved link',async()=>{
+ const {createKakaoSession,autoKakaoDetails}=await import('../src/facility-kakao-session.mjs');
+ let missing=true,link='';
+ await autoKakaoDetails(q,{session:createKakaoSession(),needsFacts:()=>missing,onLink:v=>{link=v;},fetcher:async(url,o)=>{
+  assert.notEqual(o.method,'POST');missing=false;return Response.json({enabled:true,link:'https://place.map.kakao.com/123'});
+ }});
+ assert.equal(link,'https://place.map.kakao.com/123');
+});
