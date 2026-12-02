@@ -6,7 +6,7 @@ import {normalizeFacilityRecord,facilityNameMatches,facilityOsmCategory,sameFaci
 /** Official Seoul-license POIs complement the existing OSM/safety overlays. */
 import {openPlaceDetails} from './place-details.js';
 import {insideBoundary} from './dongjak-verified-data-layers.js';
-import {facilityPresentation,registerFacilityIcons,facilitySymbolLayout,visibleFacilityFilter,installFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
+import {facilityPresentation,registerFacilityIcons,facilitySymbolLayout,visibleFacilityFilter,installFacilityCategories,disposeFacilityCategories,DEFAULT_POI_GROUPS} from './v912-poi-presentation.js';
 
 const SOURCE='dj-seoul-official-places';
 const POINTS='dj-seoul-official-points',NAMES='dj-seoul-official-names';
@@ -175,12 +175,16 @@ export async function collectOfficialFacilityPages(categories,fetchPage,{maxPage
  }
  return {places,failed,empty,truncated,closureEvidence,sync:[...syncBySource.values()]};
 }
+const facilityControllers=new WeakMap();
 export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOpen=()=>true,app}={}){
  if(!map||!getBoundary)return {ok:false};
+ const existing=facilityControllers.get(map);if(existing)return existing;
+ const lifetime=new AbortController();
+ const signalFor=ms=>typeof AbortSignal.any==='function'?AbortSignal.any([lifetime.signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms);
  let cache=EMPTY,active=true,timer=null,inflight=false,lastBox='',latest=0,lastAttempt=0,forceRefresh=false,pendingPublish=null;
  let publishTimer=null;
  const statusNode=document.getElementById('general-facility-status');
- const status=(message)=>{if(statusNode&&statusNode.textContent!==message)statusNode.textContent=message;};
+ const status=(message)=>{if(active&&statusNode&&statusNode.textContent!==message)statusNode.textContent=message;};
  let groups=new Set(DEFAULT_POI_GROUPS);
  function restore(){try{buildLayers(map,cache,groups,app?.dataset?.theme==='dark');}catch(error){console.warn('[서울 시설 레이어 복원]',error?.message);}}
  function flushPending(){
@@ -213,18 +217,21 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      // Fetch pharmacy independently: commercial rows must never crowd out safety data.
      const wanted=['약국','병원','의원',...(groups.has('convenience')?['동물약국','편의점']:[]),...(groups.has('food')?['음식점','휴게음식점','제과점']:[]),...(groups.has('cafe')?['카페']:[])];
      const official=await collectOfficialFacilityPages(wanted,async(category,page)=>{
+       if(!active)throw new Error('facility controller stopped');
        const u=new URL('/api/seoul-facilities',location.origin);
        u.searchParams.set('bbox',bbox);u.searchParams.set('category',category);u.searchParams.set('limit','1200');u.searchParams.set('offset',String(page*1200));if(page===0)u.searchParams.set('includeClosed','1');
-       const response=await fetch(u.toString(),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});
+       const response=await fetch(u.toString(),{headers:{Accept:'application/json'},signal:signalFor(8000)});
        if(!response.ok)throw new Error('facility page unavailable');
        return response.json();
      });
+     if(!active)return;
      const merged=[...official.places],ids=new Set(merged.map(p=>p.id));
      let source='서울시 등록 시설',osmFailed=false;
      // OSM also supplies categories not present in the Seoul licensing database.
      // A failed complementary feed must not discard valid official rows.
      try{
-       const osm=await loadOsmGeneralFacilities(bbox,{signal:AbortSignal.timeout(12000)});
+       const osm=await loadOsmGeneralFacilities(bbox,{signal:signalFor(12000)});
+       if(!active)return;
        const blocked=new Set([...official.failed,...official.truncated]);
        const evidence=official.closureEvidence.filter(p=>!blocked.has(p.category));
        rememberFacilityClosureEvidence('viewport',evidence,official.places);
@@ -232,7 +239,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
        const canonicalByCategory=new Map();for(const p of official.places){const category=officialCategory(p);if(!category||blocked.has(category)||!freshOfficialSource(p,official.sync))continue;if(!canonicalByCategory.has(category))canonicalByCategory.set(category,[]);canonicalByCategory.get(category).push(p);}
-       for(const p of osm){if(p.category==='학교'||isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
+       for(const p of osm){if((p.category==='학교'&&officialSchoolByName(p.name))||isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
        if(osm.length)source=official.places.length?'서울시·OSM 시설':'OSM 공개지도 시설';
      }catch{osmFailed=true;}
      if(!merged.length&&osmFailed&&official.failed.length)throw new Error('facility sources unavailable');
@@ -241,6 +248,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      pendingPublish={merged,bbox,source,partial};
      schedulePublish();
    }catch(error){
+     if(!active)return;
      status(cache.features.length?`기존 일반시설 ${cache.features.length}곳 표시 중 · 최신 조회 실패`:'일반시설 조회 실패 · 다시 시도해 주세요');
      console.warn('[일반 시설 조회]',String(error?.message||error).slice(0,120));
    }finally{
@@ -248,7 +256,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      if(forceRefresh&&active){forceRefresh=false;schedule();}
    }
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(refresh,900);}
+ function schedule(){if(!active)return;clearTimeout(timer);timer=setTimeout(refresh,900);}
  groups=installFacilityCategories(app,next=>{groups=next;restore();forceRefresh=true;schedule();});
  // Static verified schools are available before any asynchronous facility request.
  // Retain the same renderer and category controls through movement and network failure.
@@ -261,7 +269,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  map.on('movestart',movementStart);map.on('moveend',movementEnd);map.on('zoomend',movementEnd);map.on('style.load',restore);
  const processed=new WeakSet();
  const click=e=>{
-   if(!canOpen()||app?.dataset?.tab!=='map'||hasTransportPoiHit(map,e))return;
+   if(!active||!canOpen()||app?.dataset?.tab!=='map'||hasTransportPoiHit(map,e))return;
    if(e.originalEvent&&processed.has(e.originalEvent))return;
    if(e.originalEvent)processed.add(e.originalEvent);
    const f=e.features?.[0];if(!f)return;
@@ -272,10 +280,12 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
      source:prop.source,note:'등록된 공개자료의 정보입니다. 실제 운영 및 이용 가능 여부는 방문 전에 확인해 주세요.',lng,lat
    }});
  };
+ const enter=()=>{if(active&&canOpen())map.getCanvas().style.cursor='pointer';};
+ const leave=()=>{map.getCanvas().style.cursor='';};
  for(const id of [POINTS]){
    map.on('click',id,click);
-   map.on('mouseenter',id,()=>{if(canOpen())map.getCanvas().style.cursor='pointer';});
-   map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';});
+   map.on('mouseenter',id,enter);
+   map.on('mouseleave',id,leave);
  }
  const retry=document.getElementById('refresh-general-facilities');
  const retryClick=()=>{forceRefresh=true;lastBox='';schedule();};
@@ -283,8 +293,11 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  const externalRetry=()=>retryClick();
  document.addEventListener('dongjak:refresh-general-facilities',externalRetry);
  schedule();
- return {ok:true,refresh,stop:()=>{active=false;clearTimeout(timer);clearTimeout(publishTimer);pendingPublish=null;themeObserver?.disconnect();map.off?.('movestart',movementStart);map.off?.('moveend',movementEnd);map.off?.('zoomend',movementEnd);map.off?.('style.load',restore);
+ const controller={ok:true,refresh,stop:()=>{if(!active)return;active=false;lifetime.abort();facilityControllers.delete(map);clearTimeout(timer);clearTimeout(publishTimer);pendingPublish=null;themeObserver?.disconnect();map.off?.('movestart',movementStart);map.off?.('moveend',movementEnd);map.off?.('zoomend',movementEnd);map.off?.('style.load',restore);
    retry?.removeEventListener('click',retryClick);
    document.removeEventListener('dongjak:refresh-general-facilities',externalRetry);
+   for(const id of [POINTS]){map.off?.('click',id,click);map.off?.('mouseenter',id,enter);map.off?.('mouseleave',id,leave);}
+   disposeFacilityCategories(app);
  }};
+ facilityControllers.set(map,controller);return controller;
 }

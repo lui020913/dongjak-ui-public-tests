@@ -1,3 +1,4 @@
+import {setAttributeIfChanged,setHiddenIfChanged} from './idle-ui-work.mjs';
 import {normalizeFacilityCategory} from './facility-display-names.js';
 /* Facility display is separate from source data, search and safety-analysis layers. */
 export const POI_GROUPS=Object.freeze([['safety','안전시설','Safety'],['public','공공시설','Public'],['convenience','생활편의','Convenience'],['food','음식점','Food'],['cafe','카페','Café']]);
@@ -133,8 +134,11 @@ function installMobilePoiToolbarIntegration(app,shell,scroll,buttons,right,label
   }
  };
 }
+const categoryOwners=new WeakMap();
+export function disposeFacilityCategories(app){if(app)categoryOwners.get(app)?.dispose();}
 export function installFacilityCategories(app,onChange){
  const groups=new Set(DEFAULT_POI_GROUPS);if(!app||typeof document==='undefined')return groups;
+ const owner=categoryOwners.get(app);if(owner)return owner.groups;
  if(app.querySelector('#dj912-poi-categories'))return new Set((app.dataset.dj912PoiGroups??DEFAULT_POI_GROUPS.join(',')).split(',').filter(Boolean));
  const shell=document.createElement('div');shell.id='dj912-poi-categories';shell.setAttribute('role','group');shell.setAttribute('aria-label','지도 시설 표시');
  const scroll=document.createElement('div');scroll.className='dj912-poi-scroll';scroll.setAttribute('aria-label','시설 및 생활편의 카테고리');shell.append(scroll);
@@ -155,21 +159,21 @@ export function installFacilityCategories(app,onChange){
  };
  const syncTransit=()=>{
   const current=transitButtons();
-  traffic.setAttribute('aria-pressed',String(current.length>0&&current.every(n=>n.getAttribute('aria-pressed')==='true')));
+  setAttributeIfChanged(traffic,'aria-pressed',String(current.length>0&&current.every(n=>n.getAttribute('aria-pressed')==='true')));
   setPoiButtonLabel(traffic,labelFor(traffic));
  };
  const right=document.createElement('button');right.type='button';right.className='dj912-poi-more';right.textContent='›';right.setAttribute('aria-label','시설 카테고리 더 보기');shell.append(right);
  const transitNote=document.createElement('span');transitNote.className='sr-only';transitNote.textContent='버스와 지하철은 기존 교통 지도 도구에서 제어합니다.';shell.append(transitNote);
  function sync(){
-  setPoiButtonLabel(reset,labelFor(reset));reset.setAttribute('aria-pressed','false');
+  setPoiButtonLabel(reset,labelFor(reset));setAttributeIfChanged(reset,'aria-pressed','false');
   for(const button of categoryButtons){
    const id=button.dataset.poiGroup;
-   setPoiButtonLabel(button,labelFor(button));button.setAttribute('aria-pressed',String(groups.has(id)));
+   setPoiButtonLabel(button,labelFor(button));setAttributeIfChanged(button,'aria-pressed',String(groups.has(id)));
   }
-  syncTransit();app.dataset.dj912PoiGroups=Array.from(groups).join(',');
-  right.hidden=shell.dataset.dj912Integrated==='true'||scroll.scrollWidth-scroll.clientWidth<3;
+  syncTransit();const value=Array.from(groups).join(',');if(app.dataset.dj912PoiGroups!==value)app.dataset.dj912PoiGroups=value;
+  setHiddenIfChanged(right,shell.dataset.dj912Integrated==='true'||scroll.scrollWidth-scroll.clientWidth<3);
  }
- app.addEventListener('click',event=>{
+ const handleClick=event=>{
   const button=event.target?.closest?.('button[data-poi-group]');
   if(!button||!buttonSet.has(button))return;
   const id=button.dataset.poiGroup;
@@ -183,12 +187,16 @@ export function installFacilityCategories(app,onChange){
    for(const node of transitButtons())if(node.getAttribute('aria-pressed')==='true')node.click();
   }else if(groups.has(id))groups.delete(id);else groups.add(id);
   sync();onChange?.(groups);app.dispatchEvent(new CustomEvent('dongjak:poi-groups',{detail:{groups:[...groups]}}));
- });
+ };
+ app.addEventListener('click',handleClick);
  right.addEventListener('click',()=>scroll.scrollBy({left:scroll.scrollLeft+scroll.clientWidth>=scroll.scrollWidth-4?-scroll.scrollWidth:Math.max(100,scroll.clientWidth*.7),behavior:'smooth'}));
  app.append(shell);
- for(const node of transitButtons())new MutationObserver(syncTransit).observe(node,{attributes:true,attributeFilter:['aria-pressed']});
- if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(scroll);
- new MutationObserver(sync).observe(app,{attributes:true,attributeFilter:['data-dj-language']});
- installMobilePoiToolbarIntegration(app,shell,scroll,buttons,right,labelFor);
+ const transitObserver=new MutationObserver(syncTransit);
+ for(const node of transitButtons())transitObserver.observe(node,{attributes:true,attributeFilter:['aria-pressed']});
+ const resize=typeof ResizeObserver==='function'?new ResizeObserver(sync):null;resize?.observe(scroll);
+ const languageObserver=new MutationObserver(sync);languageObserver.observe(app,{attributes:true,attributeFilter:['data-dj-language']});
+ const removeIntegration=installMobilePoiToolbarIntegration(app,shell,scroll,buttons,right,labelFor);
+ const dispose=()=>{categoryOwners.delete(app);app.removeEventListener('click',handleClick);transitObserver.disconnect();resize?.disconnect();languageObserver.disconnect();removeIntegration();shell.remove();};
+ categoryOwners.set(app,{groups,dispose});
  sync();return groups;
 }

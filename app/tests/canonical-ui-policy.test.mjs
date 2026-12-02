@@ -32,3 +32,13 @@ test('both existing native facility symbol sources use shared layout without cha
  assert.match(read('civic-facility-layer.js'),/\.\.\.facilitySymbolLayout\(\)/);
  assert.match(read('seoul-official-facilities.js'),/\.\.\.facilitySymbolLayout\(\)/);
 });
+
+test('facility lifecycle removes its category, gesture and map subscriptions and stops fetch publication',()=>{
+ const owner=read('seoul-official-facilities.js'),categories=read('v912-poi-presentation.js');
+ assert.match(owner,/facilityControllers\.get\(map\)/);
+ assert.match(owner,/lifetime\.abort\(\)/);
+ assert.match(owner,/disposeFacilityCategories\(app\)/);
+ assert.match(categories,/transitObserver\.disconnect\(\)/);
+ assert.match(categories,/languageObserver\.disconnect\(\)/);
+ assert.match(categories,/removeIntegration\(\);shell\.remove\(\)/);
+});

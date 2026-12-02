@@ -58,6 +58,7 @@ test('delayed POI response during a gesture performs zero source writes; settled
   set('document',{getElementById:()=>null,addEventListener(){},removeEventListener(){}});set('location',{origin:'https://example.test'});
   set('fetch',async url=>{fetches++;if(String(url).includes('/api/osm-general-facilities'))return {ok:true,json:async()=>({elements:[]})};if(!requestResolve){await new Promise(resolve=>{requestResolve=resolve;});}return {ok:true,json:async()=>({ok:true,places:[{id:'a',name:'테스트약국',category:'약국',lng:126.95,lat:37.5}],hasMore:false})};});
   controller=installSeoulOfficialFacilities({map,getBoundary:()=>boundary});
+  assert.equal(installSeoulOfficialFacilities({map,getBoundary:()=>boundary}),controller,'one facility controller per map');
   const work=controller.refresh();assert.ok(requestResolve);
   moving=true;events.get('movestart')();requestResolve();await work;
   t.mock.timers.tick(2000);assert.equal(writes,0);

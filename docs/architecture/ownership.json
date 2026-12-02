@@ -15,7 +15,7 @@
         "app/src/theme-contract.css",
         "app/src/theme-contract.js"
       ],
-      "rule": "Audit effective cascade and build injection; migrate to canonical declarations, remove superseded rules, keep approved visual appearance."
+      "rule": "Canonical theme-contract CSS owns final semantic palette; legacy custom properties reference it with existing fallback values. Preserve approved styles; remaining CSS cascade needs audit before removal."
     },
     {
       "domain": "navigation.tabs.sheets.input.motion",
@@ -24,9 +24,11 @@
         "app/src/mobile-ui/index.js",
         "app/src/mobile-window-motion.js",
         "app/src/mobile-header-input.js",
-        "app/src/bottom-tab-navigation.js"
+        "app/src/bottom-tab-navigation.js",
+        "app/src/primary-surface-transition.js",
+        "app/src/mobile-ui-coordinator.js"
       ],
-      "rule": "One state and transition owner per surface; trace subscriptions and cleanup; no second window controller."
+      "rule": "Shared tab timing and easing in mobile-window-motion.js; existing transition owners preserved; remaining bottom sheet and input ownership transitional."
     },
     {
       "domain": "map.facilities",
@@ -38,7 +40,7 @@
         "app/src/education-layer.js",
         "app/src/featured-place-labels.js"
       ],
-      "rule": "Verified 45 schools are being migrated to the shared native facility renderer, university featured-label owner retained; other education and other POI sources remain transitional pending runtime coverage review."
+      "rule": "45 verified schools use the existing native facility renderer; all native facility layouts share facilitySymbolLayout; unverified distinct tile/OSM fallback and featured universities retained. More facility identity integration remains."
     },
     {
       "domain": "map.transit",
@@ -72,9 +74,15 @@
     },
     {
       "domain": "api.cache.events.lifecycle",
-      "status": "unknown",
-      "owners": [],
-      "rule": "Inventory active requests, abort, timer, listener and RAF cleanup; assign owner per resource; avoid universal manager."
+      "status": "transitional",
+      "owners": [
+        "app/src/seoul-official-facilities.js",
+        "app/src/v912-poi-presentation.js",
+        "app/src/theme-contract.js",
+        "app/src/mobile-ui-coordinator.js",
+        "app/src/idle-ui-work.mjs"
+      ],
+      "rule": "Existing facility and theme owners share one lifetime, release subscriptions and avoid redundant writes. Remaining request/cache/scheduler ownership requires inventory and migration."
     },
     {
       "domain": "release.build.injection",
