@@ -1,0 +1,96 @@
+name: Dongjak open places prioritized review queue
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/open-places-review-queue.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-research-20261118
+          run-id: 46827843337
+          github-token: ${{ github.token }}
+          path: snapshot
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-validation
+          run-id: 46829267767
+          github-token: ${{ github.token }}
+          path: validation
+      - name: Build evidence-based review queue without changing any source data
+        run: |
+          python3 - <<'PY'
+          import json,re,math,hashlib,collections,shutil
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          root=Path('snapshot'); out=Path('review');out.mkdir()
+          for name,digest in json.loads((root/'SHA256.json').read_text()).items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest
+          rows=[json.loads(x) for x in (root/'overture-dongjak.jsonl').read_text().splitlines()]
+          v={x['overture_id']:x for x in map(json.loads,Path('validation/validation-status.jsonl').read_text().splitlines())}
+          p={x['overture_id']:x for x in map(json.loads,(root/'review-status.jsonl').read_text().splitlines())}
+          assert len(rows)==len(v)==len(p)==3008
+          assert set(v)==set(p)=={r['id'] for r in rows}
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if re.fullmatch(r'0\d{8,10}',n) else ''
+          def web(s):
+              try:
+                  u=urlsplit(s or '')
+                  return s if u.scheme in ('http','https') and u.hostname and not u.username and not u.password else ''
+              except ValueError:return ''
+          def confidence(s):
+              try:
+                  n=float(s)
+                  return n if math.isfinite(n) and 0<=n<=1 else None
+              except (ValueError,TypeError):return None
+          def group(c):
+              if c in {'pharmacy','hospital','dental_clinic','general_dentistry','doctors_office','dermatology','internal_medicine','orthopedics','ear_nose_and_throat','family_practice','obstetrics_and_gynecology','plastic_and_reconstructive_surgery','outpatient_care_facility'}:return 'medical'
+              if c in {'police_station','fire_station','post_office','shipping_center','government_office','community_center','library','school','elementary_school','middle_school','high_school','college_university','day_care_preschool','preschool','public_toilet','toilet'}:return 'public_services'
+              if c in {'convenience_store','grocery_store','supermarket','bakery','bank','bank_or_credit_union','atm'}:return 'daily_services'
+              if c in {'cafe','coffee_shop','restaurant','tea_room'} or c.endswith('_restaurant'):return 'food'
+              if c in {'park','playground','gym','sport_or_fitness_facility'}:return 'recreation'
+              return 'other'
+          counters=collections.Counter();bygroup=collections.defaultdict(collections.Counter);operating=collections.Counter()
+          for r in rows:
+              s=v[r['id']]['review_status'];old=p[r['id']]
+              g=group(r['category']);conf=confidence(r['confidence'])
+              status=str(r['operating_status'] or '').strip().lower();operating[status or '(unknown)']+=1
+              korean=bool(re.search('[가-힣]',r['name']))
+              tel=phone(r['phone']);site=web(r['website'])
+              address=bool(str(r['address'] or '').strip())
+              if status in {'closed','permanently_closed','temporarily_closed','closed_permanently','closed_temporarily'} or s=='explicit_closure_review':
+                  tier='exclude_from_import_review'
+              elif s=='fresh_official_identity_review':
+                  tier='official_contact_review' if old.get('phone_fill_candidate') in ('1',1) or old.get('website_fill_candidate') in ('1',1) else 'official_existing_review'
+              elif s in {'official_identity_recheck','nearby_identity_review','name_conflict_review','already_in_osm_candidate'}:
+                  tier='resolve_existing_identity'
+              elif s=='unconfirmed_new_candidate':
+                  tier='priority_new_review' if g in {'medical','public_services','daily_services'} and korean and address and (tel or site) and conf is not None and conf>=.8 else 'other_new_review'
+              else:tier='unresolved'
+              counters[tier]+=1;bygroup[g][tier]+=1
+              entry=dict(overture_id=r['id'],name=r['name'],lng=r['lng'],lat=r['lat'],category=r['category'],group=g,address=r['address'],phone=tel,website=site,confidence=conf,operating_status=status,source_datasets=r['source_datasets'],review_status=s,review_tier=tier,approved_for_import=False)
+              with (out/(tier+'.jsonl')).open('a',encoding='utf-8') as f:f.write(json.dumps(entry,ensure_ascii=False)+'\n')
+          assert sum(counters.values())==len(rows)
+          summary={'total':len(rows),'review_tiers':dict(counters),'by_group':{k:dict(v) for k,v in bygroup.items()},'operating_status_counts':dict(operating),'approved_for_import':0,'notes':'Prioritization, not validation. Confidence >= 0.8 is a triage threshold only. Existing map comparison omits OSM relations; unknown status is not proof of current operation. Official source names and locations remain authoritative. No D1 writes or deployment.'}
+          (out/'review-summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          shutil.copytree(root/'licenses',out/'licenses')
+          shutil.copy(root/'README.txt',out/'SOURCE-README.txt')
+          (out/'README.txt').write_text('Review queue generated 2026-12-02 from the licensed Overture extract. Changed by grouping, prioritization and phone/URL normalization. OSM matching contributes review labels only, not OSM records. All entries require independent review; no entry is approved for import. Retain all source attribution and notices.\n',encoding='utf-8')
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-review-queue
+          path: review/
+          retention-days: 90
+          if-no-files-found: error
