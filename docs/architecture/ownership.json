@@ -10,7 +10,10 @@
         "app/src/mobile-ui/current.css",
         "app/src/mobile-next.css",
         "app/src/layout-core.css",
-        "app/src/style.css"
+        "app/src/style.css",
+        "app/src/button-material.css",
+        "app/src/theme-contract.css",
+        "app/src/theme-contract.js"
       ],
       "rule": "Audit effective cascade and build injection; migrate to canonical declarations, remove superseded rules, keep approved visual appearance."
     },
@@ -35,7 +38,7 @@
         "app/src/education-layer.js",
         "app/src/featured-place-labels.js"
       ],
-      "rule": "One entity identity; preserve category/priority; share native sprite and renderer; retire education DOM path."
+      "rule": "Verified 45 schools are being migrated to the shared native facility renderer, university featured-label owner retained; other education and other POI sources remain transitional pending runtime coverage review."
     },
     {
       "domain": "map.transit",
