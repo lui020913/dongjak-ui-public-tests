@@ -1,0 +1,69 @@
+name: Production HTTP recovery audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/production-http-recovery-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check live origin and active deployment without changing access
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,urllib.parse,re
+          host='dongjak-walk-safety-preview.pages.dev'
+          account=os.environ.get('CF_ACCOUNT','')
+          token=os.environ.get('CF_TOKEN','')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl): return None
+          client=urllib.request.build_opener(NoRedirect)
+          def cf(path):
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+path,headers={'Authorization':'Bearer '+token})
+              with client.open(req,timeout=15) as r: return json.load(r)
+          def probe(h,path,agent):
+              req=urllib.request.Request('https://'+h+path,headers={'User-Agent':agent,'Accept':'application/json,text/html;q=0.9','Cache-Control':'no-cache'})
+              try: res=client.open(req,timeout=15)
+              except urllib.error.HTTPError as e: res=e
+              except Exception as e:
+                  print('HTTP '+path+': '+type(e).__name__); return
+              with res:
+                  body=res.read(131072)
+                  loc=res.headers.get('Location','')
+                  low=body.lower()
+                  category='json' if body.lstrip().startswith(b'{') else 'html' if b'<html' in low or b'<!doctype' in low else 'other'
+                  reason='access' if b'cloudflare access' in low or '/cdn-cgi/access/' in loc or '.cloudflareaccess.com' in loc else 'challenge' if b'cf-chl' in low or res.headers.get('cf-mitigated')=='challenge' else 'other'
+                  print('HTTP '+h+path+': '+str(res.code)+'; '+category+'; '+reason+'; ua='+('browser' if agent.startswith('Mozilla') else 'ci'))
+                  if category=='json':
+                      try:
+                          j=json.loads(body)
+                          if path.startswith('/release-source.json'):
+                              v=str(j.get('application_version','')); sha=str(j.get('source_commit',''))
+                              print('Public version='+ (v if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',v) else 'invalid')+'; sha='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'invalid'))
+                          if path.startswith('/api/transport/status'): print('Transport: bus='+str(j.get('bus') is True)+' subway='+str(j.get('subway') is True))
+                          if path.startswith('/api/facility-kakao'): print('Kakao enabled='+str(j.get('enabled') is True))
+                      except Exception: print('JSON parse failed')
+          hosts=[host]
+          try:
+              proj=cf('/pages/projects/dongjak-walk-safety-preview').get('result',{})
+              active=proj.get('canonical_deployment') or {}
+              sha=str(active.get('deployment_trigger',{}).get('metadata',{}).get('commit_hash',''))
+              print('Active source='+ (sha[:12] if re.fullmatch(r'[a-f0-9]{40}',sha) else 'unknown'))
+              canon=urllib.parse.urlsplit(str(active.get('url',''))).hostname
+              if canon and canon.endswith('.'+host): hosts.append(canon)
+              print('Pages project metadata read successful')
+          except Exception as e: print('Project metadata read failed: '+type(e).__name__)
+          for h in hosts:
+              for path in ['/','/release-source.json','/version.json','/api/transport/status','/api/facility-kakao']:
+                  probe(h,path,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1')
+              probe(h,'/release-source.json','Dongjak-QA/1.0')
+          PY
