@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.333",
+  "application_version": "9.2.334",
   "public_work_branch": "main",
-  "purpose": "Release merged PR #723 automatic missing facility address/phone after explicit sheet selection; remove lookup button; reuse session results, keep single external link, preserve daily quota and cancellation. Full CI 46800139351 (38/38 jobs), picker and protected compatibility passed.",
-  "attempt": 586,
+  "purpose": "Release merged PR #724 unified facility facts layout, neutral missing fields, one compact external map link, automatic enrichment, no generic AI filler, preserve necessary safety notices. Full CI 46802151630 (38/38 jobs), picker and protected compatibility passed.",
+  "attempt": 587,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
