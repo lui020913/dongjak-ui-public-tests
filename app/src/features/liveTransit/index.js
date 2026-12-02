@@ -12,7 +12,7 @@ import {loadTrainAtlas} from './train-atlas.js';
 import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
 import {createBusRouteCache,makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from '../../live-bus-motion.js';
 import {indexBusCells,busesInViewport} from '../../live-bus-stream.js';
-import {visibleBusRoadIndex} from '../../bus-roadside-placement.mjs';
+import {visibleBusRoadIndex,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
 import {selectedBusVehicleRoute,SELECTED_BUS_VEHICLE_LAYER,TRACKED_ROUTE_BUS_LAYER} from '../../bus-route-overlay.js';
 import {haversineMeters,getDisplayedRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
@@ -308,7 +308,7 @@ export function attachLiveTransitOverlay(map,opts={}){
          f.properties.heading=road&&!road.headingKnown&&Number.isFinite(reference)&&Math.abs(((axis-reference+540)%360)-180)>90?(axis+180)%360:axis;
         f.properties.headingKnown=Boolean(sampled?.headingKnown||observation?.headingKnown||road?.headingKnown||f.properties.headingKnown);
         f.properties.tracked=f.properties.id===trackedBusId();
-        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
+        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route,motion,sampled));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
         Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }
@@ -320,6 +320,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(f.properties.planned){f.properties.accuracy='estimated';f.properties.accuracyText=PLAN_NOTICE;}
       if(f.properties.resumedObservation)f.properties.accuracyText='최근 관측값 기반 추정 · 새 위치 조회 중';
       if(f.properties.trackingMissing)f.properties.accuracyText='실시간 위치 갱신 대기 · 마지막 관측 기반';
+      if(f.properties.mode==='bus'&&!f.properties.planned)coords=busLaneDisplayPoint(coords,f.properties.heading,f.properties.headingKnown,roadIndex);
       if(!safeWithin(coords,f.properties))continue;
       filtered.push({...f,id:f.properties.id,geometry:{...f.geometry,coordinates:coords}});
     }
