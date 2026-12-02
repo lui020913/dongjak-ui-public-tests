@@ -221,12 +221,59 @@ jobs:
             ${{ runner.temp }}/open-places/summary.json
             ${{ runner.temp }}/open-places/comparison-summary.json
           retention-days: 14
-      # The processed files remain research data; avoid publishing raw licensed
-      # provider records in a public GitHub artifact until notices are verified.
-      - name: Retain reproducible open-source extract if repository is private
-        if: github.event.repository.private == true
+      - name: Prepare licensed downloadable research snapshot
+        env:
+          OUTPUT: ${{ runner.temp }}/open-places
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUTPUT/export/licenses"
+          cd "$OUTPUT"
+          curl -fsSL --max-time 30 https://www.apache.org/licenses/LICENSE-2.0.txt -o export/licenses/Apache-2.0.txt
+          curl -fsSL --max-time 30 https://raw.githubusercontent.com/Community-Data-License-Agreements/Releases/main/CDLA-Permissive-2.0.txt -o export/licenses/CDLA-Permissive-2.0.txt
+          curl -fsSL --max-time 30 https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt -o export/licenses/CC0-1.0.txt
+          curl -fsSL --max-time 30 https://opensource.foursquare.com/places-notice-txt/ -o export/licenses/Foursquare-NOTICE.html
+          grep -qi 'Foursquare Labs' export/licenses/Foursquare-NOTICE.html
+          grep -qi 'preserve attribution' export/licenses/Foursquare-NOTICE.html
+          grep -qi 'Apache License' export/licenses/Apache-2.0.txt
+          grep -qi 'Community Data License Agreement' export/licenses/CDLA-Permissive-2.0.txt
+          grep -qi 'CC0 1.0 Universal' export/licenses/CC0-1.0.txt
+          cp overture-attribution.html export/licenses/Overture-attribution.html
+          python - <<'PY'
+          import csv,json,hashlib,datetime,shutil
+          from pathlib import Path
+          summary=json.loads(Path('summary.json').read_text())
+          assert set(summary['source_datasets'])<= {'Overture','meta','Microsoft','Uberall','AllThePlaces','Foursquare'},'new provider: review license first'
+          assert summary['raw_sha256']=='5b93c377556d0f633e8528eeb73b1ceb53e66bbd8fae8cfb8b085e334ed709a8','upstream extract changed: verify new release before archiving'
+          with open('overture-dongjak.csv',encoding='utf-8-sig') as f: rows=list(csv.DictReader(f))
+          assert len(rows)==summary['inside_valid_unique']==3008
+          # Overture public source only; never include protected D1 rows or internal IDs.
+          # JSONL preserves exact values and avoids spreadsheet formula execution.
+          fields=['id','name','lng','lat','category','address','locality','phone','website','confidence','operating_status','source','source_datasets','foursquare_provenance','raw_sources','raw_names','raw_addresses','raw_taxonomy']
+          with open('export/overture-dongjak.jsonl','w',encoding='utf-8') as f,open('export/overture-foursquare-provenance.jsonl','w',encoding='utf-8') as fsq:
+              for r in rows:
+                  data={k:r[k] for k in fields}
+                  for k in ['lng','lat']:data[k]=float(data[k])
+                  for k in ['source_datasets','raw_sources','raw_names','raw_addresses','raw_taxonomy']:data[k]=json.loads(data[k])
+                  data['foursquare_provenance']=data['foursquare_provenance']=='True'
+                  line=json.dumps(data,ensure_ascii=False)+'\n'
+                  f.write(line)
+                  if data['foursquare_provenance']:fsq.write(line)
+          with open('comparison-review.csv',encoding='utf-8-sig') as f: candidates=list(csv.DictReader(f))
+          assert len(candidates)==len(rows)
+          with open('export/review-status.jsonl','w',encoding='utf-8') as f:
+              for row in candidates:
+                  data={k:row.get(k,'') for k in ['overture_id','category','status','distance_m','phone_fill_candidate','website_fill_candidate']}
+                  f.write(json.dumps(data,ensure_ascii=False)+'\n')
+          for name in ['summary.json','comparison-summary.json']:shutil.copy(name,'export/'+name)
+          Path('export/README.txt').write_text('Overture Maps Places research extract, release 2026-11-18.0 (source: https://docs.overturemaps.org/guides/places/).\nModified 2026-12-02: clipped to existing Dongjak reference polygon, normalized fields and separated candidate review status. Not confirmed current or suitable for production navigation. No protected D1 facility records or identifiers included.\nData from Meta, Microsoft and Uberall: CDLA Permissive 2.0. AllThePlaces: CC0 1.0. Foursquare: Apache 2.0. Copyright 2024 Foursquare Labs, Inc. All rights reserved. Foursquare data transformed to Overture schema 2026-03-18; further filtered and reformatted 2026-12-02. Full publisher notices and license copies are in licenses/. Foursquare subset is not the independent full dataset.\nDo not treat missing matches as confirmed new businesses or closures. Refresh before operational use and honor corrections/removals.\n',encoding='utf-8')
+          manifest={str(p.relative_to('export')):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path('export').rglob('*')) if p.is_file()}
+          Path('export/SHA256.json').write_text(json.dumps(manifest,indent=2))
+          print('Export verified:',len(rows),'records;',len(manifest),'files')
+          PY
+      - name: Retain licensed research extract and review statuses
         uses: actions/upload-artifact@v4
         with:
-          name: dongjak-open-places-research-data
-          path: ${{ runner.temp }}/open-places/
-          retention-days: 14
+          name: dongjak-open-places-research-20261118
+          path: ${{ runner.temp }}/open-places/export/
+          retention-days: 90
+          if-no-files-found: error
