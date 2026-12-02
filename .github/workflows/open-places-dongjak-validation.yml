@@ -1,0 +1,155 @@
+name: Dongjak open places candidate validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/open-places-dongjak-validation.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dongjak-open-places-validation
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dongjak-open-places-research-20261118
+          run-id: 46827843337
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Verify existing archive and compare against official active and closed data and live OSM
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,hashlib,os,urllib.request,urllib.parse,collections,re,unicodedata,math,datetime
+          from pathlib import Path
+          root=Path('snapshot')
+          manifest=json.loads((root/'SHA256.json').read_text())
+          for name,digest in manifest.items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest
+          rows=[json.loads(x) for x in (root/'overture-dongjak.jsonl').read_text().splitlines()]
+          previous={x['overture_id']:x for x in map(json.loads,(root/'review-status.jsonl').read_text().splitlines())}
+          assert len(rows)==len(previous)==3008 and len({r['id'] for r in rows})==3008
+          account=os.environ['CF_ACCOUNT']; token=os.environ['D1_TOKEN']
+          assert account and token
+          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def read(sql,params=[]):
+              assert sql.lstrip().upper().startswith('SELECT ')
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res:p=json.load(res)
+              except Exception:raise RuntimeError('D1 read failed') from None
+              assert p.get('success')
+              return p['result'][0]['results']
+          sync_sql='SELECT source_id,status,last_success,last_attempt,row_count FROM seoul_facility_sync ORDER BY source_id'
+          sync=read(sync_sql)
+          def allrows(table,cols):
+              expected=read('SELECT count(*) AS n FROM '+table)[0]['n']
+              assert 0<=expected<=50000
+              result=[]
+              for offset in range(0,expected,1000):result+=read('SELECT '+cols+' FROM '+table+' ORDER BY id LIMIT 1000 OFFSET ?',[offset])
+              assert len(result)==expected
+              return result
+          official=allrows('seoul_facilities','id,source_id,name,category,lng,lat,address,phone,website')
+          closed=allrows('seoul_facility_closed','id,source_id,name,category,lng,lat,address')
+          assert read(sync_sql)==sync
+          now=datetime.datetime.now(datetime.timezone.utc)
+          fresh=set()
+          for s in sync:
+              try:
+                  age=(now-datetime.datetime.fromisoformat(s['last_success'].replace('Z','+00:00'))).total_seconds()
+                  if s['status']=='ok' and 0<=age<=72*3600:fresh.add(s['source_id'])
+              except (ValueError,TypeError,AttributeError):pass
+          def norm(s):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(s or '')).lower())
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if 9<=len(n)<=11 else ''
+          def road(s):
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',str(s or ''))
+              return (m.group(1),m.group(2)) if m else None
+          def names(r):
+              raw=r.get('raw_names') or {}
+              common=raw.get('common') if isinstance(raw,dict) else {}
+              return {norm(x) for x in [r.get('name'),*(common.values() if isinstance(common,dict) else [])] if isinstance(x,str) and norm(x)}
+          def distance(a,b):
+              return math.hypot((float(a['lng'])-float(b['lng']))*88300,(float(a['lat'])-float(b['lat']))*111320)
+          # OSM is an independent map source; fetch only named POIs in bounded bbox.
+          bbox='37.473,126.900,37.521,126.989'
+          query='[out:json][timeout:35];(nwr["name"]["amenity"]('+bbox+');nwr["name"]["shop"]('+bbox+');nwr["name"]["leisure"]('+bbox+');nwr["name"]["tourism"]('+bbox+');nwr["name"]["office"]('+bbox+');nwr["name"]["healthcare"]('+bbox+'););out center tags;'
+          osm=None
+          for endpoint in ['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter']:
+              try:
+                  req=urllib.request.Request(endpoint,data=urllib.parse.urlencode({'data':query}).encode(),headers={'User-Agent':'DongjakOpenPlacesResearch/1.0 (bounded public POI validation)'})
+                  with urllib.request.urlopen(req,timeout=55) as res:p=json.load(res)
+                  if isinstance(p.get('elements'),list) and not p.get('remark'):
+                      osm=p['elements'];break
+              except Exception:pass
+          osm_available=osm is not None
+          osm_rows=[]
+          for e in osm or []:
+              t=e.get('tags') or {};c=e.get('center') or e
+              if 'lon' not in c or 'lat' not in c:continue
+              n=t.get('name:ko') or t.get('name')
+              if not n:continue
+              osm_rows.append({'name':n,'lng':c['lon'],'lat':c['lat'],'phone':t.get('contact:phone') or t.get('phone'),'type':t.get('amenity') or t.get('shop') or t.get('leisure') or t.get('tourism') or t.get('healthcare') or t.get('office')})
+          def cat(r):
+              c=r['category']
+              if c=='pharmacy':return '약국'
+              if c=='convenience_store':return '편의점'
+              if c=='bakery':return '제과점'
+              if c in ['cafe','coffee_shop','tea_room']:return '카페'
+              if c=='hospital':return '병원'
+              if c=='restaurant' or c.endswith('_restaurant'):return '음식점'
+              if c in ['dental_clinic','general_dentistry','doctors_office','dermatology','internal_medicine','orthopedics','ear_nose_and_throat','family_practice','obstetrics_and_gynecology','plastic_and_reconstructive_surgery']:return '의원'
+              return ''
+          active_idx=collections.defaultdict(list);closed_idx=collections.defaultdict(list)
+          for a in official:active_idx[a['category']].append(a)
+          for a in closed:closed_idx[a['category']].append(a)
+          counts=collections.Counter();cases=[]
+          for r in rows:
+              prior=previous[r['id']]
+              n=names(r);p=phone(r.get('phone'));ra=road(r.get('address'));c=cat(r)
+              active=[a for a in active_idx[c] if distance(r,a)<=35 and norm(a['name']) in n]
+              # Closure requires exact identity, same road address, fresh source and no active veto.
+              closures=[a for a in closed_idx[c] if a['source_id'] in fresh and ra and ra==road(a['address']) and norm(a['name']) in n and distance(r,a)<=15]
+              osm_hits=[a for a in osm_rows if distance(r,a)<=30 and norm(a['name']) in n]
+              if len(osm_hits)==1:osm_state='one_same_name_nearby'
+              elif osm_hits:osm_state='multiple_same_name_nearby'
+              else:osm_state='no_same_name_nearby' if osm_available else 'unavailable'
+              if closures and not active:status='explicit_closure_review'
+              elif prior['status']=='unique_candidate':
+                  # Match candidate is only accepted for field-level review when the same name
+                  # and unique existing official identity survive, and source is freshly successful.
+                  eligible=[a for a in active if a['source_id'] in fresh and (distance(r,a)<=15 or (ra and ra==road(a['address']))) and not (p and phone(a['phone']) and p!=phone(a['phone']))]
+                  if len(eligible)==1:status='fresh_official_identity_review'
+                  else:status='official_identity_recheck'
+              elif prior['status']=='same_phone_review':status='name_conflict_review'
+              elif prior['status']=='nearby_review':status='nearby_identity_review'
+              elif osm_hits:status='already_in_osm_candidate'
+              else:status='unconfirmed_new_candidate' if osm_available else 'osm_check_pending'
+              counts[status]+=1;counts['osm_'+osm_state]+=1
+              cases.append({'overture_id':r['id'],'prior_status':prior['status'],'review_status':status,'osm_status':osm_state})
+          # Public artifact contains only Overture IDs and review labels, not OSM-derived
+          # contact data or protected D1 records. No cross-source database is published.
+          out=Path('validation');out.mkdir(exist_ok=True)
+          with (out/'validation-status.jsonl').open('w') as f:
+              for r in cases:f.write(json.dumps(r,ensure_ascii=False)+'\n')
+          summary={'overture_rows':len(rows),'official_rows':len(official),'closed_evidence_rows':len(closed),'fresh_sources':sorted(fresh),'osm_available':osm_available,'osm_named_rows':len(osm_rows),'counts':dict(counts),'note':'Review labels only; absence from OSM is not proof of a new facility. No D1 writes or app deployment. OSM © OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright'}
+          (out/'validation-summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-validation
+          path: validation/
+          retention-days: 90
+          if-no-files-found: error
