@@ -1,0 +1,124 @@
+name: Official facility candidate live registry audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/official-facility-live-db-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'lui020913/dongjak-ui-public-tests' && github.actor == 'lui020913' && github.ref == 'refs/heads/main'
+    environment: public-cloudflare-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: official-facility-reconciliation
+          run-id: 46836165853
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Compare immutable official candidates with live registry (SELECT only)
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,urllib.request,datetime,math,collections,unicodedata
+          from pathlib import Path
+          records=[json.loads(x) for x in Path('snapshot/review.jsonl').read_text().splitlines()]
+          assert len(records)==873 and all(x['approved_for_import'] is False for x in records)
+          account=os.environ['CF_ACCOUNT'];token=os.environ['D1_TOKEN']
+          assert account and token
+          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/6bc278d1-ee7a-45e9-b451-680b88041b5a/query'
+          def read(sql,params=()):
+              assert sql.startswith('SELECT ') and ';' not in sql
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':list(params)}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res: obj=json.load(res)
+              except Exception: raise RuntimeError('D1 read failed') from None
+              assert obj['success'] and obj['result'][0]['success']
+              return obj['result'][0]['results']
+          sync_sql='SELECT source_id,status,last_success,last_attempt,row_count FROM seoul_facility_sync ORDER BY source_id'
+          sync=read(sync_sql)
+          def rows(table,cols):
+              assert table in ('seoul_facilities','seoul_facility_closed')
+              n=read('SELECT count(*) AS n FROM '+table)[0]['n']
+              assert 0<=n<=50000
+              out=[]
+              for i in range(0,n,1000):
+                  out+=read('SELECT '+cols+' FROM '+table+' ORDER BY id LIMIT 1000 OFFSET ?',(i,))
+              assert len(out)==n
+              return out
+          active=rows('seoul_facilities','id,source_id,name,category,address,phone,website,lng,lat')
+          closed=rows('seoul_facility_closed','id,source_id,name,category,address,lng,lat')
+          assert read(sync_sql)==sync
+          now=datetime.datetime.now(datetime.timezone.utc)
+          fresh=set()
+          for s in sync:
+              try:
+                  age=(now-datetime.datetime.fromisoformat(s['last_success'].replace('Z','+00:00'))).total_seconds()
+                  if s['status']=='ok' and 0<=age<=72*3600:fresh.add(s['source_id'])
+              except (ValueError,TypeError,AttributeError):pass
+          def norm(v):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(v or '')).lower())
+          def address(v):
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',str(v or ''))
+              return (norm(m[1]),m[2]) if m else None
+          def phone(v):
+              n=re.sub(r'\D','',str(v or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if 9<=len(n)<=11 else ''
+          def group(b):return 'pharmacy' if b['category']=='약국' else 'medical' if b['category'] in ('병원','의원') else ''
+          def distance(a,b):
+              try:
+                  x,y=a['xy'];d=math.hypot((float(x)-float(b['lng']))*88300,(float(y)-float(b['lat']))*111320)
+                  return d if math.isfinite(d) else math.inf
+              except (TypeError,ValueError,KeyError):return math.inf
+          def evidence(a,b):
+              if a['group']!=group(b) or not a['group']:return ''
+              n=norm(a['name']);same=bool(n and n==norm(b['name']))
+              aa,ba=address(a.get('address')),address(b.get('address'))
+              ap,bp=phone(a.get('phone')),phone(b.get('phone'))
+              same_addr=bool(aa and ba and aa==ba);same_phone=bool(ap and bp and ap==bp);d=distance(a,b)
+              if aa and ba and not same_addr or ap and bp and not same_phone:
+                  return 'conflict' if same and (d<=100 or same_addr or same_phone) else ''
+              if same and (same_addr or same_phone or d<=50):
+                  return 'strong' if d<=100 or not a['xy'] else 'conflict'
+              if same or same_addr or same_phone or d<=35:return 'review'
+              return ''
+          def classify(a,rows):
+              hits=[(b,evidence(a,b)) for b in rows if group(b)==a['group']]
+              strong=[b for b,e in hits if e=='strong']
+              if len(strong)>1 or any(e=='conflict' for _,e in hits):return 'ambiguous_or_conflicting',None
+              if len(strong)==1:return 'unique_identity_candidate',strong[0]
+              if any(e=='review' for _,e in hits):return 'possible_match_review',None
+              return 'no_match',None
+          counts=collections.defaultdict(collections.Counter);out=[]
+          for a in records:
+              g=a['group'] or 'unknown_medical_type'
+              if g not in ('medical','pharmacy'):
+                  state='not_covered_by_seoul_registry';b=None
+              else:
+                  state,b=classify(a,active)
+                  cstate,c=classify(a,closed)
+                  if cstate!='no_match':
+                      state='closure_or_identity_review'
+                  elif b and b['source_id'] not in fresh:
+                      state='matched_stale_registry_review'
+              counts[g][state]+=1
+              out.append({**a,'registry_status':state,'fresh_registry_match':bool(b and b['source_id'] in fresh),'approved_for_import':False})
+          assert len(out)==873
+          folder=Path('audit');folder.mkdir()
+          summary={'candidate_rows':len(out),'active_registry_rows':len(active),'closed_registry_rows':len(closed),'sync':sync,'fresh_sources':sorted(fresh),'by_group':{k:dict(v) for k,v in counts.items()},'approved_imports':0,'note':'Read-only comparison. No-match is not authorization for import. No registry identifiers exported.'}
+          (folder/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          (folder/'review.jsonl').write_text(''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in out))
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-facility-live-registry-audit
+          path: audit/
+          retention-days: 30
+          if-no-files-found: error
