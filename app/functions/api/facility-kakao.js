@@ -5,9 +5,33 @@ const enabled=env=>env.KAKAO_LOCAL_LIVE_ENABLED==='1'&&!!keyFor(env)&&!!env.SEOU
 const clean=(s,n=160)=>String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 const normalized=s=>clean(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 const distance=(x,y,lng,lat)=>Math.hypot((x-lng)*88300,(y-lat)*111320);
+// Exact names retain the original distance bound. Conservative category-aware
+// variants require a much closer point and uniqueness, never arbitrary fuzzy text.
+const clinicSpecialty=/(?:피부과|내과|외과|정형외과|이비인후과|안과|소아청소년과|소아과|산부인과|가정의학과|신경과|비뇨의학과|비뇨기과)$/;
+function variantMatch(document,query){
+ const a=normalized(query.name),b=normalized(document.place_name);
+ const category=String(document.category_name||'');
+ if(!a||!b)return false;
+ if(category.includes('병원')&&(/의원|병원|의료시설|피부과/.test(query.type||''))){
+  const clinicStem=n=>n.replace(/의원$/,'').replace(clinicSpecialty,'');
+  return clinicStem(a).length>=2&&clinicStem(a)===clinicStem(b)&&
+    (clinicSpecialty.test(a.replace(/의원$/,''))||clinicSpecialty.test(b.replace(/의원$/,'')))&&
+    !(/병원$/.test(a)||/병원$/.test(b));
+ }
+ if(/우체국|우편취급국/.test(query.type||'')&&/우체국|우편취급국/.test(category)&&a.endsWith('우편취급국')&&b.endsWith('우편취급국')){
+  const postStem=n=>n.replace(/^서울/,'');
+  const x=postStem(a),y=postStem(b);
+  if(x===y)return true;
+  // Never collapse two explicitly different numbered branches.
+  return x.replace(/\d+동우편취급국$/,'우편취급국')===y.replace(/\d+동우편취급국$/,'우편취급국')&&
+    (!/\d+동우편취급국$/.test(x)||!/\d+동우편취급국$/.test(y));
+ }
+ return false;
+}
 export function matchKakaoFacility(documents,query){
- const candidates=(Array.isArray(documents)?documents:[]).filter(d=>d&&normalized(d.place_name)===normalized(query.name)&&Number.isFinite(Number(d.x))&&Number.isFinite(Number(d.y))&&distance(Number(d.x),Number(d.y),query.lng,query.lat)<=80);
- // Ambiguous duplicates are not silently attributed to the selected facility.
+ const nearby=(Array.isArray(documents)?documents:[]).filter(d=>d&&d.x!==''&&d.y!==''&&d.x!=null&&d.y!=null&&Number.isFinite(Number(d.x))&&Number.isFinite(Number(d.y))&&distance(Number(d.x),Number(d.y),query.lng,query.lat)<=80);
+ const exact=nearby.filter(d=>normalized(d.place_name)===normalized(query.name));
+ const candidates=exact.length?exact:nearby.filter(d=>distance(Number(d.x),Number(d.y),query.lng,query.lat)<=35&&variantMatch(d,query));
  if(candidates.length!==1)return null;
  const d=candidates[0];let url;
  try{url=new URL(d.place_url);if(!['http:','https:'].includes(url.protocol)||url.hostname!=='place.map.kakao.com'||!/^\/\d+\/?$/.test(url.pathname))return null;if(url.username||url.password||url.port)return null;url=new URL('https://place.map.kakao.com/'+url.pathname.split('/')[1]);}catch{return null;}
@@ -53,7 +77,7 @@ export async function onRequestPost({request,env,fetcher=fetch}){
  if(request.headers.get('origin')!==new URL(request.url).origin||!request.headers.get('content-type')?.startsWith('application/json'))return reply({status:'invalid_request'},403);
  if(Number(request.headers.get('content-length')||0)>1024)return reply({status:'invalid_request'},400);
  let input;try{const body=await request.text();if(body.length>1024)throw Error();input=JSON.parse(body);}catch{return reply({status:'invalid_request'},400);}
- const name=clean(input?.name,90),lng=input?.lng,lat=input?.lat;
+ const name=clean(input?.name,90),lng=input?.lng,lat=input?.lat,type=clean(input?.type,30);
  if(!validQuery({name,lng,lat}))return reply({status:'invalid_request'},400);
  if(!budget(Date.now()))return reply({status:'rate_limited'},429);
  try{if(!await reserveKakaoQuota(env.SEOUL_FACILITIES_DB))return reply({status:'rate_limited'},429);}catch{return reply({status:'unavailable'},503);}
@@ -62,7 +86,7 @@ export async function onRequestPost({request,env,fetcher=fetch}){
   url.search=new URLSearchParams({query:name,x:String(lng),y:String(lat),radius:'100',size:'15',sort:'distance'});
   const upstream=await fetcher(url,{headers:{Authorization:'KakaoAK '+keyFor(env),Accept:'application/json'},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(7000)});
   if(!upstream.ok)return reply({status:'unavailable'},502);
-  const place=matchKakaoFacility((await upstream.json()).documents,{name,lng,lat});
+  const place=matchKakaoFacility((await upstream.json()).documents,{name,lng,lat,type});
   if(place)try{await storeKakaoLink(env.SEOUL_FACILITIES_DB,{name,lng,lat},place.url);}catch{/* Link storage is optional; never persist live facts. */}
   return place?reply({status:'ok',place}):reply({status:'not_found'});
  }catch{return reply({status:'unavailable'},502);}
