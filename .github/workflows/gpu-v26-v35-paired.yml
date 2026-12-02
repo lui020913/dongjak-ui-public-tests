@@ -49,7 +49,7 @@ jobs:
           node --input-type=module <<'NODE'
           import {chromium} from '@playwright/test';
           import assert from 'node:assert/strict';
-          import {writeFileSync} from 'node:fs';
+          import {writeFileSync,mkdirSync} from 'node:fs';
           import {createHash} from 'node:crypto';
           const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
           const report={};
@@ -60,11 +60,11 @@ jobs:
            page.on('requestfailed',r=>console.error('FIXTURE_REQUEST',r.url(),r.failure()?.errorText));
            const response=await page.goto('http://127.0.0.1:4195/gpu-qa.html');assert.equal(response.status(),200);
            await page.waitForFunction(()=>window.fixture,{},{timeout:60000});
-           const samples=[];
-           for(const pitch of [0,45])for(const compact of [false,true]){
+           const samples=[],rawSamples=[];mkdirSync('../../gpu-artwork',{recursive:true});
+           for(const pitch of [0,45])for(const [repeat,compact] of [[0,false],[1,false],[2,true],[3,true]]){
             const sample=await page.evaluate(async({pitch,compact})=>{
              const {maplibregl,ensureTrainImages,loadTrainAtlas}=fixture;
-             const m=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#eeeeec'}}]},center:[126.948,37.503],zoom:17.8,pitch,bearing:20,canvasContextAttributes:{preserveDrawingBuffer:true,antialias:false},attributionControl:false});
+             const m=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#eeeeec'}}]},center:[126.948,37.503],zoom:17.8,pitch,bearing:20,fadeDuration:0,canvasContextAttributes:{preserveDrawingBuffer:true,antialias:false},attributionControl:false});
              await new Promise((resolve,reject)=>{m.once('load',resolve);setTimeout(()=>reject(Error('map load timeout')),30000);});
              const atlas=await loadTrainAtlas();if(!atlas)throw Error('missing original train atlas');
              if(!ensureTrainImages(m,atlas,false,document,compact))throw Error('image registration failure');
@@ -75,13 +75,14 @@ jobs:
              m.addSource('vehicles',{type:'geojson',data:{type:'FeatureCollection',features}});m.addLayer({id:'vehicles',type:'symbol',source:'vehicles',layout:{'icon-image':['get','icon'],'icon-size':1.5,'icon-allow-overlap':true,'icon-ignore-placement':true}});
              await new Promise((resolve,reject)=>{m.once('idle',resolve);setTimeout(()=>reject(Error('idle timeout')),30000);});
              const rendered=m.queryRenderedFeatures({layers:['vehicles']}).length,buildings=m.queryRenderedFeatures({layers:['buildings']}).length;
-             const canvas=m.getCanvas(),image=canvas.toDataURL();const result={compact,pitch,dpr:m.getPixelRatio(),images:ids.length,rendered,buildings,image};m.remove();return result;
+             const canvas=m.getCanvas();const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;const ctx=copy.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0);const rgba=ctx.getImageData(0,0,copy.width,copy.height).data;let binary='';for(let i=0;i<rgba.length;i+=16384)binary+=String.fromCharCode(...rgba.subarray(i,i+16384));const result={compact,pitch,dpr:m.getPixelRatio(),images:ids.length,rendered,buildings,width:copy.width,height:copy.height,raw:btoa(binary),png:copy.toDataURL()};m.remove();return result;
             },{pitch,compact});
             assert.ok(sample.rendered>0);assert.ok(sample.buildings>0);assert.equal(sample.dpr,3);
-            const hash=createHash('sha256').update(sample.image).digest('hex');delete sample.image;samples.push({...sample,hash});
+            const raw=Buffer.from(sample.raw,'base64');const hash=createHash('sha256').update(raw).digest('hex');writeFileSync('../../gpu-artwork/'+pitch+'-'+repeat+'.png',Buffer.from(sample.png.split(',')[1],'base64'));delete sample.raw;delete sample.png;const item={...sample,repeat,hash};samples.push(item);rawSamples.push(raw);console.log('GPU_ARTWORK_SAMPLE',JSON.stringify(item));
            }
-           for(const pitch of [0,45]){const [a,b]=samples.filter(x=>x.pitch===pitch);assert.equal(a.images,b.images*2);assert.equal(a.rendered,b.rendered);assert.equal(a.buildings,b.buildings);assert.equal(a.hash,b.hash,'identical rendered MapLibre pixels');}
-           report.maplibre=samples;
+           report.maplibre=samples;report.pixelDiffs=[];
+           for(const pitch of [0,45]){const start=samples.findIndex(x=>x.pitch===pitch),a=samples[start];for(let i=start+1;i<start+4;i++){const b=samples[i],x=rawSamples[start],y=rawSamples[i];assert.equal(x.length,y.length);assert.equal(a.images,b.images*(b.compact?2:1));assert.equal(a.rendered,b.rendered);assert.equal(a.buildings,b.buildings);let pixels=0,maxChannel=0;for(let k=0;k<x.length;k+=4){let d=0;for(let c=0;c<4;c++)d=Math.max(d,Math.abs(x[k+c]-y[k+c]));if(d){pixels++;maxChannel=Math.max(maxChannel,d);}}report.pixelDiffs.push({pitch,repeat:b.repeat,compact:b.compact,pixels,maxChannel});}}
+           console.log('GPU_PIXEL_DIFFS',JSON.stringify(report.pixelDiffs));
            report.depth=await page.evaluate(()=>{
             const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const gl=canvas.getContext('webgl2');if(!gl)throw Error('WebGL2 unavailable');
             const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
@@ -109,10 +110,13 @@ jobs:
            });
            assert.equal(report.depth.equalFrames,24);assert.equal(report.depth.occlusionSamples,2);assert.ok(report.depth.counts.candidate.staticDraws<report.depth.counts.baseline.staticDraws);
            console.log('GPU_V26_V35_EXPERIMENT',JSON.stringify(report));
+           assert.ok(report.pixelDiffs.every(x=>x.pixels===0),'exact raw RGBA parity, including baseline repeat controls');
           }finally{writeFileSync('../../gpu-v26-v35-evidence.json',JSON.stringify(report,null,2));await browser.close();}
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gpu-v26-v35-isolated-evidence
-          path: gpu-v26-v35-evidence.json
+          path: |
+            gpu-v26-v35-evidence.json
+            gpu-artwork/
