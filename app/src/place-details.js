@@ -180,9 +180,27 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
 
   const infoCard=document.createElement('section');infoCard.className='dj-place-info-card';
   const meta=document.createElement('div');meta.className='dj-place-meta';infoCard.append(meta);body.append(infoCard);
-  const addressRow=row(meta,'도로명 주소',p.address||'주소 확인 중…');
-  const phoneRow=row(meta,'전화번호',p.phone||'전화번호 확인 중…');
-  const siteRow=row(meta,'홈페이지','홈페이지 확인 중…');
+  const addressRow=row(meta,'도로명 주소',p.address||'');
+  const phoneRow=row(meta,'전화번호',p.phone||'');
+  const siteRow=row(meta,'홈페이지','');
+  // Hidden must win over legacy mobile card display rules.
+  const show=(node,on)=>{node.hidden=!on;if(on)node.style.removeProperty('display');else node.style.setProperty('display','none','important');};
+  const external=document.createElement('a');external.className='dj-place-official-lookup';
+  external.href='https://map.naver.com/p/search/'+encodeURIComponent(p.address?p.name+' '+p.address:p.name+' '+p.lng+','+p.lat);
+  external.target='_blank';external.rel='noopener noreferrer';external.textContent='외부 지도에서 상세정보 확인';
+  if(!layerContent)infoCard.append(external);
+  const kakaoButton=document.createElement('button');kakaoButton.type='button';kakaoButton.className='dj-place-official-lookup';kakaoButton.textContent='카카오맵 시설정보 조회';
+  const kakaoResult=document.createElement('section');kakaoResult.setAttribute('aria-live','polite');
+  show(kakaoResult,false);show(kakaoButton,false);
+  if(!layerContent)infoCard.append(kakaoButton,kakaoResult);
+  function syncFacts(){
+    addressRow.querySelector('strong').textContent=p.address||'';
+    phoneRow.querySelector('strong').textContent=p.phone||'';
+    show(addressRow,Boolean(p.address));show(phoneRow,Boolean(p.phone));show(siteRow,Boolean(p.website));
+    show(meta,Boolean(p.address||p.phone||p.website));
+    show(external,!p.address||!p.phone||!p.website);
+    show(infoCard,Boolean(layerContent||p.note||p.address||p.phone||p.website||!external.hidden));
+  }
   function displayWebsite(){
     if(!p.website)return;
     const value=siteRow.querySelector('strong')||siteRow.querySelector('a');
@@ -191,7 +209,7 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
     const hostname=new URL(p.website).hostname.replace(/^www\./,'');
     link.textContent=`홈페이지 열기 (${hostname})`;value.replaceWith(link);
   }
-  displayWebsite();
+  displayWebsite();syncFacts();
   if(p.note)infoCard.append(text('p',p.note,'dj-place-note'));
   if(layerContent)infoCard.replaceChildren(layerContent);
 
@@ -265,15 +283,46 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   const lacksFacilityEvidence=()=>/OpenStreetMap|OSM/i.test(p.source||'')&&!/횡단보도|횡단|crossing/i.test(p.type||'')&&![p.address,p.phone,p.website].some(v=>String(v||'').trim());
   const unverifiedDescription='등록된 위치 외에 시설의 현재 운영 여부와 연락처를 확인하지 못했습니다. 방문 전 최신 시설 정보를 확인해 주세요.';
   const fallbackDescription=lacksFacilityEvidence()?unverifiedDescription:facilityFallbackDescription(p.name,p.type);
+  const policeNotice=isFormerPoliceFacility(p.name)||isUnverifiedPoliceFacility(p.name)||isRepurposedPoliceFacility(p.name);
+  const hasInsightEvidence=()=>Boolean(verifiedPlaceRecord(p.name)&&p.address&&(p.phone||p.website));
+  show(aiSection,Boolean(!layerContent&&policeNotice));
   const feedback=text('div',fallbackDescription,'dj-place-ai-response');
   feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');aiSection.append(feedback);
   const actions=document.createElement('div');actions.className='dj-place-actions';aiSection.append(actions);
   const retry=document.createElement('button');retry.type='button';retry.className='dj-place-action dj-place-ai';
   retry.textContent='AI 설명 다시 시도';retry.hidden=true;actions.append(retry);
-  aiSection.append(text('small','확인된 공개정보를 중심으로 설명합니다. 실제 운영·접근성·현장 안전 수준은 별도 확인이 필요합니다.','dj-place-ai-disclaimer'));
+  if(policeNotice)aiSection.querySelector('.dj-place-ai-heading').textContent='시설 이용 안내';
   const reviewController=layerContent?null:installPlaceReviews(body,p);
   const aiEndpoint=String(import.meta.env?.VITE_PLACE_AI_API_URL||'/api/place-insight');
   const controllerAI=new AbortController();
+  if(!layerContent&&!policeNotice&&(!p.address||!p.phone||!p.website)){
+    const kakaoSignal=controllerAI.signal;
+    // Capability check only; no provider quota consumed until a tap.
+    fetch('/api/facility-kakao',{signal:kakaoSignal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+      if(!kakaoSignal.aborted&&data?.enabled)show(kakaoButton,true);
+    }).catch(()=>{});
+    kakaoButton.addEventListener('click',async()=>{
+      if(kakaoButton.disabled||kakaoSignal.aborted)return;
+      kakaoButton.disabled=true;kakaoButton.textContent='조회 중…';
+      try{
+        const response=await fetch('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat}),signal:kakaoSignal,cache:'no-store'});
+        const data=await response.json();if(kakaoSignal.aborted)return;
+        kakaoResult.replaceChildren();show(kakaoResult,true);
+        if(!response.ok||!data.place){
+          kakaoResult.append(text('p',data.status==='not_found'?'일치하는 시설을 찾지 못했습니다.':'카카오맵 정보를 불러오지 못했습니다.'));
+          return;
+        }
+        // Display only: never assign provider facts to p, AI, route or storage.
+        const facts=document.createElement('div');facts.className='dj-place-meta';
+        if(data.place.address)row(facts,'주소',data.place.address);
+        if(data.place.phone)row(facts,'전화번호',data.place.phone);
+        kakaoResult.append(text('small','카카오맵 · 실시간 조회'),facts);
+        const link=document.createElement('a');link.href=data.place.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='카카오맵 상세정보';kakaoResult.append(link);
+        show(kakaoButton,false);
+      }catch{if(!kakaoSignal.aborted){kakaoResult.replaceChildren(text('p','카카오맵 조회에 실패했습니다.'));show(kakaoResult,true);}}
+      finally{kakaoButton.textContent='카카오맵 시설정보 조회';}
+    });
+  }
   popup=new maplibregl.Popup({offset:22,maxWidth:'min(520px, calc(100vw - 24px))',closeButton:false,anchor:'top',className:'dj-place-detail-popup'})
     .setLngLat([p.lng,p.lat]).setDOMContent(root).addTo(map);
   popup.on('close',disposeCloseInput);
@@ -357,54 +406,41 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   let enriched=Promise.resolve();
   if(!layerContent&&(!p.phone||!p.address||!p.website)){
     const controller=new AbortController();
-    const delayNotice=window.setTimeout(()=>{
-      if(controller.signal.aborted)return;
-      if(!p.address)addressRow.querySelector('strong').textContent='주소 조회 지연 · 외부 지도에서 확인';
-      if(!p.phone)phoneRow.querySelector('strong').textContent='전화번호 조회 지연';
-      if(!p.website)siteRow.querySelector('strong').textContent='홈페이지 조회 지연';
-    },3200);
-    popup.on('close',()=>{controller.abort();window.clearTimeout(delayNotice);});
+    popup.on('close',()=>controller.abort());
     enriched=enrich(p,controller.signal).then(found=>{
       if(controller.signal.aborted||controllerAI.signal.aborted)return;
-      if(!p.phone&&found.phone){p.phone=found.phone;phoneRow.querySelector('strong').textContent=p.phone;}
-      if(!p.address&&facilityRoadAddress(found)){
-        p.address=facilityRoadAddress(found);
-        addressRow.querySelector('strong').textContent=p.address;
-      }
-      if(!p.website&&found.website){p.website=found.website;displayWebsite();}
-      if(!p.address)addressRow.querySelector('strong').textContent='등록된 주소 없음 · 현장 확인 필요';
-      if(!p.phone)phoneRow.querySelector('strong').textContent='등록된 전화번호 없음';
-      if(!p.website)siteRow.querySelector('strong').textContent='등록된 홈페이지 없음';
-    }).catch(()=>{
-      if(controller.signal.aborted)return;
-      if(!p.address)addressRow.querySelector('strong').textContent='주소 조회 불가';
-      if(!p.phone)phoneRow.querySelector('strong').textContent='전화번호 조회 불가';
-      if(!p.website)siteRow.querySelector('strong').textContent='홈페이지 조회 불가';
-    }).finally(()=>window.clearTimeout(delayNotice));
+      if(!p.phone&&found.phone)p.phone=verifiedPhone(found.phone);
+      if(!p.address&&found.address)p.address=placeData({...p,address:found.address}).address;
+      if(!p.website&&found.website){p.website=verifiedWeb(found.website);displayWebsite();}
+      syncFacts();
+    }).catch(()=>{}); // Unknown fields stay hidden; never show provider error strings.
   }
   let pending=false;
   async function loadExplanation(){
     if(controllerAI.signal.aborted||pending||isFormerPoliceFacility(p.name)||isUnverifiedPoliceFacility(p.name)||isRepurposedPoliceFacility(p.name))return;
-    pending=true;retry.hidden=true;feedback.textContent=fallbackDescription+'\n\nAI 추가 안내를 확인하는 중입니다…';
+    if(!hasInsightEvidence())return;
+    pending=true;retry.hidden=true;
     try{
       // Give fast, verified OSM enrichment a chance, but never delay the popup
       // behind a potentially unavailable third-party Overpass endpoint.
       await Promise.race([enriched,new Promise(resolve=>setTimeout(resolve,cachedInfo?0:800))]);
       if(controllerAI.signal.aborted)return;
-      if(lacksFacilityEvidence()){feedback.textContent=unverifiedDescription;return;}
+      if(!hasInsightEvidence())return;
       const memoKey=cacheKey(p);
-      if(aiMemo.has(memoKey)){feedback.textContent=aiMemo.get(memoKey);return;}
+      if(aiMemo.has(memoKey)){feedback.textContent=aiMemo.get(memoKey);show(aiSection,true);return;}
       const res=await fetch(aiEndpoint,{method:'POST',headers:{'content-type':'application/json'},
         body:JSON.stringify(p),signal:controllerAI.signal});
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error([data.message||'AI 안내를 생성하지 못했습니다.',data.code?`(오류 코드: ${data.code})`:''].filter(Boolean).join(' '));
-      feedback.textContent=data.text||'AI 설명 내용이 없습니다.';
-      if(data.text){if(aiMemo.size>180)aiMemo.delete(aiMemo.keys().next().value);aiMemo.set(memoKey,data.text);}
-    }catch(err){if(!controllerAI.signal.aborted){feedback.textContent=fallbackDescription+'\n\nAI 추가 안내는 현재 이용할 수 없습니다.';retry.hidden=false;}}
+      const insight=String(data.text||'').trim();
+      if(data.templateFallback||!insight||insight===fallbackDescription||/확인하지 못했|설명 내용이 없|현재 이용할 수 없|정보가 부족/.test(insight))return;
+      feedback.textContent=insight;show(aiSection,true);
+      if(aiMemo.size>180)aiMemo.delete(aiMemo.keys().next().value);aiMemo.set(memoKey,insight);
+    }catch{ /* No empty or failed AI card. */ }
     finally{pending=false;}
   }
   retry.addEventListener('click',loadExplanation);
-  // No mandatory user action: generate once immediately on place selection.
-  if(!layerContent)void loadExplanation();
+  // Do not generate generic advice for unverified or sparse facilities.
+  if(!layerContent&&!policeNotice&&hasInsightEvidence())void loadExplanation();
   return popup;
 }

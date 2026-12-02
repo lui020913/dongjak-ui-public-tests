@@ -5,6 +5,20 @@ const distance=(a,b)=>Math.hypot(...metric(a,b));
 const dot=(a,b)=>{const den=Math.hypot(...a)*Math.hypot(...b);return den?(a[0]*b[0]+a[1]*b[1])/den:0;};
 const key=p=>p.map(x=>x.toFixed(6)).join(',');
 const local=p=>p[0]>=126.88&&p[0]<=127.02&&p[1]>=37.46&&p[1]<=37.54;
+// A short, display-only bridge follows endpoint tangents; constrain its lateral
+// offset to 3m from the original chord. Never change verified track vertices.
+function bridgeCurve(a,b,prev,next){
+ const v=metric(prev,a),w=metric(b,next),chord=metric(a,b),d=Math.hypot(...chord);
+ const n=[-chord[1]/d,chord[0]/d],unit=x=>{const l=Math.hypot(...x);return l?x.map(y=>y/l):[0,0];};
+ const u=unit(v),z=unit(w),arm=Math.min(d/3,8);
+ const c=[a[0]+u[0]*arm/X,a[1]+u[1]*arm/Y],e=[b[0]-z[0]*arm/X,b[1]-z[1]*arm/Y];
+ const points=[a];
+ for(let i=1;i<6;i++){const t=i/6,s=1-t,q=[0,1].map(k=>s*s*s*a[k]+3*s*s*t*c[k]+3*s*t*t*e[k]+t*t*t*b[k]);
+  const along=metric(a,q),lateral=along[0]*n[0]+along[1]*n[1],excess=lateral-Math.max(-3,Math.min(3,lateral));
+  points.push([q[0]-excess*n[0]/X,q[1]-excess*n[1]/Y]);
+ }
+ return [...points,b];
+}
 const supported=new Set(['1호선','2호선','4호선','7호선','9호선','신림선']);
 export function repairRailDisplayContinuity(collection){
  const features=collection?.features||[],lines=new Map(),bridges=[];
@@ -39,7 +53,7 @@ export function repairRailDisplayContinuity(collection){
   for(const [a,{b}] of nearest){
    if(used.has(a)||used.has(b)||nearest.get(b)?.b!==a)continue;
    used.add(a);used.add(b);
-   bridges.push({type:'Feature',properties:{...a.props,line,opacity:Math.min(a.props.opacity??.97,b.props.opacity??.97),source:'display-gap-approximation',schematic:true,displayGap:true},geometry:{type:'LineString',coordinates:[a.p,b.p]}});
+   bridges.push({type:'Feature',properties:{...a.props,line,opacity:Math.min(a.props.opacity??.97,b.props.opacity??.97),source:'display-gap-approximation',schematic:true,displayGap:true},geometry:{type:'LineString',coordinates:bridgeCurve(a.p,b.p,[...a.neighbors.values()][0],[...b.neighbors.values()][0])}});
   }
  }
  return bridges.length?{...collection,features:[...features,...bridges]}:collection;

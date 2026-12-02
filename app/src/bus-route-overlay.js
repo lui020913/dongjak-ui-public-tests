@@ -143,7 +143,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       const decorated={...vehicles,features:show?vehicles.features.filter(f=>now-Date.parse(f.properties.observedAt||f.properties.receivedAt)<=150000&&(f.properties.id===selectedId||near&&(!visibleIds||visibleIds.has(f.properties.id)))).map(f=>{
         const motion=motions.get(f.properties.id),sample=motion?sampleBusMotion(motion,now):null;
         const coords=sample?.coordinates??f.geometry.coordinates;
-        const road=roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,motion?.match?24:38);
+        const road=motion?.match?null:roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,38);
         const p={...f.properties,...busPassengerDetails(f.properties,cache.get(active?.id)),tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:f.properties.trackingMissing?'실시간 위치 갱신 대기 · 마지막 관측 기반':sample?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
         p.etaMinutes=busEtaMinutes(p,cache.get(active?.id),motion,sample,coords,now,segmentLearning);
         return {...f,geometry:{...f.geometry,coordinates:road?.point??coords},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
@@ -161,7 +161,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
       vehicles=routeVehicleFeatures(lastVehicleRows,id,active.route,active.color,previousVehicles);
       const route=cache.get(id),now=Date.now(),ids=new Set();
       vehicleIndex=indexBusCells(vehicles.features.map(f=>({id:f.properties.id,longitude:f.geometry.coordinates[0],latitude:f.geometry.coordinates[1]})));updateVehicleScope();
-      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior&&at<=prior.observedAt)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,{...f.properties,roadIndex},now,Math.min(12000,Math.max(4000,(at-(prior?.observedAt??at))*.65)));motions.set(key,{...learnAndPredictBus(m,prior,at,prior?.observedAt,key,f.properties.observedAt),observedAt:at});}
+      for(const f of vehicles.features){const key=f.properties.id;ids.add(key);const prior=motions.get(key),at=Date.parse(f.properties.observedAt||f.properties.receivedAt);if(prior&&at<=prior.observedAt&&prior.route===route)continue;const m=makeBusMotion(prior,f.geometry.coordinates,route,{...f.properties,roadIndex},now,Math.min(12000,Math.max(4000,(at-(prior?.observedAt??at))*.65)));motions.set(key,{...learnAndPredictBus(m,prior,at,prior?.observedAt,key,f.properties.observedAt),observedAt:at,route});}
       for(const key of motions.keys())if(!ids.has(key))motions.delete(key);
       if(mapVisible&&vehicles.features.length)selectedVehicles.set(map,id);else selectedVehicles.delete(map);
       drawVehicles();updateVehicleState(vehicles.features.length?'live':'empty');

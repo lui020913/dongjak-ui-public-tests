@@ -23,7 +23,7 @@ test('facility scroll owns body; cards do not shrink; saving creates no second g
  assert.doesNotMatch(js,/folderSelect|dj-place-action-label/);
  assert.doesNotMatch(transport,/transportFolder/);
  assert.match(read('v815-map-product.js'),/setSavedPlaceFolder\(place,select\.value\)/);
- assert.ok(js.indexOf('aiSection.append(text(\'small\'')<js.indexOf('installPlaceReviews(body,p)'));
+ assert.ok(js.indexOf('show(aiSection,Boolean')<js.indexOf('installPlaceReviews(body,p)'));
 });
 test('outgoing community view cannot redraw or clear its detail before normal dissolve',()=>{
  const main=read('main.js');
