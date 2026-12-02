@@ -2,49 +2,132 @@ import {TEAM_FACTORS,CURRENT_SIX_FACTORS} from './pri-data.mjs';
 import {normalizeRoutePriFactors} from './pri-route-exposure.mjs';
 import './route-pri-preferences.css';
 
-// One native top-layer dialog, shared by the route editor and map result.
-// The draft never mutates active route scoring until the user presses 적용.
-export function installRoutePriPreferences({doc=document,onApply}={}){
-  const existing=doc.getElementById('dj-route-pri-preferences-dialog');
-  if(existing)throw new Error('PRI preferences already installed');
-  let selected=[...CURRENT_SIX_FACTORS];
-  const dialog=doc.createElement('dialog');
-  dialog.id='dj-route-pri-preferences-dialog';
-  dialog.setAttribute('aria-labelledby','dj-route-pri-title');
-  dialog.innerHTML='<div class="dj-route-pri-card"><header><div><h2 id="dj-route-pri-title">PRI 평가 항목</h2><p>원하는 보행안전 지표만 선택해 경로 후보를 비교하세요.</p></div><button type="button" data-pri-close aria-label="닫기">×</button></header><div class="dj-route-pri-body"><div class="dj-route-pri-summary"><span data-pri-count aria-live="polite"></span><button type="button" data-pri-all>모두 선택</button></div><div class="dj-route-pri-factors" role="group" aria-label="보행안전 평가 지표"></div><p class="dj-route-pri-note">상도1동 조사 자료에 한해 기존 도보 경로 후보를 비교합니다. 선택 지표의 자료가 부족한 구간은 미평가로 표시하며, 안전한 통행을 보장하지 않습니다.</p></div><footer><button type="button" data-pri-cancel>취소</button><button type="button" data-pri-apply>적용</button></footer></div>';
-  const list=dialog.querySelector('.dj-route-pri-factors');
+// One in-flow disclosure and one committed/draft selection per document.
+// The same node moves between the native route card and the V3 mobile shadow root.
+const controllers=new WeakMap();
+
+export function getRoutePriPreferences(doc=document){
+  const existing=controllers.get(doc);
+  if(existing)return existing;
+
+  let selected=[...CURRENT_SIX_FACTORS],expanded=false;
+  let onApply=null,onExpansion=null;
+
+  const element=doc.createElement('section');
+  element.className='dj-route-pri-preferences';
+  element.setAttribute('aria-label','보행안전 PRI 평가 항목');
+
+  const trigger=doc.createElement('button');
+  trigger.type='button';
+  trigger.className='dj-route-pri-trigger';
+  trigger.setAttribute('aria-expanded','false');
+  trigger.innerHTML='<span>PRI 평가 항목 · 6/6</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+  const body=doc.createElement('div');
+  body.className='dj-route-pri-body';
+  body.hidden=true;
+  body.id='dj-route-pri-preferences-body';
+  trigger.setAttribute('aria-controls',body.id);
+
+  const summary=doc.createElement('div');
+  summary.className='dj-route-pri-summary';
+  const countLabel=doc.createElement('span');
+  countLabel.setAttribute('aria-live','polite');
+  const selectAll=doc.createElement('button');
+  selectAll.type='button';
+  selectAll.dataset.priAll='';
+  selectAll.textContent='모두 선택';
+  summary.append(countLabel,selectAll);
+
+  const list=doc.createElement('div');
+  list.className='dj-route-pri-factors';
+  list.setAttribute('role','group');
+  list.setAttribute('aria-label','보행안전 평가 지표');
   for(const factor of TEAM_FACTORS){
-    const label=doc.createElement('label'),input=doc.createElement('input'),name=doc.createElement('span');
-    input.type='checkbox';input.value=factor.id;name.textContent=factor.label;
-    label.append(input,name);list.append(label);
+    const label=doc.createElement('label');
+    const input=doc.createElement('input');
+    const name=doc.createElement('span');
+    input.type='checkbox';
+    input.value=factor.id;
+    input.checked=selected.includes(factor.id);
+    name.textContent=factor.label;
+    label.append(input,name);
+    list.append(label);
   }
-  const inputs=[...list.querySelectorAll('input')],apply=dialog.querySelector('[data-pri-apply]');
+  const inputs=[...list.querySelectorAll('input')];
+
+  const note=doc.createElement('p');
+  note.className='dj-route-pri-note';
+  note.textContent='상도1동 조사 자료에 한해 기존 도보 경로 후보를 비교합니다. 선택 지표의 자료가 부족한 구간은 미평가로 표시하며, 안전한 통행을 보장하지 않습니다.';
+
+  const actions=doc.createElement('div');
+  actions.className='dj-route-pri-actions';
+  const cancel=doc.createElement('button');
+  cancel.type='button';
+  cancel.dataset.priCancel='';
+  cancel.textContent='취소';
+  const apply=doc.createElement('button');
+  apply.type='button';
+  apply.dataset.priApply='';
+  apply.textContent='적용';
+  actions.append(cancel,apply);
+  body.append(summary,list,note,actions);
+  element.append(trigger,body);
+
   const draft=()=>inputs.filter(input=>input.checked).map(input=>input.value);
   const sync=()=>{
     const count=draft().length;
-    dialog.querySelector('[data-pri-count]').textContent=count+' / '+inputs.length+'개 선택';
+    countLabel.textContent=count+' / '+inputs.length+'개 선택';
+    trigger.querySelector('span').textContent='PRI 평가 항목 · '+selected.length+'/'+inputs.length;
     apply.disabled=count===0;
-    dialog.querySelector('[data-pri-all]').disabled=count===inputs.length;
+    selectAll.disabled=count===inputs.length;
   };
-  const close=()=>{if(dialog.open)dialog.close();};
-  const open=()=>{
-    if(dialog.open)return;
+  const isOpen=()=>expanded;
+  const finish=()=>{
     for(const input of inputs)input.checked=selected.includes(input.value);
+    expanded=false;
+    body.hidden=true;
+    delete element.dataset.expanded;
+    trigger.setAttribute('aria-expanded','false');
     sync();
-    dialog.showModal();
+    onExpansion?.(false);
   };
+  const open=()=>{
+    if(isOpen())return;
+    for(const input of inputs)input.checked=selected.includes(input.value);
+    expanded=true;
+    body.hidden=false;
+    element.dataset.expanded='';
+    trigger.setAttribute('aria-expanded','true');
+    sync();
+    onExpansion?.(true);
+  };
+  const close=()=>{if(isOpen())finish();};
+
+  trigger.addEventListener('click',()=>{if(isOpen())close();else open();});
   list.addEventListener('change',sync);
-  dialog.querySelector('[data-pri-all]').addEventListener('click',()=>{for(const input of inputs)input.checked=true;sync();});
-  dialog.querySelector('[data-pri-close]').addEventListener('click',close);
-  dialog.querySelector('[data-pri-cancel]').addEventListener('click',close);
-  dialog.addEventListener('click',event=>{if(event.target===dialog)close();});
+  selectAll.addEventListener('click',()=>{for(const input of inputs)input.checked=true;sync();});
+  cancel.addEventListener('click',close);
   apply.addEventListener('click',()=>{
     if(apply.disabled)return;
     const next=normalizeRoutePriFactors(draft());
     const changed=next.join(',')!==selected.join(',');
-    selected=next;close();
-    if(changed)onApply?.([...selected]);
+    selected=next;
+    finish();if(changed)onApply?.([...selected]);
   });
-  doc.body.append(dialog);
-  return {open,close,getSelected:()=>[...selected]};
+
+  sync();
+  const controller={
+    element,
+    mount(parent){if(parent&&element.parentNode!==parent)parent.append(element);return element;},
+    close,
+    isOpen,
+    getSelected:()=>[...selected],
+    setCallbacks(callbacks={}){
+      if(Object.prototype.hasOwnProperty.call(callbacks,'onApply'))onApply=callbacks.onApply;
+      if(Object.prototype.hasOwnProperty.call(callbacks,'onExpansion'))onExpansion=callbacks.onExpansion;
+    }
+  };
+  controllers.set(doc,controller);
+  return controller;
 }

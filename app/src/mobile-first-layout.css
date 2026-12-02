@@ -1951,7 +1951,7 @@
   html body #app#app#app#app #mine-panel.page-panel:not([hidden]) .dj834-my-detail {
    width:100%!important;max-width:100%!important;
    box-sizing:border-box!important;
-   padding:8px 0 32px!important;
+   padding:8px 0 24px!important;
   }
   html body #app#app#app#app #mine-panel.page-panel:not([hidden]) .dj834-detail-content > :is(
    .dj834-account-container,.dj877-type-settings,.dj834-records-container
@@ -2023,7 +2023,7 @@
     display:flex!important;flex-direction:column!important;align-items:stretch!important;
     justify-content:flex-start!important;gap:8px!important;
     width:100%!important;height:auto!important;min-height:0!important;
-    margin:0!important;padding:4px 0 16px!important;
+    margin:0!important;padding:6px 0 20px!important;
     position:static!important;transform:none!important;
   }
   html body #app#app#app#app #mine-panel .dj834-choice-settings.dj834-view-active > button {

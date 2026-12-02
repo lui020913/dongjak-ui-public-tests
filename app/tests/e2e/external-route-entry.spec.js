@@ -47,9 +47,15 @@ test('real transit detail buttons navigate to the visible route editor, includin
   await expect(route).toBeVisible();
   await expect(page.locator('.dj-route-endpoint-marker,.dj-route-candidate-marker')).toHaveCount(0);
   if(which==='start'){
-   const trigger=route.locator('[data-v3="pri"]'),dialog=page.locator('#dj-route-pri-preferences-dialog');
+   const trigger=route.locator('[data-v3="pri"]'),dialog=route.locator('.route-panel .dj-route-pri-body');
+   await expect(page.locator('#dj-route-pri-preferences-dialog')).toHaveCount(0);
+   await expect(trigger).toHaveAttribute('aria-expanded','false');
    await trigger.click();
    await expect(dialog).toBeVisible();
+   await expect(trigger).toHaveAttribute('aria-expanded','true');
+   const cardBounds=await route.locator('.route-panel').boundingBox(),ctaBounds=await route.locator('[data-v3="calculate"]').boundingBox();
+   expect(cardBounds.y+cardBounds.height).toBeLessThanOrEqual(ctaBounds.y+1);
+   await expect(route.locator('[data-v3="calculate"]')).toBeDisabled();
    await expect(dialog.locator('input:checked')).toHaveCount(6);
    await dialog.locator('input').first().uncheck();
    await dialog.locator('[data-pri-cancel]').click();
@@ -60,6 +66,8 @@ test('real transit detail buttons navigate to the visible route editor, includin
    await dialog.locator('input[value="lighting"]').check();
    await dialog.locator('[data-pri-apply]').click();
    await expect(trigger).toContainText('1/6');
+   await expect(dialog).toBeHidden();
+   await expect(trigger).toHaveAttribute('aria-expanded','false');
    await trigger.click();
    await dialog.locator('[data-pri-all]').click();
    await dialog.locator('[data-pri-apply]').click();

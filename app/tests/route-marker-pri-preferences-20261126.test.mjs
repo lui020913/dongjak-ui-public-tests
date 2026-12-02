@@ -44,7 +44,10 @@ test('route markers and dialogs have explicit lifecycle guards',()=>{
  assert.ok(main.includes("window.addEventListener('pagehide'"));
  assert.ok(main.includes('routeRequestGeneration'));
  const pref=readFileSync(new URL('../src/route-pri-preferences.js',import.meta.url),'utf8');
- assert.ok(pref.includes('if(dialog.open)return'));
+ assert.ok(pref.includes('if(isOpen())return'));
+ assert.doesNotMatch(pref,/showModal|createElement\('dialog'\)/);
+ assert.ok(pref.includes('controllers=new WeakMap()'));
  assert.ok(pref.includes('apply.disabled=count===0'));
- assert.ok(pref.includes('selected=next;close()'));
+ assert.ok(pref.includes('selected=next;'));
+ assert.ok(pref.includes('finish();if(changed)onApply'));
 });

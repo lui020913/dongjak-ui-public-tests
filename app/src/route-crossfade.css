@@ -24,20 +24,20 @@
       #app:not(.dj-reduced-animation) #route-panel[hidden]{opacity:0!important;pointer-events:none!important}
       @starting-style{#app:not(.dj-reduced-animation) #route-panel:not([hidden]):not([data-dj-primary-transition]){opacity:0!important}}
     }
-    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog) {
+    body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog {
       transition:opacity 220ms ease-in-out,display 220ms allow-discrete,overlay 220ms allow-discrete;
       opacity:0;
     }
-    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open] {opacity:1}
+    body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog[open] {opacity:1}
     @starting-style {
-      body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open] {opacity:0}
+      body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog[open] {opacity:0}
     }
-    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)::backdrop {
+    body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog::backdrop {
       transition:opacity 220ms ease-in-out,display 220ms allow-discrete,overlay 220ms allow-discrete;opacity:0;
     }
-    body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open]::backdrop {opacity:1}
+    body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog[open]::backdrop {opacity:1}
     @starting-style {
-      body:not(:has(#app.dj-reduced-animation)) :is(#dj-route-pri-dialog,#dj-route-pri-preferences-dialog)[open]::backdrop {opacity:0}
+      body:not(:has(#app.dj-reduced-animation)) #dj-route-pri-dialog[open]::backdrop {opacity:0}
     }
   }
 }

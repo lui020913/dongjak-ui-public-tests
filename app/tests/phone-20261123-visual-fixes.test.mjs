@@ -64,7 +64,7 @@ test('My Info subviews animate by direction without blank-fading the page root',
   assert.match(css,/\.dj834-detail-nav\s*\{[\s\S]*?position:sticky!important/);
   assert.match(css,/True iOS child navigation: reuse the fixed parent header/);
   assert.match(css,/\.dj-sheet-chrome > \.dj834-detail-nav/);
-  assert.match(css,/\.dj885-type-choices[\s\S]*?button\[aria-pressed="true"\]/);
+  assert.match(css,/\.dj885-type-choices[\s\S]*?button:is\(\[aria-pressed="true"\],\.active\)/);
   assert.match(css,/\.nav-tab:is\(\.active,\[aria-current="page"\]\)/);
   const route=read('src/route-experience.css');
   assert.match(route,/#dj-walk-fields \.route-location-row[\s\S]*?min-height:70px/);

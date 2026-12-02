@@ -49,5 +49,5 @@ test('community, typography and history retain source owners but remove redundan
  assert.match(ui,/new Set\(\(currentRelease\?\.items/);
  assert.doesNotMatch(ui,/el\('details','dj-edition-patch/);
  assert.match(style,/dj-community-feed-status\{[^\n]*background:transparent!important/);
- assert.match(style,/dj885-type-choices button\[aria-pressed=true\]\{box-shadow:none!important/);
+ assert.match(read('../src/phone-surface-consistency-20261123.css'),/button:is\(\[aria-pressed="true"\],\.active\)[\s\S]*?background:var\(--djNext-tool-primary/);
 });

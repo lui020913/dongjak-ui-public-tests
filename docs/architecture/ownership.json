@@ -139,6 +139,17 @@
         "app/src/v860-onboarding.js"
       ],
       "rule": "Single guide DOM; mobile-map-controls owns open/close and persistence, v840 supplies the existing TIP list, v864 owns mutually exclusive disclosures without delayed height writes, v860 owns tour launch. Mobile dialog has fixed bounded height and separate scroll body/footer. Older platform CSS remains transitional; no new runtime module."
+    },
+    {
+      "domain": "route.pri.preferences",
+      "status": "canonical",
+      "owners": [
+        "app/src/route-pri-preferences.js",
+        "app/src/route-pri-preferences.css",
+        "app/src/route-screen-v3.js",
+        "app/src/main.js"
+      ],
+      "rule": "One in-flow PRI selection node and committed/draft state per document; mobile V3 moves the node into its shadow route card and returns it to the native card on exit. Main owns evaluation and route readiness. No preferences dialog, overlay, or duplicate trigger; existing separate PRI explanation remains."
     }
   ]
 }

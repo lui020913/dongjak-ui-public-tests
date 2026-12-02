@@ -118,7 +118,7 @@ import {summarizeTransitWalks,transitReviewPairs,transitAccessPoint} from './tra
 import {estimateTransitTime} from './transit-time-estimate.mjs';
 import {prepareTransitRoadPlan,isTransitAccessWalkValid} from './transit-road-match.mjs';
 const transitRoadMatchOptions=signal=>({signal,apiBase:Capacitor.isNativePlatform()?'https://dongjak-walk-safety-preview.pages.dev':''});
-import {installRoutePriPreferences} from './route-pri-preferences.js';
+import {getRoutePriPreferences} from './route-pri-preferences.js';
 import './v841-route-and-tips.css';
 import {slimMapTextHalos,installIdleHaloMaintenance} from './map-label-halo.js';
 import {installSupabaseSafetyAi} from './v880-supabase-safety-ai.js';
@@ -2967,31 +2967,12 @@ priEditorNote.id='dj-pri-route-editor-advice';
 priEditorNote.className='dj-pri-route-advice';
 priEditorNote.hidden=true;
 document.getElementById('route-summary')?.append(priEditorNote);
-function closePriPreferences(){const dialog=document.getElementById('dj-route-pri-preferences-dialog');if(dialog?.open)dialog.close();}
-const priPreferences=installRoutePriPreferences({onApply:factors=>{
-  syncPriPreferenceLabels();
+function closePriPreferences(){getRoutePriPreferences(document).close();}
+const priPreferences=getRoutePriPreferences(document);
+priPreferences.setCallbacks({onApply:factors=>{
   if(routeResult&&!navMode){priVariantChosenManually=false;void reviewPriCandidates(routeVariants,factors);}
-}});
-const priTriggers=[];
-function syncPriPreferenceLabels(){
-  const count=priPreferences.getSelected().length;
-  for(const button of priTriggers)button.textContent=`PRI 평가 항목 · ${count}/6`;
-  window.dispatchEvent(new CustomEvent('dongjak:route-pri-factors',{detail:{count}}));
-}
-function openPriPreferences(){
-  if(navMode||routePickMode||communityPickMode||!['route','map'].includes(app.dataset.tab))return;
-  if(app.dataset.tab==='map'&&(!routeResult||transitPreview))return;
-  priPreferences.open();
-}
-for(const parent of [document.getElementById('route-map-card'),document.querySelector('#route-panel .route-card')]){
-  if(!parent)continue;
-  const button=document.createElement('button');button.type='button';button.className='dj-route-pri-trigger';
-  button.addEventListener('click',openPriPreferences);
-  if(parent.id==='route-map-card')priMapNote.before(button);else parent.append(button);
-  priTriggers.push(button);
-}
-window.addEventListener('dongjak:open-route-pri',openPriPreferences);
-syncPriPreferenceLabels();
+},onExpansion:()=>updateRouteCalcAvailability()});
+if(!priPreferences.element.parentNode)priPreferences.mount(document.querySelector('#route-panel .route-card'));
 function showPriRouteAdvice(result){
   const explain=entry=>entry?.risk===null||!entry?'자료 없음':
     entry.risk.toFixed(1)+'점 · 경로 중 관측 '+Math.round(entry.coverage*100)+'% · 평균 '+entry.observedFactorsMean+'/'+(result?.selectedFactors?.length||priPreferences.getSelected().length)+' 지표';
@@ -3055,8 +3036,6 @@ function syncRoutePresentation() {
   syncRoutePickHint();
   const mapCard=document.getElementById('route-map-card');
   mapCard.hidden=!preview;
-  const priTrigger=mapCard.querySelector('.dj-route-pri-trigger');
-  if(priTrigger)priTrigger.hidden=Boolean(transitPreview||!routeResult);
   const mapPriAdvice=mapCard.querySelector('#dj-pri-route-advice');
   if(mapPriAdvice)mapPriAdvice.hidden=Boolean(transitPreview||!routeResult||!mapPriAdvice.textContent);
   document.getElementById('nav-live-card').hidden=!guiding;
@@ -3090,7 +3069,7 @@ function presentRouteLabel(p) {
 function updateRouteCalcAvailability(){
   const btn=document.getElementById('route-calc');if(!btn)return;
   const mobile=window.matchMedia('(max-width:699px)').matches;
-  btn.disabled=routeRequestPending||Boolean(mobile&&(!routeStart||!routeEnd));
+  btn.disabled=routeRequestPending||getRoutePriPreferences(document).isOpen()||Boolean(mobile&&(!routeStart||!routeEnd));
   if(mobile&&(!routeStart||!routeEnd))btn.setAttribute('aria-label','출발지와 목적지를 먼저 지정해 주세요');
   else btn.removeAttribute('aria-label');
 }
@@ -4047,7 +4026,7 @@ async function reviewPriCandidates(reviewedVariants,factors=priPreferences.getSe
   syncRoutePresentation();
 }
 async function calculateRoute() {
-  if(routeRequestPending)return;
+  if(routeRequestPending||getRoutePriPreferences(document).isOpen())return;
   if(!routeStart || !routeEnd) {toast('출발지와 목적지를 모두 지정해 주세요.');return;}
   if(![routeStart,...routeWaypoints,routeEnd].every(requireDongjakRouteLocation))return;
   const d=Math.hypot((routeStart.lat-routeEnd.lat)*111000,(routeStart.lng-routeEnd.lng)*88000);

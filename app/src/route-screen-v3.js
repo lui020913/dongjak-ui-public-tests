@@ -8,6 +8,8 @@ import {revealSurface,exitSurface,cancelSurfaceMotion} from './surface-motion-fa
  * geolocation permissions, route state, graph geometry and server responses.
  */
 import viewCSS from './route-screen-v3.css?inline';
+import priCSS from './route-pri-preferences.css?inline';
+import {getRoutePriPreferences} from './route-pri-preferences.js';
 import {mountTransitComparison} from './transit-route-comparison.js';
 import './route-screen-v3-global.css';
 import {recentPlaces,recentSearchQueries,recordSearchQuery,clearRecentPlaces} from './v815-place-store.js';
@@ -21,7 +23,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
   const host=doc.createElement('div');
   host.id='dj-route-v3';host.hidden=true;
   const shadow=host.attachShadow({mode:'open'});
-  const style=doc.createElement('style');style.textContent=viewCSS;
+  const style=doc.createElement('style');style.textContent=viewCSS+'\n'+priCSS;
   shadow.append(style);
   const view=doc.createElement('div');
   view.className='canvas';
@@ -49,7 +51,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
           <svg viewBox="0 0 24 24"><path d="M8 3v17m0 0-4-4m4 4 4-4M16 21V4m0 0-4 4m4-4 4 4"/></svg>
         </button>
       </div>
-      <button type="button" class="pri-trigger" data-v3="pri">PRI 평가 항목 · 6/6</button>
+      <div data-pri-slot></div>
       <section class="recent" id="v3-recent" hidden><div class="recent-head"><strong>최근 검색 장소</strong><button type="button" data-v3="clear-recent">기록 삭제</button></div><div class="recent-list"></div></section>
     </section>
     <div class="tools" aria-label="지도 조작">
@@ -77,6 +79,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
   `;
   shadow.append(view);doc.body.append(host);
   const q=s=>shadow.querySelector(s);
+  const priPreferences=getRoutePriPreferences(doc),legacyPriParent=old.querySelector('.route-card');
   const cleanups=[];
   const listen=(element,event,fn,opts)=>{
     if(!element)return;
@@ -139,7 +142,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
     q('[data-v3="end"]').setAttribute('aria-label',end?'도착지 '+end+' 변경':'도착지 검색');
     const disabled=legacyCalc.disabled||!start||!end||pendingWaypoint;
     q('[data-v3="calculate"]').disabled=Boolean(disabled);
-    q('#v3-cta-label').textContent=pendingWaypoint?'경유지를 선택해 주세요':legacyCalc.disabled&&start&&end?'경로 계산 중…':transit.active()?'대중교통 경로 찾기':'경로 찾기';
+    q('#v3-cta-label').textContent=pendingWaypoint?'경유지를 선택해 주세요':priPreferences.isOpen()?'PRI 항목을 적용해 주세요':legacyCalc.disabled&&start&&end?'경로 계산 중…':transit.active()?'대중교통 경로 찾기':'경로 찾기';
   };
   const mirrorWaypoints=()=>{
     const target=q('#v3-waypoints');target.replaceChildren();
@@ -214,6 +217,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
   };
   const openSearch=which=>{
     if(!active)return;
+    priPreferences.close();
     searching=which;
     if(which==='waypoint')byId('dj832-waypoint-details')?.querySelector('.dj815-actions button')?.click();else byId(which==='start'?'route-search-start':'route-search-end')?.click();
     if(nativeSearch.hidden){searching=null;return;}
@@ -275,8 +279,9 @@ export function mountRouteScreenV3(doc=document, win=window) {
       // The tab controller can retain only the real V3 overlay for a map-return fade.
       // Do not resurrect the legacy route sheet while it is being dismissed.
       host.hidden=!next&&host.dataset.djTabOutgoing!=='true';
-      if(next){app.dataset.djRouteScreenV3='1';concealOld();hideOldMapTools();}
+      if(next){priPreferences.mount(q('[data-pri-slot]'));app.dataset.djRouteScreenV3='1';concealOld();hideOldMapTools();}
       else{
+        priPreferences.mount(legacyPriParent);
         restoreOld();restoreOldMapTools();
         delete app.dataset.djRouteScreenV3;
         cancelTimer();composing=false;searching=null;
@@ -296,8 +301,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
   for(const key of ['back']){
     listen(q('[data-v3="'+key+'"]'),'click',()=>old.querySelector('[data-close-page="route"]')?.click());
   }
-  listen(q('[data-v3="pri"]'),'click',()=>win.dispatchEvent(new CustomEvent('dongjak:open-route-pri')));
-  listen(win,'dongjak:route-pri-factors',event=>{q('[data-v3="pri"]').textContent='PRI 평가 항목 · '+event.detail.count+'/6';});
+  listen(win,'dongjak:transit-mode-change',event=>{if(event.detail==='transit')priPreferences.close();});
   listen(q('[data-v3="start"]'),'click',()=>openSearch('start'));
   listen(q('[data-v3="end"]'),'click',()=>openSearch('end'));
   listen(q('[data-v3="waypoint"]'),'click',addWaypointRow);
@@ -359,7 +363,8 @@ export function mountRouteScreenV3(doc=document, win=window) {
   listen(win,'keydown',e=>{
     if(active&&searching&&e.key==='Escape'){e.preventDefault();finishSearch();}
   });
-  listen(win,'resize',requestPosition);
+  let mobileViewport=win.innerWidth<700;
+  listen(win,'resize',()=>{const next=win.innerWidth<700;if(next!==mobileViewport){mobileViewport=next;sync();}else requestPosition();});
   listen(win,'orientationchange',requestPosition);
   // The shared map toggles motion/performance classes during gestures. They
   // must never rebuild the route editor, recent list, waypoints or resize it.
@@ -397,6 +402,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
     cleanups.forEach(fn=>fn());
     if(resizeFrame)win.cancelAnimationFrame?.(resizeFrame);
     delete app.dataset.djRouteScreenV3;
+    priPreferences.mount(legacyPriParent);
     host.remove();
   };
 }

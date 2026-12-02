@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
 test('route crossfade covers real native surfaces and honors reduced motion',()=>{
   const css=read('route-crossfade.css'),ui=read('route-experience-20261123.js');
   assert.match(ui,/import '\.\/route-crossfade\.css'/);
-  for(const id of ['route-map-card','nav-live-card','route-pick-hint','route-transit-confirm','route-search-confirm','dj-route-turn-banner','dj-walk-arrival','dj-route-pri-dialog','dj-route-pri-preferences-dialog'])assert.ok(css.includes('#'+id),id);
+  for(const id of ['route-map-card','nav-live-card','route-pick-hint','route-transit-confirm','route-search-confirm','dj-route-turn-banner','dj-walk-arrival','dj-route-pri-dialog'])assert.ok(css.includes('#'+id),id);
   assert.match(css,/display 220ms allow-discrete/);
   assert.match(css,/@starting-style/);
   assert.match(css,/prefers-reduced-motion: no-preference/);

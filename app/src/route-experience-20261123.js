@@ -185,8 +185,8 @@ export function mountWalkingRouteExperience(doc=document,win=window){
   const disposeTransitDetail=mountTransitDetail({doc,win,app,mapCard,actions});
   const summaryTop=mapCard.querySelector(':scope > div:first-child');
   if(summaryTop)summaryTop.classList.add('dj-walk-native-summary');
-  // Keep the optional walking-only PRI controls inside the same scroll body.
-  for(const node of mapCard.querySelectorAll(':scope > .dj-route-pri-trigger, :scope > #dj-pri-route-advice'))choiceScroll.append(node);
+  // Keep the walking-only PRI advice inside the same scroll body.
+  for(const node of mapCard.querySelectorAll(':scope > #dj-pri-route-advice'))choiceScroll.append(node);
 
   // Move the existing live instruction into the top turn HUD, never clone it.
   const topBanner=add('section','dj-route-turn-banner');
