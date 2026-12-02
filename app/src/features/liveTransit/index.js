@@ -539,7 +539,9 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(query.routeId!==undefined&&String(opts.getTrackedBusRoute?.())!==query.routeId||query.line!==undefined&&String(opts.getTrackedMetroLine?.())!==query.line)return;
       // Reuse canonical scope notifications: do not overwrite unrelated lines, and
       // do not trigger a provider call or reset timestamps for a duplicate snapshot.
-      liveObservationStore.accept(data,{routeId:query.routeId,line:query.line});
+      const scope=query.routeId??query.line;
+      if(!data.observations?.[query.modes]?.[scope])return;
+      liveObservationStore.accept(data);
     }catch{}finally{clearTimeout(timeout);if(trackedSnapshotRequest===ac)trackedSnapshotRequest=null;}
   }
   function start(){
