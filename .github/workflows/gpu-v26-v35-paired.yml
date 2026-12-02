@@ -11,10 +11,13 @@ jobs:
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.56.1-noble
     timeout-minutes: 30
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 69294b4f5cd7243cf7d574a6c66058c284d39abe
+          ref: f58266adf2db429a2893ae77ebfc3f3ed69b24fe
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -39,6 +42,8 @@ jobs:
           HTML
           (npx vite --host 127.0.0.1 --port 4195 --strictPort) >/tmp/gpu-qa.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4195/gpu-qa.html >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4195/gpu-qa.html >/dev/null
+          trap 'cat /tmp/gpu-qa.log' EXIT
           node --input-type=module <<'NODE'
           import {chromium} from '@playwright/test';
           import assert from 'node:assert/strict';
@@ -48,8 +53,11 @@ jobs:
           const report={};
           try{
            const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
-           await page.goto('http://127.0.0.1:4195/gpu-qa.html');
-           await page.waitForFunction(()=>window.fixture);
+           page.on('pageerror',e=>console.error('FIXTURE_PAGE_ERROR',e.stack||e.message));
+           page.on('console',m=>{if(m.type()==='error')console.error('FIXTURE_CONSOLE',m.text());});
+           page.on('requestfailed',r=>console.error('FIXTURE_REQUEST',r.url(),r.failure()?.errorText));
+           const response=await page.goto('http://127.0.0.1:4195/gpu-qa.html');assert.equal(response.status(),200);
+           await page.waitForFunction(()=>window.fixture,{},{timeout:60000});
            const samples=[];
            for(const pitch of [0,45])for(const compact of [false,true]){
             const sample=await page.evaluate(async({pitch,compact})=>{
