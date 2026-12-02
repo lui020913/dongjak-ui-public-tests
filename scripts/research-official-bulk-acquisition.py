@@ -7,6 +7,7 @@ import io
 import json
 import re
 import sys
+import zipfile
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -60,6 +61,97 @@ def parse_csv(raw, required):
         except UnicodeError:
             continue
     raise ValueError("official CSV schema not recognized")
+
+def read_medical_tables(raw, required, report):
+    # Official HIRA releases may contain multiple workbook/CSV files.
+    # Read only institution tables, never personnel, equipment, or detailed patient data.
+    max_uncompressed = 250 * 1024 * 1024
+    tables = []
+    inspected = []
+    allowed_fields = ("요양기관명", "주소", "종별코드명", "전화번호", "병원홈페이지", "좌표(X)", "좌표(Y)", "시군구코드명", "시도코드명", "개설일자")
+    def inspect_table(headers, values, label):
+        headers = [str(x or "").strip() for x in headers]
+        inspected.append({"table": label[:120], "columns": headers[:40]})
+        if not set(required).issubset(headers):
+            return
+        indices = [(key, headers.index(key)) for key in allowed_fields if key in headers]
+        count = 0
+        local = []
+        for values_row in values:
+            if not any(v is not None and str(v).strip() for v in values_row):
+                continue
+            if len(values_row) < len(headers):
+                raise ValueError("truncated institution row")
+            count += 1
+            if count > 300000:
+                raise ValueError("medical table row cap exceeded")
+            row = {key: str(values_row[i] or "").strip() for key, i in indices}
+            if dongjak(row["주소"]):
+                local.append(row)
+        if count >= 1000 and local:
+            tables.append((count, local, label))
+    def workbook(data, label):
+        import openpyxl
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            if sum(x.file_size for x in archive.infolist()) > max_uncompressed:
+                raise ValueError("workbook expansion limit")
+        book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
+        try:
+            for sheet in book.worksheets[:30]:
+                if sheet.max_row and sheet.max_row > 300001:
+                    raise ValueError("medical sheet row cap exceeded")
+                rows = sheet.iter_rows(values_only=True)
+                headers = next(rows, ())
+                inspect_table(headers, rows, label + "/" + sheet.title)
+        finally:
+            book.close()
+    def csv_table(data, label):
+        for enc in ("utf-8-sig", "cp949"):
+            try:
+                rows = csv.reader(io.StringIO(data.decode(enc)))
+                headers = next(rows, [])
+                inspect_table(headers, rows, label)
+                return
+            except UnicodeError:
+                continue
+    try:
+        if zipfile.is_zipfile(io.BytesIO(raw)):
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                files = archive.infolist()
+                if len(files) > 100 or sum(x.file_size for x in files) > max_uncompressed:
+                    raise ValueError("medical archive expansion limit")
+                if "[Content_Types].xml" in archive.namelist():
+                    workbook(raw, "workbook")
+                else:
+                    for info in files:
+                        name = info.filename
+                        if info.is_dir() or not name.lower().endswith((".xlsx", ".csv")):
+                            continue
+                        # HIRA publishes the hospital and pharmacy basic tables separately.
+                        if re.search(r"인력|장비|시설|간호|의료인력|진료과목|특수진료|세부", name):
+                            continue
+                        data = archive.read(info)
+                        if name.lower().endswith(".xlsx"):
+                            workbook(data, name)
+                        else:
+                            csv_table(data, name)
+        else:
+            csv_table(raw, "CSV")
+    finally:
+        report["medical_tables_inspected"] = inspected[:40]
+    if not tables:
+        raise ValueError("no qualifying medical institution table")
+    # Keep distinct facility types; identical rows are collapsed, ambiguous identities remain.
+    combined = {}
+    total = 0
+    for count, rows, label in tables:
+        total += count
+        for row in rows:
+            key = (row["요양기관명"], row["주소"], row.get("종별코드명", ""), row.get("전화번호", ""))
+            combined[key] = row
+    report["medical_tables_accepted"] = [{"table": label[:120], "rows": count, "district_rows": len(rows)} for count, rows, label in tables]
+    fields = [key for key in allowed_fields if any(key in row for row in combined.values())]
+    return total, [{key: row.get(key, "") for key in fields} for row in combined.values()]
 
 def dongjak(address):
     return bool(re.match(r"^\s*(서울특별시|서울시|서울)\s+동작구(?:\s|$)", address or ""))
@@ -219,17 +311,20 @@ def run(output):
         for url in dict.fromkeys(urls):
             try:
                 raw = standard_school_csv(dataset, page) if family == "standard" and url == BASE + "/download/standard.json" else fetch(url, SCHOOLZONE if urllib.parse.urlsplit(url).hostname == "schoolzone.emac.kr" else page)
-                rows = parse_csv(raw, required)
-                # A complete nationwide source should contain many more than the local district.
-                if len(rows) < 1000:
-                    raise ValueError("nationwide file unexpectedly small")
-                local = select_rows(kind, rows)
+                if kind == "medical":
+                    national_count, local = read_medical_tables(raw, required, result)
+                else:
+                    rows = parse_csv(raw, required)
+                    national_count = len(rows)
+                    if national_count < 1000:
+                        raise ValueError("nationwide file unexpectedly small")
+                    local = select_rows(kind, rows)
                 fields = list(local[0])
                 with (output / f"{kind}-dongjak-candidates.csv").open("w", encoding="utf-8-sig", newline="") as f:
                     writer = csv.DictWriter(f, fieldnames=fields)
                     writer.writeheader()
                     writer.writerows(local)
-                result.update(status="acquired_candidates", national_rows=len(rows), district_rows=len(local), sha256=hashlib.sha256(raw).hexdigest(), source_url=url)
+                result.update(status="acquired_candidates", national_rows=national_count, district_rows=len(local), sha256=hashlib.sha256(raw).hexdigest(), source_url=url)
                 if kind == "postal":
                     result["caution"] = "Registry may include suspended offices and lacks coordinates. Not approved for publication."
                 if kind == "medical":
@@ -267,6 +362,23 @@ def selftest():
     expected = BASE + "/cmm/cmm/fileDownload.do?atchFileId=FILE_123&fileDetailSn=1"
     assert portal_file_links(stub, "15070368", BASE, lambda url, ref, form: b'{"result":{"atchFileId":"FILE_123","fileDetailSn":1}}') == [expected]
     assert portal_file_links(stub, "15051059", BASE, lambda url, ref, form: None) == []
+    # One qualifying synthetic workbook and one irrelevant table.
+    import openpyxl
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.append(["요양기관명", "주소", "종별코드명", "전화번호"])
+    for n in range(1000):
+        sheet.append([f"기관{n}", "서울특별시 동작구 상도로 1" if n == 0 else "서울특별시 관악구 중앙로 1", "의원", ""])
+    other = book.create_sheet("unrelated")
+    other.append(["항목", "값"])
+    mem = io.BytesIO()
+    book.save(mem)
+    book.close()
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as z:
+        z.writestr("기관기본.xlsx", mem.getvalue())
+    count, local = read_medical_tables(outer.getvalue(), SOURCES["medical"][2], {})
+    assert count == 1000 and len(local) == 1 and local[0]["요양기관명"] == "기관0"
     print("official bulk acquisition fixtures passed")
 
 if __name__ == "__main__":
