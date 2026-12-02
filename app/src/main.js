@@ -25,7 +25,6 @@ import {createMapStartupLoader} from './map-startup-loader.js';
 import {installLandmarks} from './landmark-layer.js';
 import {installNearbyPlaceLabels} from './nearby-place-labels.js';
 import {installHangangBridgeLabels} from './hangang-bridge-labels.js';
-import {installEducationLayer} from './education-layer.js';
 import {installCivicFacilities} from './civic-facility-layer.js';
 import {installApartmentLabels} from './apartment-labels.js';
 import * as maplibregl from 'maplibre-gl';
@@ -2013,7 +2012,6 @@ map.on('load',()=>{
   installFeaturedPlaceLabels({map,maplibregl,app});
   installReadable3DLabels({map,app});
   installLandmarks({map,maplibregl,isDongjak:placeDistrictCheck});
-  installEducationLayer({map,maplibregl,isDongjak:placeDistrictCheck});
   // OSM에 공개된 버스정류소/지하철 역명 및 일부 노선 태그를 별도 레이어로 표시합니다.
   // 실시간 도착정보는 인증된 서울시 API를 사용하는 중계 서버가 있을 때만 표시합니다.
   const accessibilityLayer=initStationAccessibility({map,maplibregl,isInDistrict:(lng,lat)=>isDongjak(lng,lat)===true || isNearDongjakBoundary(lng,lat,220),canOpen:()=>!navMode&&app.dataset.tab==='map' && !addMode && !routePickMode});
