@@ -20,7 +20,7 @@ test('food and cafe remain independent, accessible filters in the unified toolba
   assert.match(poi,/buttonSet\.has\(button\)/);
   assert.match(poi,/groups\.has\(id\)/);
   assert.match(poi,/const buttons=\[reset,\.\.\.categoryButtons\.slice\(0,2\),traffic/);
-  assert.match(poi,/setAttribute\('aria-pressed'/);
+  assert.match(poi,/setAttributeIfChanged\(button,'aria-pressed'/);
 });
 
 test('desktop facility category row is restored outside the mobile toolbar',()=>{
