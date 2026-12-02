@@ -72,7 +72,7 @@ export function makeBusMotion(prior,coord,route,props,now,duration=4000){
  return {match,target,observedCoord,road,atStop:props.atStop===true,nextStopEtaSeconds:props.nextStopEtaSeconds,from:animate?{...from,meters:fromMeters}:null,along:!!along,started:now,duration:animate?Math.max(Math.min(duration,3000),correctionDistance/15*1000):0,heading:match?.headingKnown?match.heading:visualHeading,headingKnown:!!(match?.headingKnown||Number.isFinite(inferredHeading))};
 }
 // Bounded dead reckoning uses two genuine, map-matched observations; never runs past the known next stop.
-export function addBusPrediction(m,prior,at,previousAt,learning=null){
+function addObservedBusPrediction(m,prior,at,previousAt,learning=null){
  const match=m.match,old=prior?.match,dt=(at-previousAt)/1000;
  if(m.atStop)return m;
  // Large reconciliation must finish at a bounded speed rather than restarting
@@ -157,6 +157,27 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
  const forward=Math.max(0,Math.min((end-initial)*match.sign,240,speed*horizon-correction,displaySpeed*horizon));
  if(forward<.5)return {...m,from:null,duration:0,target:linePointAtMeters(match.data.coords,initial),heading: tangent(match.data,initial,match.sign),match:{...match,meters:match.meters},holdMeters:initial};
  return {...m,from:null,along:false,duration:0,prediction:{fromMeters:initial,meters:initial+forward*match.sign,duration:forward/displaySpeed*1000}};
+}
+// Seoul 2025 city-bus average travel speed (official national indicator).
+// It is a common fallback, not a measured speed for this individual vehicle.
+export const DEFAULT_BUS_SPEED_KMH=17.1;
+const DEFAULT_BUS_SPEED_MPS=DEFAULT_BUS_SPEED_KMH/3.6, DEFAULT_BUS_PREDICTION_MAX_AGE_MS=90000;
+export function addBusPrediction(m,prior,at,previousAt,learning=null){
+ const preferred=addObservedBusPrediction(m,prior,at,previousAt,learning);
+ // Keep valid provider ETA, learned section or measured velocity predictions.
+ // A confirmed stop / elapsed ETA must never be converted into movement.
+ if(preferred!==m||m.prediction||m.roadPrediction||m.holdMeters!=null||m.atStop||m.nextStopEtaSeconds===0)return preferred;
+ const match=m.match;
+ if(!match?.sign||!Number.isFinite(match.meters)||!Number.isFinite(at)||at>m.started+10000)return m;
+ const end=Number.isFinite(match.sectionEnd)?match.sectionEnd:match.sign>0?match.data.length:0;
+ const remaining=(end-match.meters)*match.sign;
+ // Preserve the actual GPS reconciliation animation first. Estimate only
+ // afterwards, within the verified route and the last known stop boundary.
+ const correctionDuration=m.duration||0;
+ const seconds=(DEFAULT_BUS_PREDICTION_MAX_AGE_MS-Math.max(0,m.started-at)-correctionDuration)/1000;
+ const distance=Math.min(remaining,DEFAULT_BUS_SPEED_MPS*seconds);
+ if(!Number.isFinite(distance)||distance<=.1)return m;
+ return {...m,prediction:{fromMeters:match.meters,meters:match.meters+match.sign*distance,duration:distance/DEFAULT_BUS_SPEED_MPS*1000,source:'city-average'}};
 }
 export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||m.roadPrediction?.duration||0);}
 export function sampleBusMotion(m,now){

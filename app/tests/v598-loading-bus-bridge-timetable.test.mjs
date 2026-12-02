@@ -39,7 +39,6 @@ test('startup overlay is dismissed after map and boundary, without blocking on t
   const overlay={hidden:false,states:new Set(),style:{setProperty(k,v){progress.set(k,Number(v));}},classList:{add(x){overlay.states.add(x);}},setAttribute(){}};
   elements.set('map-startup-overlay',overlay);
   elements.set('map-startup-message',{textContent:''});
-  elements.set('map-startup-note',{textContent:''});
   elements.set('map-startup-continue',{hidden:true,addEventListener(){},removeEventListener(){}});
   const documentRef={getElementById:id=>elements.get(id),defaultView:{setTimeout:schedule,clearTimeout:id=>timers.delete(id),requestAnimationFrame:fn=>schedule(fn,16),cancelAnimationFrame:id=>timers.delete(id),matchMedia:()=>({matches:false})}};
   const loader=createMapStartupLoader({documentRef,map:{on(n,fn){idleListener=fn;},off(n,fn){if(idleListener===fn)idleListener=null;},areTilesLoaded:()=>true},timeoutMs:15000});

@@ -16,7 +16,7 @@ test('stationary phone rotation supplies absolute heading independently of GPS f
 });
 test('one ground-aligned GPS marker is shared by all three modes',()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
- assert.match(main,/gpsCompass=startNavigationCompass\(window,updateGpsDirection\)/);
+ assert.match(main,/gpsCompass=startNavigationCompass\(window,updateGpsDirection,\{requestPermission:false\}\)/);
  assert.match(main,/pitchAlignment:'map',rotationAlignment:'map'/);
  assert.match(main,/signedHeadingDelta\(heading,gpsArrowRotation\)/);
  assert.doesNotMatch(main,/heading-map\.getBearing\(\)/);

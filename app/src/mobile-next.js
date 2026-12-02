@@ -236,18 +236,64 @@ export function installPhoneToolbar({app,doc=document,win=window}){
  });
  sync();
 }
-export function installPhonePermissions({app,doc=document,win=window}){
+export function installPhonePermissions({app,doc=document,win=window,getPosition=null}){
  if(!win.matchMedia('(max-width:699px)').matches)return;
  const $=id=>doc.getElementById(id),key='dongjak-permission-intro-v1';
+ // One intro panel and one listener, even if the installer is called again.
+ if($('djNext-permissions'))return;
  const panel=doc.createElement('section');panel.id='djNext-permissions';panel.className='djNext-modal';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','위치 및 마이크 권한');
  const body=doc.createElement('div');body.className='djNext-modal-body';
  body.innerHTML='<header><strong>필요한 권한을 선택해 주세요</strong><button type="button" class="djNext-permission-skip djNext-close" aria-label="권한 안내 건너뛰기">×</button></header><p>위치: 주변정보·길찾기<br>마이크: 음성 검색<br>두 권한은 선택사항입니다.</p><div class="djNext-permission-row"><button type="button" data-permission="location" aria-label="위치 권한 허용"><span>위치 권한 허용</span><small role="status" data-status="location">선택 안 함</small></button></div><div class="djNext-permission-row"><button type="button" data-permission="microphone" aria-label="마이크 권한 허용"><span>마이크 권한 허용</span><small role="status" data-status="microphone">선택 안 함</small></button></div><button type="button" class="djNext-continue">계속하기</button>';panel.append(body);app.append(panel);
  for(const b of body.querySelectorAll('[data-permission]'))b.insertAdjacentHTML('afterbegin',phoneIcon(b.dataset.permission==='location'?'near':'mic'));
- let after=null;
- win.addEventListener('dj-next:permission-intro',e=>{if(read(win,key,false)){e.detail?.continue?.();return}after=e.detail?.continue||null;win.DongjakWindowLifecycle?.requestOpen(panel.id);panel.hidden=false;win.DongjakWindowMotion?.open(body);body.querySelector('button').focus()});
+ let after=null,phase='idle',pending=false,focusPending=false;
+ const granted=new Set();
+ const buttons=[...body.querySelectorAll('[data-permission]')];
+ const next=body.querySelector('.djNext-continue'),skip=body.querySelector('.djNext-permission-skip');
+ const syncControls=()=>{
+   const locked=pending||phase==='closing'||Boolean(body.dataset.dj810Animating);
+   for(const button of buttons)button.disabled=locked||granted.has(button.dataset.permission);
+   next.disabled=skip.disabled=locked;
+   if(!locked&&phase==='open'&&focusPending){focusPending=false;skip.focus({preventScroll:true});}
+ };
+ // The shared window motion is the only animation owner. Do not invoke a
+ // native permission prompt or close the sheet while it is still entering.
+ const Observer=win.MutationObserver;
+ if(Observer)new Observer(syncControls).observe(body,{attributes:true,attributeFilter:['data-dj810-animating']});
+ win.addEventListener('dj-next:permission-intro',e=>{
+   if(phase!=='idle')return;
+   if(read(win,key,false)){e.detail?.continue?.();return}
+   after=e.detail?.continue||null;phase='open';focusPending=true;
+   win.DongjakWindowLifecycle?.requestOpen(panel.id);
+   panel.hidden=false;win.DongjakWindowMotion?.open(body);syncControls();
+ });
  const state=(kind,result)=>{const n=body.querySelector('[data-status="'+kind+'"]');n.textContent=result;n.dataset.granted=String(result==='허용됨')};
- for(const b of body.querySelectorAll('[data-permission]'))b.addEventListener('click',async()=>{const kind=b.dataset.permission;b.disabled=true;state(kind,'요청 중…');try{if(kind==='location'){if(!win.navigator.geolocation)throw Error('unsupported');await new Promise((res,rej)=>win.navigator.geolocation.getCurrentPosition(res,rej,{timeout:12000,maximumAge:0}));}else{if(!win.navigator.mediaDevices?.getUserMedia)throw Error('unsupported');const stream=await win.navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop())}state(kind,'허용됨')}catch(error){state(kind,error?.name==='NotAllowedError'||error?.code===1?'거부됨':error?.message==='unsupported'?'지원 안 됨':'확인 실패')}finally{b.disabled=false}});
- const continueIntro=()=>{if(panel.hidden||panel.dataset.closing==='true')return;panel.dataset.closing='true';const finish=()=>{panel.hidden=true;delete panel.dataset.closing;save(win,key,true);const fn=after;after=null;fn?.()};if(win.DongjakWindowMotion)win.DongjakWindowMotion.close(body,finish);else finish()};
+ for(const button of buttons)button.addEventListener('click',async()=>{
+   const kind=button.dataset.permission;
+   if(phase!=='open'||panel.hidden||pending||body.dataset.dj810Animating||granted.has(kind))return;
+   pending=true;syncControls();state(kind,'요청 중…');
+   try{
+     if(kind==='location'){
+       const options={timeout:12000,maximumAge:0};
+       if(getPosition)await getPosition(options);
+       else{if(!win.navigator.geolocation)throw Error('unsupported');await new Promise((res,rej)=>win.navigator.geolocation.getCurrentPosition(res,rej,options));}
+     }else{
+       if(!win.navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
+       const stream=await win.navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());
+     }
+     granted.add(kind);state(kind,'허용됨');
+   }catch(error){state(kind,error?.name==='NotAllowedError'||error?.code===1||String(error?.code)==='OS-PLUG-GLOC-0003'?'거부됨':error?.message==='unsupported'?'지원 안 됨':'확인 실패')}
+   finally{pending=false;syncControls();}
+ });
+ const continueIntro=()=>{
+   if(phase!=='open'||panel.hidden||pending||body.dataset.dj810Animating)return;
+   phase='closing';focusPending=false;syncControls();
+   const finish=()=>{
+     if(phase!=='closing')return;
+     panel.hidden=true;win.DongjakWindowLifecycle?.dismiss?.(panel.id,{global:false});
+     save(win,key,true);const fn=after;after=null;phase='idle';fn?.();
+   };
+   if(win.DongjakWindowMotion)win.DongjakWindowMotion.close(body,finish);else finish();
+ };
  body.querySelector('.djNext-continue').addEventListener('click',continueIntro);body.querySelector('.djNext-permission-skip').addEventListener('click',continueIntro);
  const form=doc.querySelector('.map-quick-search-form'),input=$('map-quick-search-query');if(!form||!input)return;
  const mic=doc.createElement('button');mic.id='djNext-mic';mic.type='button';mic.setAttribute('aria-label','음성 장소 검색');mic.setAttribute('aria-pressed','false');mic.innerHTML=phoneIcon('mic');form.insertBefore(mic,form.querySelector('[type=submit]'));

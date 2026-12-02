@@ -55,9 +55,10 @@ export function smoothCompassHeading(previous,next,weight=.65){
   if(!Number.isFinite(previous))return next;
   return ((previous+signedHeadingDelta(next,previous)*weight)%360+360)%360;
 }
-// One subscription per navigation session. iOS permission must be requested
-// synchronously from the start-guidance gesture, before GPS awaits.
-export function startNavigationCompass(win,onHeading,{now=()=>win.performance.now(),interval=100}={}){
+// Map tracking can subscribe passively without requesting sensor consent.
+// Explicit guidance retains its synchronous iOS permission gesture.
+const compassPermissionByWindow=new WeakMap();
+export function startNavigationCompass(win,onHeading,{now=()=>win.performance.now(),interval=100,requestPermission=true}={}){
   let active=true,attached=false,lastEmit=-Infinity,filtered=NaN,lastRaw=NaN,lastSample=-Infinity;
   const handler=event=>{
     if(!active)return;
@@ -77,8 +78,21 @@ export function startNavigationCompass(win,onHeading,{now=()=>win.performance.no
   };
   const Sensor=win.DeviceOrientationEvent;
   if(Sensor&&typeof Sensor.requestPermission==='function'){
-    try{Promise.resolve(Sensor.requestPermission()).then(result=>{if(result==='granted')attach();}).catch(()=>{});}
-    catch{/* GPS fallback remains available */}
+    if(!requestPermission){
+      // Adding listeners never invokes the native consent prompt. If the OS
+      // has already granted access, real heading events continue to work.
+      attach();
+    }else{
+      let pending=compassPermissionByWindow.get(win);
+      if(!pending){
+        try{
+          pending=Promise.resolve(Sensor.requestPermission());
+          compassPermissionByWindow.set(win,pending);
+          pending.catch(()=>{if(compassPermissionByWindow.get(win)===pending)compassPermissionByWindow.delete(win);});
+        }catch{/* GPS fallback remains available */}
+      }
+      pending?.then(result=>{if(result==='granted')attach();}).catch(()=>{});
+    }
   }else if(Sensor||'ondeviceorientationabsolute' in win)attach();
   return {
     heading(maxAge=2500){return active&&now()-lastSample<=maxAge?filtered:NaN;},

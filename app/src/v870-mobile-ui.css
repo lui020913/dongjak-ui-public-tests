@@ -121,7 +121,7 @@
     display:flex!important;align-items:center!important;justify-content:center!important;
     vertical-align:middle!important;line-height:1!important;
     padding:0!important;margin:0!important;
-    translate:0 -2px!important;
+    translate:none!important;
   }
 }
 @keyframes dj870-down-out{

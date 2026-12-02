@@ -109,60 +109,28 @@ html body #app#app#app[data-dj860-onboarding-open="true"] .topbar .map-quick-sea
   html body #app#app#app#app .dj860-note {margin-top:9px!important;}
 }
 
-/* Compact, animated guide disclosures. Both controls use the same chevron. */
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help,
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips {
-  box-sizing:border-box!important;margin:6px 0!important;padding:5px 10px!important;
-  border:1px solid var(--dj800-border,#d9e7df)!important;border-radius:13px!important;
-  background:var(--dj800-elevated,#f2f8f4)!important;overflow:hidden!important;
-}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help>summary,
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips .dj852-tip-toggle {
-  display:flex!important;align-items:center!important;justify-content:space-between!important;
-  width:100%!important;min-height:38px!important;margin:0!important;padding:1px 0!important;
-  gap:8px!important;font-size:13px!important;line-height:1.3!important;font-weight:780!important;
-  list-style:none!important;cursor:pointer!important;
-}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help>summary::-webkit-details-marker {display:none!important;}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help>summary::after {content:none!important;display:none!important;}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help>summary .dj852-tip-chevron,
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips .dj852-tip-chevron {
-  display:grid!important;place-items:center!important;flex:0 0 24px!important;
-  width:24px!important;height:24px!important;margin:0!important;padding:0!important;
-  font-size:21px!important;font-weight:750!important;line-height:1!important;
-  transform:rotate(0deg)!important;transition:transform .22s ease!important;
-}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help[open]>summary .dj852-tip-chevron,
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips:not(.is-collapsed) .dj852-tip-chevron {
-  transform:rotate(180deg)!important;
-}
-html body #app#app#app#app #map-gesture-guide .dj864-accordion-content {
-  display:block!important;max-height:0;overflow:hidden;opacity:0;
-  transition:max-height .24s cubic-bezier(.2,.7,.25,1),opacity .18s ease;
-  will-change:max-height,opacity;
-}
-html body #app#app#app#app #map-gesture-guide details.dj803-ios-install-help[open] .dj864-accordion-content {
-  opacity:1;
-}
-html body #app#app#app#app #map-gesture-guide .dj864-accordion-content .dj856-ios-install-caption {
-  display:block!important;margin:3px 0 5px!important;font-size:11.5px!important;
-}
-html body #app#app#app#app #map-gesture-guide .dj864-accordion-content .dj856-ios-install-steps {
-  display:grid!important;gap:5px!important;padding:0 0 6px!important;
-}
-html body #app#app#app#app #map-gesture-guide .dj864-accordion-content .dj856-ios-install-steps>div {
-  font-size:12.5px!important;line-height:1.45!important;
-}
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips ul {
-  display:block!important;margin:4px 0 1px!important;padding:0 0 0 17px!important;
-  max-height:0;overflow:hidden;opacity:0;
-  transition:max-height .24s cubic-bezier(.2,.7,.25,1),opacity .18s ease;
-}
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips:not(.is-collapsed) ul {opacity:1;}
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips ul[hidden] {display:none!important;}
-html body #app#app#app#app #map-gesture-guide #dj841-guide-tips ul li {
-  margin:0 0 5px!important;font-size:12.5px!important;line-height:1.46!important;
-}
+/* Map guide: one bounded scroll region, stable header and footer. */
+#app #map-gesture-guide .map-guide-heading{flex:1;min-width:0;display:grid;gap:3px}
+#app #map-gesture-guide .map-guide-heading>span{font-size:12px;color:var(--djNext-muted,#52675d);line-height:1.4}
+#app #map-gesture-guide .map-guide-section-title{margin:2px 0 0;font-size:12px;font-weight:700;color:var(--djNext-muted,#52675d)}
+#app #map-gesture-guide .map-guide-item{min-width:0;padding:8px 10px;border:1px solid var(--djNext-border,#d6e4dc);border-radius:12px;background:var(--djNext-raised,#e5f1eb);display:flex;flex-direction:column;gap:4px}
+#app #map-gesture-guide .map-guide-item dt{color:var(--djNext-active,#088674);font-weight:750!important}
+#app #map-gesture-guide .map-guide-item dd{color:var(--djNext-text,#203d32)}
+#app #map-gesture-guide .map-guide-tools .map-guide-item{align-items:center;text-align:center;background:transparent;border:0;padding:6px 2px;gap:5px}
+#app #map-gesture-guide .map-guide-tools .dj-guide-action-label{flex-direction:column;text-align:center}
+#app #map-gesture-guide .map-guide-tools .dj-guide-action-label svg{width:26px;height:26px}
+#app #map-gesture-guide .map-guide-disclosure-label{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
+#app #map-gesture-guide .map-guide-disclosure-label svg{width:18px!important;height:18px!important;flex:none;color:var(--djNext-active,#088674)}
+#app #map-gesture-guide .map-guide-footer{flex:0 0 auto;display:grid;gap:2px;padding:8px 14px;border-top:1px solid var(--djNext-border,#d6e4dc);background:var(--djNext-surface,#fff)}
+#app #map-gesture-guide #map-gesture-guide-done{width:100%;min-height:44px;padding:8px 12px;font:inherit;font-weight:750;background:var(--djNext-active,#088674);color:#fff;border:0;border-radius:12px;cursor:pointer}
+#app #map-gesture-guide .dj852-tip-chevron{flex:none;transition:transform .18s ease;line-height:1}
+#app #map-gesture-guide .dj852-tip-chevron svg{width:18px!important;height:18px!important;display:block;flex:none}
+#app #map-gesture-guide :is(summary,[aria-expanded]) .dj852-tip-chevron{transform:rotate(0deg)}
+#app #map-gesture-guide [aria-expanded="true"] .dj852-tip-chevron{transform:rotate(180deg)}
+#app #map-gesture-guide details[open]>.dj864-accordion-content,#app #map-gesture-guide #dj841-guide-tip-list:not([hidden]){animation:map-guide-content-in .16s ease-out}
+#app #map-gesture-guide details:not([open])>.dj864-accordion-content,#app #map-gesture-guide #dj841-guide-tip-list[hidden]{display:none!important}
+@keyframes map-guide-content-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#app #map-gesture-guide :is(.dj864-accordion-content,#dj841-guide-tip-list,.dj852-tip-chevron){animation:none!important;transition:none!important}}
 @media(max-width:360px) {
 }
 

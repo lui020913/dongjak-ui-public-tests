@@ -123,7 +123,7 @@ html body #app#app #map-gesture-guide .dj803-ios-install-help[open]>summary::aft
   width:30px!important;height:30px!important;font-size:26px!important;line-height:1!important;
   transform:translateY(1px);transition:transform .18s ease!important;
 }
-#app #dj841-guide-tips.is-collapsed .dj852-tip-chevron {transform:translateY(1px) rotate(-90deg)!important;}
+#app #dj841-guide-tips.is-collapsed .dj852-tip-chevron {transform:rotate(0deg)!important;}
 #app #dj841-guide-tips ul[hidden] {display:none!important;}
 #app #dj841-guide-tips ul {padding-bottom:2px!important;}
 

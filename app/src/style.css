@@ -1608,7 +1608,6 @@ html,body,button,input,select,textarea{font-family:'Pretendard Variable',Pretend
 .map-startup-logo{display:grid;place-items:center;width:60px;height:60px;background:#12836e;color:white;border-radius:16px;font-size:28px;font-weight:850;}
 .map-startup-inner strong{font-size:20px;letter-spacing:-.04em;}
 .map-startup-inner p{margin:0;font-size:14px;line-height:1.5;}
-.map-startup-inner #map-startup-note{font-size:12px;color:#64786e;max-width:300px;}
 .map-startup-spinner{height:26px;width:26px;margin:5px 0;border:3px solid #d6e6dc;border-top-color:#13846c;border-radius:50%;animation:dj-start-spin .9s linear infinite;}
 @keyframes dj-start-spin{to{transform:rotate(360deg);}}
 .map-startup-inner button{border:1px solid #b9d8c9;background:#fff;color:#166950;border-radius:12px;padding:11px 16px;font-size:13px;font-weight:750;cursor:pointer;}
@@ -1648,7 +1647,6 @@ html,body,button,input,select,textarea{font-family:'Pretendard Variable',Pretend
 #app .map-startup-progress::before{content:'';display:block;position:absolute;inset:0;width:calc(var(--start-progress,0) * 100%);border-radius:99px;background:#0a9770;animation:none;transition:width .35s ease;}
 #app .map-startup-spinner{display:none!important;}
 #app .map-startup-inner #map-startup-message{color:#183b32;font-size:13px;font-weight:650;line-height:1.55;margin:0;}
-#app .map-startup-inner #map-startup-note{color:#688177;font-size:11px;line-height:1.6;margin:6px 0 0;}
 #app .map-startup-inner #map-startup-continue{background:transparent;border:1px solid #dceae3;border-radius:9px;color:#183b32;font-size:12px;margin-top:23px;}
 #app .map-startup-footer{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#688177;font-size:11px;}
 
@@ -1683,7 +1681,8 @@ html,body,button,input,select,textarea{font-family:'Pretendard Variable',Pretend
 .map-gesture-guide[hidden],.mobile-fullscreen-toggle[hidden]{display:none!important}
 .map-gesture-guide-head{display:flex;align-items:center;justify-content:space-between;font-size:16px}
 .map-gesture-guide-head button{border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer}
-.map-gesture-guide dl{display:grid;grid-template-columns:80px 1fr;gap:9px 10px;font-size:12px;line-height:1.6;margin:12px 0}
+.map-gesture-guide dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12px;line-height:1.6;margin:4px 0 8px}
+.map-gesture-guide dl.map-guide-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
 .map-gesture-guide dt{font-weight:800;color:#167d65}.map-gesture-guide dd{margin:0}
 .map-gesture-guide-remember{font-size:12px;display:flex;align-items:center;gap:7px}
 #map-gesture-guide-open{font-size:19px;font-weight:850}

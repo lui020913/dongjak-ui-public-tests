@@ -52,7 +52,7 @@
   }
 }
 /* Loading messages remain visible on every first paint, not only the app icon. */
-html body #app#app #map-startup-overlay:not([hidden]) :is(.map-startup-title,.map-startup-subtitle,#map-startup-message,#map-startup-note,.map-startup-progress){
+html body #app#app #map-startup-overlay:not([hidden]) :is(.map-startup-title,.map-startup-subtitle,#map-startup-message,.map-startup-progress){
   display:block!important;visibility:visible!important;opacity:1!important;
 }
 html body #app#app #map-startup-overlay:not([hidden]) .map-startup-inner {gap:4px!important;}

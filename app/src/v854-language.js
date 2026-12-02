@@ -86,7 +86,7 @@ const KO_TO_EN=Object.freeze({
   '설정':'Settings','다크':'Dark','다크 모드':'Dark Mode','라이트 모드':'Light Mode','업데이트 내역':'Update History',
   '전체 업데이트 내역':'Full Update History','지도 설정':'Map Settings','현재 날씨':'Current Weather','날씨 정보':'Weather',
   '날씨 다시 조회':'Refresh Weather','날씨 조회 중':'Loading weather','날씨 조회 실패':'Weather unavailable','날씨':'Weather',
-  '지도 이용 TIP':'Map Tips','지도 조작 안내':'Map Controls Guide','지도 조작 안내 열기':'Open map controls guide',
+  '기본 조작':'Basic controls','지도를 편리하게 사용하는 방법':'How to use the map','확인':'Done','지도 이용 TIP':'Map Tips','지도 조작 안내':'Map Controls Guide','지도 조작 안내 열기':'Open map controls guide',
   '동작구':'Dongjak-gu','동작구 보행안전 지도 서비스':'Dongjak-gu Pedestrian Safety Map',
   '사고·지도자료':'Incidents & Map Data','사고·보행환경 데이터':'Incidents & Walking Environment','안전시설':'Safety Facilities',
   '보호구역·교통':'Protected Zones & Transit','야간시야':'Night Visibility','보행도구':'Walking Tools',

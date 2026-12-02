@@ -1210,8 +1210,9 @@ async function startGpsTracking({manual=false}={}){
   }
   if(gpsStarting)return;
   gpsStarting=true;gpsCameraNeedsCenter=true;gpsLastCameraAt=-Infinity;
-  // Request iOS orientation permission in the actual GPS button gesture.
-  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,updateGpsDirection);
+  // Map GPS requests location only. Listen passively for previously permitted
+  // orientation; use GPS course otherwise. Explicit guidance owns sensor consent.
+  if(manual&&!gpsCompass)gpsCompass=startNavigationCompass(window,updateGpsDirection,{requestPermission:false});
   if(manual)toast('위치 권한을 확인하고 계속 추적합니다.');
   try{
     const id=await startDeviceWatch(onGpsPosition,error=>{
@@ -1826,7 +1827,7 @@ document.getElementById('remove-photo').addEventListener('click',()=>{
 installMobileMapControls({app,map});
 installMobileFollowup({app,map,maplibregl});
 installPhoneToolbar({app});
-installPhonePermissions({app});
+installPhonePermissions({app,getPosition:getDevicePosition});
 installPhoneRouteComparison({app});
 installV9272PhoneExperience({app});
 map.on('load',()=>{

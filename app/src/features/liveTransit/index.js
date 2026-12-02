@@ -315,7 +315,7 @@ export function attachLiveTransitOverlay(map,opts={}){
         f.properties.headingKnown=Boolean(sampled?.headingKnown||observation?.headingKnown||road?.headingKnown||f.properties.headingKnown);
         f.properties.tracked=f.properties.id===trackedBusId();
         if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route,motion,sampled));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
-        if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
+        if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':motion?.prediction?.source==='city-average'?'서울시 평균 통행속도 기반 위치 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
         if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];const meta=resolveContextBus({routeId:f.properties.routeId,routeName:f.properties.name==='버스'?route?.schedule?.routeName:f.properties.name,routeType:f.properties.routeType||route?.schedule?.routeType});
           if(meta.routeName&&meta.routeName!==f.properties.routeId)f.properties.name=meta.routeName;
           if(meta.routeType)f.properties.routeType=meta.routeType;

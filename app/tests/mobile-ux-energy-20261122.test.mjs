@@ -104,9 +104,11 @@ test('the coordinated mobile shell releases listeners and timers on disposal',()
   "search?.removeEventListener('focusin',sync)",
   "search?.removeEventListener('focusout',onSearchFocusOut)",
   "label.removeEventListener('keydown',onTipKeydown)",
-  "guideToggle.removeEventListener('click',onGuideToggle)",
   "win.clearTimeout(tipFadeTimer)",
   "win.clearTimeout(searchFocusTimer)",
   "disposed=true;tipTransitionToken++"
  ])assert.ok(src.includes(signature),'missing teardown guard: '+signature);
+ const guide=readFileSync(new URL('../src/v864-refinements.js',import.meta.url),'utf8');
+ assert.ok(guide.includes("guide?.removeEventListener('click',onDisclosure)"));
+ assert.doesNotMatch(src,/guideToggle\.addEventListener/);
 });

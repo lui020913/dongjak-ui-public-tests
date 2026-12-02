@@ -45,7 +45,7 @@ test('the Start action closes the tour first and then opens the map gesture guid
   assert.match(onboarding,/dongjak:open-map-guide/);
   assert.doesNotMatch(onboarding,/trigger\.click\(\)/);
   assert.match(onboarding,/if\(typeof afterClose==='function'\)afterClose\(\)/);
-  assert.match(mapControls,/if\(app\?\.dataset\?\.dj860OnboardingOpen==='true'\)\{markAutoShown\(\);return;\}/);
+  assert.match(mapControls,/if\(app\?\.dataset\?\.dj860OnboardingOpen==='true'\|\|document\.querySelector\('#djNext-permissions:not\(\[hidden\]\),#dj860-onboarding:not\(\[hidden\]\)'\)\)\{markAutoShown\(\);return;\}/);
   assert.match(onboarding,/markGuideAutoShown\(\);/);
 });
 
@@ -53,7 +53,7 @@ test('map guide iPhone and TIP accordions start collapsed and use one matching c
   assert.match(shell,/guideToggle\.setAttribute\('aria-expanded','false'\)/);
   assert.match(shell,/guideList\.hidden=true/);
   assert.match(shell,/tipGuide\.classList\.add\('is-collapsed'\)/);
-  assert.match(html,/<summary aria-expanded="false"><span>iPhone에서 앱처럼 사용하기<\/span><span class="dj852-tip-chevron"/);
+  assert.match(html,/<summary aria-expanded="false">.*iPhone에서 앱처럼 사용하기.*dj852-tip-chevron/);
   assert.doesNotMatch(html,/<details class="dj803-ios-install-help[^>]*open/);
   assert.match(flowCss,/details\.dj803-ios-install-help\[open\]>summary \.dj852-tip-chevron/);
   assert.match(flowCss,/dj841-guide-tips\.is-collapsed \.dj852-tip-chevron/);

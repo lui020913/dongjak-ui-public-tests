@@ -25,17 +25,11 @@ export function installCoordinatedShell(doc=document,win=window){
  const tipGuide=doc.createElement('section');tipGuide.id='dj841-guide-tips';
  const guideToggle=doc.createElement('button');guideToggle.type='button';guideToggle.className='dj852-tip-toggle';
  guideToggle.setAttribute('aria-expanded','false');guideToggle.setAttribute('aria-controls','dj841-guide-tip-list');
- guideToggle.innerHTML='<span>지도 이용 TIP</span><span class="dj852-tip-chevron" aria-hidden="true">⌄</span>';
+ guideToggle.innerHTML='<span class="map-guide-disclosure-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M8 14a7 7 0 1 1 8 0l-1 2H9z"/></svg><span>지도 이용 TIP</span></span><span class="dj852-tip-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
  const guideList=doc.createElement('ul');guideList.id='dj841-guide-tip-list';guideList.hidden=true;tipGuide.classList.add('is-collapsed');
  for(const item of MAP_TIP_MESSAGES){const li=doc.createElement('li');li.textContent=item;guideList.append(li);}
- const onGuideToggle=()=>{
-   const expanded=guideToggle.getAttribute('aria-expanded')!=='true';
-   guideToggle.setAttribute('aria-expanded',String(expanded));
-   guideList.hidden=!expanded;tipGuide.classList.toggle('is-collapsed',!expanded);
- };
- guideToggle.addEventListener('click',onGuideToggle);
  tipGuide.append(guideToggle,guideList);
- if(guide){const body=guide.querySelector('.dj856-guide-body');const anchor=body?.querySelector('.map-gesture-guide-remember');if(anchor)anchor.before(tipGuide);else (body||guide).append(tipGuide);}
+ if(guide){const body=guide.querySelector('.dj856-guide-body');(body||guide).append(tipGuide);}
  let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,tipDeadlineTimer=0,tipScheduledDeadline=null,disposed=false;
  label.hidden=true;
  const isIdleMap=()=>app.dataset.tab==='map'&&app.dataset.communityPicking!=='true'&&app.dataset.djPriVisible!=='true'&&!hasOpenMapWindow(doc,app)
@@ -162,7 +156,6 @@ export function installCoordinatedShell(doc=document,win=window){
    search?.removeEventListener('focusout',onSearchFocusOut);
    label.removeEventListener('click',openGuideFromTip);
    label.removeEventListener('keydown',onTipKeydown);
-   guideToggle.removeEventListener('click',onGuideToggle);
    label.remove();tipGuide.remove();
    delete app.dataset.dj840Installed;
  };

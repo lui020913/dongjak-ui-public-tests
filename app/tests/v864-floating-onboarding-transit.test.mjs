@@ -20,12 +20,14 @@ test('mobile onboarding card floats above the map instead of occupying the whole
   assert.match(css,/\.dj860-brand[\s\S]*?display:none!important/);
 });
 
-test('guide accordions animate and update-history action is aligned at the right',()=>{
-  assert.match(js,/installDetailsMotion/);
-  assert.match(js,/installTipMotion/);
-  assert.match(css,/transition:max-height \.24s/);
-  assert.match(css,/grid-template-columns:minmax\(0,1fr\) auto!important/);
-  assert.match(css,/justify-self:end!important/);
+test('guide disclosures share a single transition owner and fixed footer',()=>{
+  assert.match(js,/const onDisclosure=event=>/);
+  assert.doesNotMatch(js,/installDetailsMotion|installTipMotion|setTimeout|scrollHeight/);
+  assert.match(js,/install.open=trigger===summary&&opening/);
+  assert.match(js,/list.hidden=!expanded/);
+  assert.match(css,/map-guide-content-in/);
+  assert.match(html,/<footer class="map-guide-footer">/);
+  assert.match(controls,/done\?\.addEventListener/);
 });
 
 test('closing the guide cancels pending automatic reopening and onboarding uses one open event',()=>{

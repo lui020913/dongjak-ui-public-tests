@@ -33,9 +33,12 @@
         "app/src/mobile-ui-coordinator.js",
         "app/src/dj-v8212-sheet-controller.js",
         "app/src/v889-mobile-sheet-motion.js",
-        "app/src/mobile-compact-transport-sheet.js"
+        "app/src/mobile-compact-transport-sheet.js",
+        "app/src/mobile-next.js",
+        "app/src/v860-onboarding.js",
+        "app/src/mobile-map-controls.js"
       ],
-      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. Surface state and legacy CSS migration remain transitional."
+      "rule": "One accepted gesture continuation hub per window in mobile-header-input.js; shared staged-sheet frame start and existing tab timing in mobile-window-motion.js; compact sizing observers ignore renderer-only mutations. The permission intro in mobile-next.js serializes consent and delegates motion to the shared window owner; onboarding delegates map-guide opening to mobile-map-controls.js. Surface state and legacy CSS migration remain transitional."
     },
     {
       "domain": "map.facilities",
@@ -103,6 +106,15 @@
       "rule": "Existing facility and theme owners share one lifetime, release subscriptions and avoid redundant writes. Remaining request/cache/scheduler ownership requires inventory and migration. Facility category pagination uses bounded concurrency of three and deterministic category-order merging; duplicate native gesture continuations are removed."
     },
     {
+      "domain": "map.startup.status",
+      "status": "transitional",
+      "owners": [
+        "app/index.html",
+        "app/src/map-startup-loader.js"
+      ],
+      "rule": "One status paragraph below the progress bar. First paint and pre-bundle recovery use the same DOM node; once the startup controller mounts it alone writes milestone and timeout messages. Preserve progress and manual recovery. Legacy CSS distribution remains transitional."
+    },
+    {
       "domain": "release.build.injection",
       "status": "transitional",
       "owners": [
@@ -111,6 +123,20 @@
         "scripts/build-mobile-first-overhaul.sh"
       ],
       "rule": "No silent legacy reinjection; immutable artifacts; direct Production skip Preview."
+    },
+    {
+      "domain": "ui.map.guide",
+      "status": "transitional",
+      "owners": [
+        "app/index.html",
+        "app/src/mobile-map-controls.js",
+        "app/src/v840-coordinated-ui.js",
+        "app/src/v864-refinements.js",
+        "app/src/mobile-next.css",
+        "app/src/v864-refinements.css",
+        "app/src/v860-onboarding.js"
+      ],
+      "rule": "Single guide DOM; mobile-map-controls owns open/close and persistence, v840 supplies the existing TIP list, v864 owns mutually exclusive disclosures without delayed height writes, v860 owns tour launch. Mobile dialog has fixed bounded height and separate scroll body/footer. Older platform CSS remains transitional; no new runtime module."
     }
   ]
 }

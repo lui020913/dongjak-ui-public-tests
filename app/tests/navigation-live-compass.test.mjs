@@ -46,6 +46,18 @@ test('iOS prompts immediately and denial or stopping before grant leaves no list
   const b=startNavigationCompass(pending.win,h=>values.push(h));
   b.stop();grant('granted');await Promise.resolve();pending.emit(90);assert.equal(values.length,0);
 });
+test('map GPS does not prompt for orientation; explicit guidance shares one request',async()=>{
+  let requests=0,resolve;
+  const {win,emit}=fakeWindow(()=>{requests++;return new Promise(r=>{resolve=r;});});
+  const values=[];
+  const passive=startNavigationCompass(win,h=>values.push(h),{requestPermission:false});
+  assert.equal(requests,0);
+  emit(45);assert.deepEqual(values,[45]);
+  const a=startNavigationCompass(win,()=>{}),b=startNavigationCompass(win,()=>{});
+  assert.equal(requests,1);resolve('granted');await Promise.resolve();
+  passive.stop();a.stop();b.stop();
+  const c=startNavigationCompass(win,()=>{});assert.equal(requests,1);c.stop();
+});
 test('guidance alone owns compass camera, GPS fallback and cleanup',()=>{
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
   assert.match(main,/navCompass=startNavigationCompass\(window,heading=>/);

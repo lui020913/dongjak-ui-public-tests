@@ -388,9 +388,9 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
       // This prevents the opening click from being replayed by generic sheet
       // animation/close coordinators and keeps the hand-off strictly one-shot.
       const EventCtor=win.CustomEvent||CustomEvent;
+      // The map-guide controller alone opens and animates its own surface.
       win.dispatchEvent(new EventCtor('dongjak:open-map-guide'));
-      if(guide.hidden){guide.hidden=false;guide.classList.add('dj-guide-centered');}
-       delete app.dataset.djHudGuideHandoff;
+      delete app.dataset.djHudGuideHandoff;
     });
   }
   function onClick(event){
@@ -479,9 +479,9 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
   const guide=doc.getElementById('map-gesture-guide');
   if(guide&&!guide.querySelector('[data-dj860-open]')){
     const button=make('button','dj860-guide-launch','앱 처음부터 둘러보기');button.type='button';button.dataset.dj860Open='true';bindOpenButton(button);
-    const body=guide.querySelector('.dj856-guide-body')||guide;
-    const remember=body.querySelector('.map-gesture-guide-remember');
-    body.insertBefore(button,remember||null);
+    const footer=guide.querySelector('.map-guide-footer')||guide;
+    const remember=footer.querySelector('.map-gesture-guide-remember');
+    footer.insertBefore(button,remember||null);
   }
   function ensureMoreEntry(){
     const panel=doc.getElementById('dj-mobile-utilities');

@@ -5,6 +5,33 @@ import {PHONE_CHOICES,PHONE_UNAVAILABLE_LAYERS,normalizePhoneShortcuts,layerDrag
 import {DongjakWalkSlopeRouter} from '../src/lib/dongjakWalkSlopeRouter.mjs';
 import {computeMultiStopRoutes,railTransferOptions} from '../src/v815-route-planner.js';
 const load=p=>JSON.parse(readFileSync(new URL('../public/'+p,import.meta.url),'utf8'));
+test('permission intro serializes native requests and starts one motion per transition',async()=>{
+ const {installPhonePermissions}=await import('../src/mobile-next.js');
+ class Element extends EventTarget {
+  constructor(){super();this.dataset={};this.children=[];this.hidden=false;this.disabled=false;}
+  setAttribute(){} append(node){this.children.push(node);} insertAdjacentHTML(){} focus(){}
+  querySelectorAll(sel){return sel==='[data-permission]'?[location,mic]:[];}
+  querySelector(sel){return ({'.djNext-continue':next,'.djNext-permission-skip':skip,'[data-status="location"]':locStatus,'[data-status="microphone"]':micStatus})[sel]||null;}
+ }
+ const [location,mic,next,skip,locStatus,micStatus]=Array.from({length:6},()=>new Element());location.dataset.permission='location';mic.dataset.permission='microphone';
+ const app=new Element();let created=0,opens=0,closes=0,locationCalls=0,micCalls=0,continuations=0,duplicate=0,finishLocation,finishClose,sync;
+ const doc={getElementById:id=>app.children.find(el=>el.id===id)||null,createElement:()=>{created++;return new Element();},querySelector:()=>null};
+ const win=new EventTarget();win.matchMedia=()=>({matches:true});win.localStorage={getItem:()=>null,setItem(){}};
+ win.MutationObserver=class{constructor(fn){sync=fn;}observe(){}};
+ win.DongjakWindowMotion={open(body){opens++;body.dataset.dj810Animating='opening';},close(body,done){closes++;body.dataset.dj810Animating='closing';finishClose=()=>{done();delete body.dataset.dj810Animating;sync();};}};
+ win.navigator={mediaDevices:{getUserMedia:async()=>{micCalls++;return {getTracks:()=>[{stop(){}}]};}}};
+ const getPosition=()=>{locationCalls++;return new Promise((_,reject)=>{finishLocation=()=>reject({code:1});});};
+ installPhonePermissions({app,doc,win,getPosition});installPhonePermissions({app,doc,win,getPosition});assert.equal(created,2);
+ const panel=app.children[0],body=panel.children[0];
+ const intro=fn=>{const ev=new Event('dj-next:permission-intro');ev.detail={continue:fn};win.dispatchEvent(ev);};
+ const click=el=>el.dispatchEvent(new Event('click'));
+ intro(()=>continuations++);intro(()=>duplicate++);assert.equal(opens,1);assert.equal(location.disabled,true);click(location);assert.equal(locationCalls,0);
+ delete body.dataset.dj810Animating;sync();click(location);assert.equal(locationCalls,1);assert.equal(mic.disabled,true);assert.equal(next.disabled,true);
+ click(mic);click(next);assert.equal(micCalls,0);assert.equal(closes,0);
+ finishLocation();await Promise.resolve();assert.equal(locStatus.textContent,'거부됨');assert.equal(mic.disabled,false);
+ click(mic);await Promise.resolve();assert.equal(micCalls,1);assert.equal(micStatus.textContent,'허용됨');click(mic);assert.equal(micCalls,1);
+ click(next);click(skip);assert.equal(closes,1);assert.equal(continuations,0);finishClose();assert.equal(panel.hidden,true);assert.equal(continuations,1);assert.equal(duplicate,0);
+});
 test('phone shortcuts reject unknown entries and duplicates and persist at most three',()=>{
  assert.deepEqual(normalizePhoneShortcuts(null),[]);
  assert.deepEqual(normalizePhoneShortcuts(['pri','pri','invalid','slope','width','aed']),['pri','slope','width']);
@@ -92,7 +119,7 @@ test('explicit layer, permission and weather opens are authorized before hidden 
  assert.equal(lifecycle.requestOpen('djNext-layer-panel',{explicit:true}),true);
  const src=readFileSync(new URL('../src/mobile-next.js',import.meta.url),'utf8');
  assert.match(src,/scroll\.scrollTop=0;win\.DongjakWindowLifecycle\?\.requestOpen\(panel\.id\);panel\.hidden=false/);
- assert.match(src,/after=e\.detail\?\.continue\|\|null;win\.DongjakWindowLifecycle\?\.requestOpen\(panel\.id\);panel\.hidden=false/);
+ assert.match(src,/after=e\.detail\?\.continue\|\|null;phase='open';focusPending=true;\s*win\.DongjakWindowLifecycle\?\.requestOpen\(panel\.id\);\s*panel\.hidden=false/);
  const weather=readFileSync(new URL('../src/v854-weather-desktop.js',import.meta.url),'utf8');
  assert.match(weather,/sync\(\);win\.DongjakWindowLifecycle\?\.requestOpen\(sheet\.id\);sheet\.hidden=false/);
  assert.equal(lifecycle.requestOpen('unrequested-dialog',{origin:'automatic'}),false);

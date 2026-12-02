@@ -30,7 +30,7 @@ test('iPhone guide has three clear installation steps and removes the latest-upd
   assert.match(html,/class="dj856-ios-install-steps"/);
   assert.equal((html.match(/<div><b>[123]<\/b>/g)||[]).length,3);
   assert.doesNotMatch(html,/id="dj-guide-release-details"/);
-  assert.match(html,/<summary aria-expanded="false"><span>iPhone에서 앱처럼 사용하기<\/span><span class="dj852-tip-chevron"/);
+  assert.match(html,/<summary aria-expanded="false">.*iPhone에서 앱처럼 사용하기.*dj852-tip-chevron/);
   assert.match(old,/releaseButton\.remove\(\)/);
   assert.match(mobile,/version-history-trigger'\)\?\.click\(\)/);
   assert.doesNotMatch(read('src/v856-ui-completion.js'),/releaseSection\.append\(releaseButton\)/);

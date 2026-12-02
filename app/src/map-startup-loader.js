@@ -4,7 +4,6 @@
 export function createMapStartupLoader({map,documentRef=globalThis.document,timeoutMs=8500}={}){
   const element=documentRef?.getElementById?.('map-startup-overlay');
   const message=documentRef?.getElementById?.('map-startup-message');
-  const note=documentRef?.getElementById?.('map-startup-note');
   const button=documentRef?.getElementById?.('map-startup-continue');
   if(!element)return {baseReady(){},boundaryReady(){},transportReady(){},error(){},dismiss(){}};
   // Milestone-based visual estimate, not network-byte progress. Optional
@@ -54,7 +53,6 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
     renderQueued=true;
     advance(.87);
     stage('지도 화면을 표시하고 있습니다');
-    if(note)note.textContent='지도 화면을 마무리하고 있습니다.';
     frame=requestFrame(()=>{
       frame=requestFrame(()=>{
         frame=null;
@@ -76,7 +74,6 @@ export function createMapStartupLoader({map,documentRef=globalThis.document,time
     if(done.base){dismiss();return;}
     recoveryOffered=true;
     stage('일부 지도 자료 연결이 지연되고 있습니다');
-    if(note)note.textContent='기본 지도를 먼저 확인할 수 있습니다. 늦게 도착하는 자료는 계속 불러옵니다.';
     if(button)button.hidden=false;
   };
   timer=win.setTimeout(recover,timeoutMs);

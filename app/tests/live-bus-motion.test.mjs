@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchBusObservation,makeBusMotion,sampleBusMotion,addBusPrediction,busMotionActive,createBusRouteCache} from '../src/live-bus-motion.js';
+import {matchBusObservation,makeBusMotion,sampleBusMotion,addBusPrediction,busMotionActive,createBusRouteCache,DEFAULT_BUS_SPEED_KMH} from '../src/live-bus-motion.js';
 import {projectOnLine} from '../src/features/liveTransit/geometry.js';
 const A=[126.95,37.5],B=[126.951,37.5],C=[126.951,37.501];
 const route={routeId:'100100123',coordinates:[A,B,C],stops:[{seq:1,stationId:'1',lng:A[0],lat:A[1]},{seq:2,stationId:'2',lng:B[0],lat:B[1]},{seq:3,stationId:'3',lng:C[0],lat:C[1]}]};
@@ -98,4 +98,43 @@ test('large confirmed correction starts at previous displayed position and canno
  const motion=addBusPrediction(next,first,11000,1000);
  const start=sampleBusMotion(motion,11000),later=sampleBusMotion(motion,12000);
  assert.deepEqual(start.coordinates,A);assert.ok(later.meters-start.meters<=15.01);assert.ok(later.meters>start.meters);
+});
+
+
+test('city average fallback moves from first verified GPS position without ETA or training',()=>{
+ const long={routeId:'100100999',coordinates:[[126.95,37.5],[126.96,37.5]],stops:[{seq:1,stationId:'1',lng:126.95,lat:37.5},{seq:2,stationId:'2',lng:126.96,lat:37.5}]};
+ const m=makeBusMotion(null,[126.9501,37.5],long,{sectionOrder:1,nextStopId:'2'},1000);
+ const predicted=addBusPrediction(m,null,1000,undefined);
+ assert.equal(predicted.prediction.source,'city-average');
+ assert.equal(DEFAULT_BUS_SPEED_KMH,17.1);
+ const a=sampleBusMotion(predicted,1000),b=sampleBusMotion(predicted,31000);
+ assert.ok(Math.abs(b.meters-a.meters-142.5)<.01);
+ assert.equal(b.estimated,true);
+ assert.ok(projectOnLine(long.coordinates,b.coordinates).errorMeters<.01);
+ assert.equal(busMotionActive(predicted,91000),false);
+ assert.equal(sampleBusMotion(predicted,95000).meters,sampleBusMotion(predicted,91000).meters);
+});
+
+test('city average prediction begins after real GPS reconciliation; never jumps ahead or crosses next stop',()=>{
+ const props={sectionOrder:1,nextStopId:'2'};
+ const first=makeBusMotion(null,[126.9501,37.5],route,props,1000);
+ const next=makeBusMotion(first,[126.9503,37.5],route,props,2000,3000);
+ const predicted=addBusPrediction(next,first,2000,1000);
+ assert.equal(predicted.prediction.source,'city-average');
+ assert.ok(predicted.duration>0);
+ assert.deepEqual(sampleBusMotion(predicted,2000).coordinates,sampleBusMotion(first,2000).coordinates);
+ const reconciled=sampleBusMotion(predicted,2000+predicted.duration);
+ assert.ok(Math.abs(reconciled.meters-next.match.meters)<.01);
+ const moving=sampleBusMotion(predicted,2000+predicted.duration+2000);
+ assert.ok(Math.abs(moving.meters-reconciled.meters-9.5)<.01);
+ const final=sampleBusMotion(predicted,92000);
+ assert.ok(Math.abs(final.meters-next.match.sectionEnd)<.01);
+ assert.equal(busMotionActive(predicted,92000),false);
+});
+
+test('city average cannot invent direction, leave verified route, move a stopped bus, or reuse stale data',()=>{
+ const props={sectionOrder:1,nextStopId:'2'};
+ const known=makeBusMotion(null,[126.9502,37.5],route,props,1000);
+ for(const m of [{...known,atStop:true},{...known,nextStopEtaSeconds:0},{...known,match:null},{...known,match:{...known.match,sign:0}}])assert.equal(addBusPrediction(m,null,1000,undefined).prediction,undefined);
+ assert.equal(addBusPrediction({...known,started:92000},null,1000,undefined).prediction,undefined);
 });

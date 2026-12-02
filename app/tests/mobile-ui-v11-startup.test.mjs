@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {createMapStartupLoader} from '../src/map-startup-loader.js';
 function fixture({reduced=false,noRaf=false,noMap=false,noOverlay=false,timeout=8500}={}){
  let now=0,seq=0;const jobs=new Map();const callbacks=new Set();
@@ -7,9 +9,9 @@ function fixture({reduced=false,noRaf=false,noMap=false,noOverlay=false,timeout=
  function tick(ms){const until=now+ms;for(;;){const next=[...jobs.entries()].sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next||next[1].at>until)break;const [id,job]=next; jobs.delete(id);now=job.at;job.fn(now);}now=until;}
  const win={setTimeout:schedule,clearTimeout:id=>jobs.delete(id),matchMedia:()=>({matches:reduced})};if(!noRaf){win.requestAnimationFrame=fn=>schedule(fn,16);win.cancelAnimationFrame=id=>jobs.delete(id);}
  function node(hidden=false){const props=new Map(),classes=new Set(),handlers=new Map();return {hidden,textContent:'',props,classes,handlers,style:{setProperty:(k,v)=>props.set(k,v)},classList:{add:k=>classes.add(k),contains:k=>classes.has(k)},setAttribute:(k,v)=>props.set(k,v),addEventListener:(k,fn)=>handlers.set(k,fn),removeEventListener:(k,fn)=>{if(handlers.get(k)===fn)handlers.delete(k);},click:()=>handlers.get('click')?.()};}
- const pane=node(),message=node(),note=node(),button=node(true),els={'map-startup-overlay':pane,'map-startup-message':message,'map-startup-note':note,'map-startup-continue':button};
+ const pane=node(),message=node(),button=node(true),els={'map-startup-overlay':pane,'map-startup-message':message,'map-startup-continue':button};
  const map={on:(n,f)=>callbacks.add(f),off:(n,f)=>callbacks.delete(f)};const loader=createMapStartupLoader({map:noMap?undefined:map,documentRef:{defaultView:win,getElementById:id=>noOverlay?null:els[id]},timeoutMs:timeout});
- return {loader,pane,message,note,button,tick,progress:()=>Number(pane.props.get('--start-progress')||0),idle:()=>[...callbacks].forEach(f=>f()),callbacks,jobs};
+ return {loader,pane,message,button,tick,progress:()=>Number(pane.props.get('--start-progress')||0),idle:()=>[...callbacks].forEach(f=>f()),callbacks,jobs};
 }
 test('normal milestone progression, fill hold, fade and cleanup',()=>{let f=fixture();assert.equal(f.progress(),.12);f.loader.baseReady();assert.equal(f.progress(),.58);f.loader.boundaryReady();assert.equal(f.progress(),.87);f.tick(31);assert.equal(f.progress(),.87);f.tick(1);assert.equal(f.progress(),1);f.tick(419);assert.equal(f.pane.classes.has('is-hidden'),false);f.tick(1);assert.equal(f.pane.classes.has('is-hidden'),true);assert.equal(f.pane.props.get('aria-busy'),'false');f.tick(350);assert.equal(f.pane.hidden,true);assert.equal(f.callbacks.size,0);assert.equal(f.jobs.size,0);});
 test('duplicate milestones and map idle cannot queue repeated finish',()=>{let f=fixture();for(let i=0;i<10;i++){f.loader.baseReady();f.loader.boundaryReady();f.idle();}assert.equal(f.jobs.size,2);f.tick(32);assert.equal(f.jobs.size,1);f.tick(770);assert.equal(f.jobs.size,0);assert.equal(f.pane.hidden,true);});
@@ -25,3 +27,27 @@ test('no requestAnimationFrame fallback works',()=>{let f=fixture({noRaf:true,no
 test('missing overlay yields harmless no-op public API',()=>{let f=fixture({noOverlay:true});for(const k of ['baseReady','boundaryReady','transportReady','error','dismiss'])f.loader[k]();assert.equal(f.jobs.size,0);});
 test('unpainted map timeout avoids false completion',()=>{let f=fixture({timeout:5});f.loader.baseReady();f.loader.boundaryReady();f.tick(400);assert.equal(f.progress(),.87);assert.equal(f.pane.hidden,true);});
 
+
+test('startup progress has one status paragraph, no secondary message owner',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const belowBar=html.match(/<div class="map-startup-progress"[^>]*><\/div>([\s\S]*?)<button id="map-startup-continue"/)[1];
+ assert.equal((belowBar.match(/<p\b/g)||[]).length,1);
+ assert.match(belowBar,/id="map-startup-message"/);
+ for(const rel of ['index.html','src/map-startup-loader.js','src/style.css','src/v811-mobile-experience.css']){
+  assert.doesNotMatch(readFileSync(new URL('../'+rel,import.meta.url),'utf8'),/map-startup-note/);
+ }
+});
+test('single status paragraph reports milestones and timeout recovery',()=>{
+ const f=fixture();f.loader.baseReady();assert.equal(f.message.textContent,'동작구 지도 정보를 준비하고 있습니다');
+ f.loader.boundaryReady();assert.equal(f.message.textContent,'지도 화면을 표시하고 있습니다');
+ f.tick(32);assert.equal(f.message.textContent,'지도 준비가 완료되었습니다');
+ const g=fixture();g.tick(8500);assert.match(g.message.textContent,/지연/);assert.equal(g.button.hidden,false);
+});
+test('pre-bundle timeout updates the same status and keeps manual recovery',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const script=html.match(/window\.setTimeout\(function\(\)\{\s*var pane=document\.getElementById\('map-startup-overlay'\);[\s\S]*?\},25000\);/)[0];
+ const pane={hidden:false,classList:{contains:()=>false},getAttribute:()=>null}, message={textContent:''}, button={hidden:true};
+ const nodes={'map-startup-overlay':pane,'map-startup-message':message,'map-startup-continue':button};
+ let fire;vm.runInNewContext(script,{window:{setTimeout:fn=>{fire=fn;}},document:{getElementById:id=>nodes[id]}});
+ fire();assert.match(message.textContent,/시간이 걸리고/);assert.equal(button.hidden,false);button.onclick();assert.equal(pane.hidden,true);
+});

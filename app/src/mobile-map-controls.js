@@ -6,6 +6,7 @@ export function installMobileMapControls({app,map}={}){
   const guide=document.getElementById('map-gesture-guide');
   const show=document.getElementById('map-gesture-guide-open');
   const close=document.getElementById('map-gesture-guide-close');
+  const done=document.getElementById('map-gesture-guide-done');
   const hideNext=document.getElementById('map-gesture-guide-hide-next');
   const button=document.getElementById('mobile-fullscreen-toggle');
   const help=document.getElementById('mobile-webapp-help');
@@ -30,7 +31,7 @@ export function installMobileMapControls({app,map}={}){
   const openGuide=(event)=>{
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    if(app?.dataset?.tab!=='map')return;
+    if(app?.dataset?.tab!=='map'||document.querySelector('#djNext-permissions:not([hidden]),#dj860-onboarding:not([hidden])'))return;
     markAutoShown();
     if(launchTimer){clearTimeout(launchTimer);launchTimer=null;}
     if(phoneGuide()){
@@ -126,7 +127,7 @@ export function installMobileMapControls({app,map}={}){
   };
   document.addEventListener('click',onModeSwitch,true);
   window.addEventListener('dongjak:open-map-guide',onOpenGuideEvent);
-  show.addEventListener('click',openGuide);close?.addEventListener('click',onGuideClose,{capture:true});
+  show.addEventListener('click',openGuide);close?.addEventListener('click',onGuideClose,{capture:true});done?.addEventListener('click',onGuideClose,{capture:true});
   guide.addEventListener('keydown',e=>{if(e.key==='Escape')closeGuide();});
   button?.addEventListener('click',onPress);
   map?.getCanvas?.()?.addEventListener('pointerdown',onFirstMapTouch,{passive:true});
@@ -141,7 +142,7 @@ export function installMobileMapControls({app,map}={}){
   const showOnInitialMap=()=>{
     // The onboarding flow owns first-run guidance. Never open a second guide
     // underneath it; the final "시작하기" action opens this guide explicitly.
-    if(app?.dataset?.dj860OnboardingOpen==='true'){markAutoShown();return;}
+    if(app?.dataset?.dj860OnboardingOpen==='true'||document.querySelector('#djNext-permissions:not([hidden]),#dj860-onboarding:not([hidden])')){markAutoShown();return;}
     if(saved()||autoShown()||guideDismissedThisSession||document.hidden)return;
     if(document.documentElement.dataset.djReloadMode) {markAutoShown();return;}
     if(app?.dataset?.tab!=='map')return;
@@ -153,5 +154,5 @@ export function installMobileMapControls({app,map}={}){
   };
   if(!saved()&&!autoShown())launchTimer=setTimeout(showOnInitialMap,850);
 
-  return ()=>{document.removeEventListener('click',onModeSwitch,true);app?.removeEventListener('click',onBackdropClick);if(launchTimer)clearTimeout(launchTimer);window.removeEventListener('dongjak:open-map-guide',onOpenGuideEvent);releaseDetails?.removeEventListener('click',onReleaseDetails);watchTab.disconnect();watchGuide.disconnect();if(phoneGuide())window.DongjakWindowMotion?.cancel(guide);window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);document.removeEventListener('fullscreenchange',resize);map?.getCanvas?.()?.removeEventListener('pointerdown',onFirstMapTouch);button?.removeEventListener('click',onPress);close?.removeEventListener('click',onGuideClose,{capture:true});show.removeEventListener('click',openGuide);dismissHelp?.removeEventListener('click',onDismissHelp);};
+  return ()=>{document.removeEventListener('click',onModeSwitch,true);app?.removeEventListener('click',onBackdropClick);if(launchTimer)clearTimeout(launchTimer);window.removeEventListener('dongjak:open-map-guide',onOpenGuideEvent);releaseDetails?.removeEventListener('click',onReleaseDetails);watchTab.disconnect();watchGuide.disconnect();if(phoneGuide())window.DongjakWindowMotion?.cancel(guide);window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);document.removeEventListener('fullscreenchange',resize);map?.getCanvas?.()?.removeEventListener('pointerdown',onFirstMapTouch);button?.removeEventListener('click',onPress);close?.removeEventListener('click',onGuideClose,{capture:true});done?.removeEventListener('click',onGuideClose,{capture:true});show.removeEventListener('click',openGuide);dismissHelp?.removeEventListener('click',onDismissHelp);};
 }

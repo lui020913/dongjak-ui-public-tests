@@ -573,6 +573,24 @@ test('phone first-run permission intro handles denial and stops permission-check
  expect(await page.evaluate(()=>window.__permissionMicStopped)).toBe(true);
  await panel.getByRole('button',{name:'계속하기'}).click();await expect(panel).toBeHidden();
 });
+test('phone permission intro serializes requests and ignores duplicate openings',{tag:'@phone-platform'},async({page})=>{
+ test.skip(page.viewportSize().width>=700,'phone only');
+ await page.addInitScript(()=>{
+  window.__permissionCalls={location:0,microphone:0};
+  Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:(ok,fail)=>{window.__permissionCalls.location++;window.__finishLocation=()=>fail({code:1});}});
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{window.__permissionCalls.microphone++;return {getTracks:()=>[{stop(){}}]};}});
+ });
+ await ready(page,{keepTour:true});const tour=page.locator('#dj860-onboarding'),next=tour.locator('[data-dj860-action="next"]');
+ for(let i=0;i<4;i++){await next.click();await expect(tour.locator('#dj860-count')).toHaveText(String(i+2).padStart(2,'0')+' / 05');}
+ await next.click();const panel=page.locator('#djNext-permissions');await expect(panel).toBeVisible();await expect(tour).toBeHidden();
+ const location=panel.getByRole('button',{name:'위치 권한 허용'}),mic=panel.getByRole('button',{name:'마이크 권한 허용'}),proceed=panel.getByRole('button',{name:'계속하기'});
+ await location.click();await expect(mic).toBeDisabled();await expect(proceed).toBeDisabled();
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('dj-next:permission-intro',{detail:{continue:()=>{window.__duplicatePermissionContinuation=true;}}})));
+ await expect(location).toBeDisabled();await page.evaluate(()=>window.__finishLocation());
+ await expect(mic).toBeEnabled();await mic.click();await expect(panel.locator('[data-status="microphone"]')).toHaveText('허용됨');
+ await proceed.click();await expect(panel).toBeHidden();await expect(page.locator('#map-gesture-guide')).toBeVisible();
+ expect(await page.evaluate(()=>({calls:window.__permissionCalls,duplicate:!!window.__duplicatePermissionContinuation}))).toEqual({calls:{location:1,microphone:1},duplicate:false});
+});
 test('phone route comparison uses actual pedestrian graph and conservative PRI evidence',{tag:'@phone-common'},async({page})=>{
  test.skip(page.viewportSize().width>=700,'phone only');await ready(page);
  await page.evaluate(()=>{for(const [which,lng,lat,name] of [['start',126.960,37.510,'검증용 출발지'],['end',126.962,37.512,'검증용 목적지']])window.dispatchEvent(new CustomEvent('dongjak:route-select',{detail:{which,place:{lng,lat,name}}}))});
@@ -2074,4 +2092,24 @@ test('report location hard-dismisses feed through stale writes and deliberate re
  await tap(page,tab(page,'participate'));
  await expect(feed).toBeVisible();
  await expect(app).not.toHaveAttribute('data-community-feed-locked','true');
+});
+
+
+test('phone map guide holds header and footer steady with exclusive disclosures',{tag:'@phone-common'},async({page})=>{
+ test.skip(page.viewportSize().width>=700,'phone only');await ready(page);
+ const guide=page.locator('#map-gesture-guide');
+ if(!await guide.isVisible())await page.locator('#map-gesture-guide-open').click();
+ await expect(guide).toBeVisible();await visuallyPresented(guide);
+ const body=guide.locator('.dj856-guide-body'),footer=guide.locator('.map-guide-footer');
+ await expect(guide.locator('.map-guide-gestures .map-guide-item')).toHaveCount(4);
+ await expect(guide.locator('.map-guide-tools .map-guide-item')).toHaveCount(3);
+ const a=await guide.boundingBox(),b=await footer.boundingBox();
+ const install=guide.locator('.dj803-ios-install-help>summary'),tips=guide.locator('.dj852-tip-toggle');
+ await install.click();await expect(install).toHaveAttribute('aria-expanded','true');
+ await tips.click();await expect(install).toHaveAttribute('aria-expanded','false');await expect(tips).toHaveAttribute('aria-expanded','true');
+ await expect(guide.locator('#dj841-guide-tip-list')).toBeVisible();
+ const c=await guide.boundingBox(),d=await footer.boundingBox();
+ expect(Math.abs(a.y-c.y)).toBeLessThan(1);expect(Math.abs(a.height-c.height)).toBeLessThan(1);expect(Math.abs(b.y-d.y)).toBeLessThan(1);
+ expect(await body.evaluate(n=>n.scrollHeight>=n.clientHeight)).toBe(true);
+ await guide.locator('#map-gesture-guide-done').click();await expect(guide).toBeHidden();
 });
