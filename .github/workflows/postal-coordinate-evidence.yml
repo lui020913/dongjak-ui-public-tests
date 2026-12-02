@@ -10,15 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: official-school-postal-export
           run-id: 46837183285
           github-token: ${{ github.token }}
           path: official
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Compare postal identities with exact OSM nodes and ways
         run: |
           set -euo pipefail
