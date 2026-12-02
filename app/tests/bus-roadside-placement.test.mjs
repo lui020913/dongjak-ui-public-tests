@@ -12,5 +12,11 @@ test('right-hand bus display offset is directional and never double shifts one-w
  assert.ok(busLaneDisplayPoint(p,270,true,index)[1]>p[1]);
  assert.deepEqual(busLaneDisplayPoint(p,90,false,index),p);
  assert.deepEqual(busLaneDisplayPoint(p,90,true,createBusRoadIndex([road('primary',coords,{oneway:'yes'})])),p);
- const off=[p[0],p[1]+.00005];assert.deepEqual(busLaneDisplayPoint(off,90,true,index),off);
+ const off=[p[0],p[1]+.00005];assert.deepEqual(busLaneDisplayPoint(off,90,true,index),busLaneDisplayPoint(p,90,true,index));
+ assert.deepEqual(busLaneDisplayPoint(off,90,true,index,true),off);
+ const far=[p[0],p[1]+.0002];assert.deepEqual(busLaneDisplayPoint(far,90,true,index),far);
+ assert.deepEqual(busLaneDisplayPoint(off,0,true,index),off);
+ const oneWay=createBusRoadIndex([road('primary',coords,{oneway:'yes'})]);
+ assert.deepEqual(busLaneDisplayPoint(off,90,true,oneWay),p);
+ assert.deepEqual(busLaneDisplayPoint(off,270,true,oneWay),off);
 });

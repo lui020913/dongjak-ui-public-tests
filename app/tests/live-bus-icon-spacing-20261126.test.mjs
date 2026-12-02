@@ -19,11 +19,12 @@ test('both live bus overlays use shared top-view icons with a direction-neutral 
  assert.ok(rects.some(a=>a[0]===19&&a[1]===15&&a[2]===46&&a[3]===12));
  const hasTailLamp=()=>rects.some(a=>a[0]===22&&a[1]===156&&a[2]===7&&a[3]===3);
  const hasFrontLamp=()=>rects.some(a=>a[0]===19&&a[1]===8&&a[2]===10&&a[3]===3);
- assert.equal(hasTailLamp(),false);assert.equal(hasFrontLamp(),false);
- assert.ok(rects.some(a=>a[0]===19&&a[1]===141&&a[2]===46&&a[3]===12));
- rects.length=0;topViewBusArt('branch','',true,doc);
  assert.equal(hasTailLamp(),true);assert.equal(hasFrontLamp(),true);
- assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-v4-branch-neutral-5511',busIconSmall:'dj-live-topbus-v4-branch-neutral-5511'});
+ assert.ok(rects.some(a=>a[0]===29&&a[1]===143&&a[2]===26&&a[3]===5));
+ assert.ok(!rects.some(a=>a[0]===19&&a[1]>130&&a[2]===46&&a[3]===12));
+ const neutralBody=structuredClone(rects);rects.length=0;topViewBusArt('branch','',true,doc);
+ assert.deepEqual(rects,neutralBody);
+ assert.deepEqual(busMapIconProperties({hasImage:()=>true},'5511','4',false),{busIcon:'dj-live-topbus-v5-branch-neutral-5511',busIconSmall:'dj-live-topbus-v5-branch-neutral-5511'});
  assert.match(global,/busArt\?\{id:LIVE_BUS_LAYER,type:'symbol'/);
 });
 test('fixed compact stop spacing and overlapping GPS vehicle markers stay on one vertical line',()=>{

@@ -12,9 +12,11 @@ test('first observation aligns to the official stop section, even without a prev
 test('motion follows the corner instead of cutting through buildings; no extrapolation beyond observation',()=>{
  const first=makeBusMotion(null,[126.9505,37.5],route,{sectionOrder:1,nextStopId:'2'},1000);
  const second=makeBusMotion(first,[126.951,37.5005],route,{sectionOrder:2,nextStopId:'3'},2000,4000);
- for(let at=2000;at<=6000;at+=250){const s=sampleBusMotion(second,at);assert.ok(projectOnLine(route.coordinates,s.coordinates).errorMeters<.01);}
- assert.deepEqual(sampleBusMotion(second,10000).coordinates,sampleBusMotion(second,6000).coordinates);
- assert.equal(Math.round(sampleBusMotion(second,6000).heading),0);
+ const end=second.started+second.duration;
+ for(let at=2000;at<=end;at+=250){const s=sampleBusMotion(second,at);assert.ok(projectOnLine(route.coordinates,s.coordinates).errorMeters<.01);}
+ assert.ok(second.duration>4000);
+ assert.deepEqual(sampleBusMotion(second,end+1000).coordinates,sampleBusMotion(second,end).coordinates);
+ assert.equal(Math.round(sampleBusMotion(second,end).heading),0);
 });
 test('route cache deduplicates concurrent requests and does not fetch during animation',async()=>{
  let calls=0;const cache=createBusRouteCache(async()=>{calls++;return {ok:true,json:async()=>route}});
@@ -89,3 +91,11 @@ test('unmatched official path uses measured velocity along a verified road edge 
  assert.ok(sampleBusMotion(moving,90000).meters<=moving.match.data.length+.01);
  assert.equal(addBusPrediction({...next,atStop:true},first,11000,1000).prediction,undefined);
  });
+
+test('large confirmed correction starts at previous displayed position and cannot exceed 15m/s along the route',()=>{
+ const first=makeBusMotion(null,A,route,{sectionOrder:1,nextStopId:'2'},1000);
+ const next=makeBusMotion(first,[126.9508,37.5],route,{sectionOrder:1,nextStopId:'2',nextStopEtaSeconds:20},11000,3000);
+ const motion=addBusPrediction(next,first,11000,1000);
+ const start=sampleBusMotion(motion,11000),later=sampleBusMotion(motion,12000);
+ assert.deepEqual(start.coordinates,A);assert.ok(later.meters-start.meters<=15.01);assert.ok(later.meters>start.meters);
+});

@@ -146,7 +146,7 @@ export function createBusRouteOverlay({map,apiBase,fetcher=globalThis.fetch,vehi
         const road=motion?.match?null:roadIndex?.matchVehicle(coords,sample?.headingKnown?sample.heading:null,38);
         const p={...f.properties,...busPassengerDetails(f.properties,cache.get(active?.id),motion,sample),tracked:f.properties.id===selectedId,mode:'bus',name:f.properties.route,vehicleLabel:f.properties.vehicleNumber||'',heading:sample?.headingKnown?sample.heading:f.properties.headingKnown?f.properties.heading:road?.heading??sample?.heading??f.properties.heading,headingKnown:Boolean(sample?.headingKnown||f.properties.headingKnown||road?.headingKnown),accuracyText:f.properties.trackingMissing?'실시간 위치 갱신 대기 · 마지막 관측 기반':sample?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):motion?.match||road?'실측 GPS · 노선 및 도로 보정':'버스 위치 API 좌표'};
         p.etaMinutes=busEtaMinutes(p,cache.get(active?.id),motion,sample,coords,now,segmentLearning);
-        return {...f,geometry:{...f.geometry,coordinates:busLaneDisplayPoint(road?.point??coords,p.heading,p.headingKnown,roadIndex)},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
+        return {...f,geometry:{...f.geometry,coordinates:busLaneDisplayPoint(road?.point??coords,p.heading,p.headingKnown,roadIndex,motion?.atStop===true||f.properties.atStop===true)},properties:{...p,...busMapIconProperties(map,f.properties.route,active?.routeType,p.headingKnown)}};
       }):[]};
       const source=map.getSource(VEHICLES),signature=JSON.stringify(decorated);
       renderedVehicles=decorated;

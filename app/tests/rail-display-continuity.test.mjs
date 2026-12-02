@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {repairRailDisplayContinuity} from '../src/rail-display-continuity.mjs';import {mappedLocalRailPaths,preferMappedLocalRail,displayRailCollection} from '../src/mapped-local-rail.mjs';import {fixedRailCollection} from '../src/fixed-rail-lines.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {repairRailDisplayContinuity,simplifyRailDisplay} from '../src/rail-display-continuity.mjs';import {mappedLocalRailPaths,preferMappedLocalRail,displayRailCollection} from '../src/mapped-local-rail.mjs';import {fixedRailCollection} from '../src/fixed-rail-lines.js';
 const asset=JSON.parse(readFileSync(new URL('../public/data/transport/seoul-rail-network-single-fa75e12.geojson',import.meta.url),'utf8'));
 const gap=f=>f.properties.displayGap;
 const nine=f=>f.properties.line==='9호선';
@@ -22,4 +22,19 @@ test('never join different lines, parallel tracks, or gaps longer than 60m',()=>
  const f=(line,c)=>({type:'Feature',properties:{line,opacity:.97},geometry:{type:'LineString',coordinates:c}});
  const a=f('9호선',[[126.94,37.51],[126.941,37.51]]);
  for(const b of [f('7호선',[[126.9413,37.51],[126.942,37.51]]),f('9호선',[[126.941,37.5103],[126.94,37.5103]]),f('9호선',[[126.942,37.51],[126.943,37.51]])]){const c={features:[a,b]};assert.equal(repairRailDisplayContinuity(c),c);}
+});
+
+test('display-only rail simplification removes tiny zigzags and preserves stations, bends and endpoints',()=>{
+ const c=[[126.94,37.51],[126.9401,37.510025],[126.9402,37.51],[126.9405,37.51],[126.9406,37.5102],[126.9407,37.5104]];
+ const f={type:'Feature',properties:{line:'9호선',schematic:false,opacity:.97},geometry:{type:'LineString',coordinates:c}};
+ const raw={type:'FeatureCollection',features:[f]},before=JSON.stringify(raw);
+ const station={properties:{line:'9'},geometry:{type:'Point',coordinates:c[3]}};
+ const out=simplifyRailDisplay(raw,[station]);
+ assert.equal(JSON.stringify(raw),before);
+ assert.deepEqual(out.features[0].geometry.coordinates[0],c[0]);
+ assert.deepEqual(out.features[0].geometry.coordinates.at(-1),c.at(-1));
+ const simple=simplifyRailDisplay(raw).features[0].geometry.coordinates;
+ assert.ok(simple.length<c.length);assert.ok(simple.includes(c[3]));
+ assert.ok(out.features[0].geometry.coordinates.includes(c[3]));
+ assert.deepEqual(out.features[0].properties,f.properties);
 });

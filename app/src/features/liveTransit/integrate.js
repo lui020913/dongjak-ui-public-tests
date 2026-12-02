@@ -48,15 +48,17 @@ const stationLabel=s=>s?(String(s).endsWith('역')?String(s):String(s)+'역'):'�
 const destinationLabel=s=>s?(String(s).endsWith('행')?String(s):String(s)+'행'):'미제공';
 export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document){
   let active=null;
+  const positionDock=()=>{const root=active?.root,nav=doc.getElementById?.('bottom-nav');if(!root||!nav?.getBoundingClientRect)return;const box=nav.getBoundingClientRect(),height=doc.defaultView?.innerHeight;if(Number.isFinite(height)&&box.height>0)root.style.bottom=Math.max(12,height-box.top+8)+'px';};
+  doc.defaultView?.addEventListener?.('resize',positionDock);doc.defaultView?.visualViewport?.addEventListener?.('resize',positionDock);
   const stopFollowing=e=>{if(e?.originalEvent&&active){active.follow=false;active.syncFollow();}};
   for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.on?.(event,stopFollowing);
   const notify=item=>map.fire?.('dongjak:bus-selection-change',item?{id:item.id,selectedRoute:item.selectedRoute}:{id:null});
-  const close=()=>{const item=active;active=null;item?.popup.remove();if(item)notify(null);};
+  const close=()=>{const item=active;active=null;item?.root.remove();if(item)notify(null);};
   function open(info){
     close();
     if(!info||!Array.isArray(info.coordinates))return;
     const metro=info.mode==='metro';
-    const root=textNode(doc,'div','dj-live-popup dj-live-train-card');
+    const root=textNode(doc,'section','dj-live-vehicle-dock dj-live-train-card');root.setAttribute('aria-label',metro?'열차 정보':'버스 정보');
     const head=textNode(doc,'div','dj-live-train-head'),badge=textNode(doc,'span','dj-live-train-badge'),heading=textNode(doc,'strong','dj-live-train-title');
     head.append(badge,heading);
     const body=textNode(doc,'dl','dj-live-train-details'),values={};
@@ -65,36 +67,36 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
       row.append(dt,dd);body.append(row);values[key]=dd;
     }
     const follow=textNode(doc,'button','dj-live-bus-follow','위치 따라가기');follow.type='button';
-    root.append(head,body,follow);
+    const dismiss=textNode(doc,'button','dj-live-dock-close','×');dismiss.type='button';dismiss.setAttribute('aria-label','차량 정보 닫기');dismiss.addEventListener('click',close);head.append(follow,dismiss);root.append(head,body);
     const update=(data,missing=false)=>{
       safeText(badge,metro?data.line||'지하철':data.name||'버스');
       badge.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(data.color||'')?data.color:'#526d64';
       badge.style.color=metro&&['4호선','9호선','신림선'].includes(data.line)?'#112421':'#fff';
       const number=metro?String(data.vehicleLabel||'').trim().replace(/호$/,''):vehicleNumberSuffix(data.vehicleLabel);
-      safeText(heading,metro?(data.planned?'예상 열차':number?number+'호 열차':'열차 번호 미제공'):(data.planned?'예상 버스':number?number+'호 버스':'버스'));
+      safeText(heading,metro?(data.planned?'예상 열차':number||'열차 번호 미제공'):(data.planned?'예상 버스':number||'버스'));
       safeText(values.destination,metro?destinationLabel(data.destination):data.destination||data.directionName||'확인 중');
       const next=data.nextStation||'';
       safeText(values.next,missing||data.trackingMissing?'확인 중':nextStopWithEta(next?(metro?stationLabel(next):next):'',data.etaMinutes));
     };
     update(info);
-    const popup=new maplibregl.Popup({className:'dj-live-vehicle-popup',closeButton:true,closeOnClick:false,maxWidth:'min(286px, calc(100vw - 36px))',offset:16}).setLngLat(info.coordinates).setDOMContent(root).addTo(map);
-    const item={popup,id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true,routeId:info.routeId,lastData:info};
+    const host=doc.getElementById?.('app')||doc.body||map.getContainer?.();if(!host)return;host.append(root);
+    const item={id:info.id,mode:info.mode,root,update,lastPosition:info.coordinates.join(','),lastText:null,follow:false,selectedRoute:info.selectedRoute===true,routeId:info.routeId,lastData:info};
     item.syncFollow=()=>{safeText(follow,item.follow?'따라가기 해제':'위치 따라가기');follow.setAttribute('aria-pressed',String(item.follow));};
     follow.addEventListener('click',()=>{if(active!==item)return;item.follow=!item.follow;item.syncFollow();if(item.follow){map.stop?.();map.jumpTo?.({center:item.lastPosition.split(',').map(Number)});}});
     item.syncFollow();active=item;
-    popup.on?.('close',()=>{if(active?.popup===popup){active=null;notify(null);}});notify(item);
+    positionDock();notify(item);
   }
   function render(collection,selectedRoute=false){
     const item=active;if(!item||Boolean(item.selectedRoute)!==selectedRoute)return;
-    if(item.popup.isOpen?.()===false||item.root?.isConnected===false){close();return;}
+    if(item.root?.isConnected===false){close();return;}
     const f=(collection?.features||[]).find(x=>x.properties.id===item.id&&x.properties.mode===item.mode);
     if(!f){if(!item.lastData?.planned){if(item.lastText!=='missing'){item.update(item.lastData,true);item.lastText='missing';}return;}close();return;}
     const coord=f.geometry.coordinates,key=coord.join(',');
-    if(key!==item.lastPosition){item.popup.setLngLat(coord);if(item.follow)map.jumpTo?.({center:coord});item.lastPosition=key;map.fire?.('dongjak:live-vehicle-popup-move');}
+    if(key!==item.lastPosition){if(item.follow)map.jumpTo?.({center:coord});item.lastPosition=key;map.fire?.('dongjak:live-vehicle-popup-move');}
     const p=f.properties;item.lastData=p;const text=JSON.stringify([p.line,p.color,p.vehicleLabel,p.destination,p.directionName,p.nextStation,p.name,p.planned,p.trackingMissing,p.etaMinutes]);
     if(text!==item.lastText){item.update(p);item.lastText=text;}
   }
-  return {open,render,close,getSelectedVehicleId:()=>active?.id,getTrackedBusRoute:()=>active?.mode==='bus'&&!active.selectedRoute&&!active.lastData?.planned?active.routeId:null,getTrackedMetroLine:()=>active?.mode==='metro'&&!active.lastData?.planned?active.lastData.line:null,closeBus(){if(active?.mode==='bus')close();},closeMetro(){if(active?.mode==='metro')close();},destroy(){close();for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
+  return {open,render,close,getSelectedVehicleId:()=>active?.id,getTrackedBusRoute:()=>active?.mode==='bus'&&!active.selectedRoute&&!active.lastData?.planned?active.routeId:null,getTrackedMetroLine:()=>active?.mode==='metro'&&!active.lastData?.planned?active.lastData.line:null,closeBus(){if(active?.mode==='bus')close();},closeMetro(){if(active?.mode==='metro')close();},destroy(){close();doc.defaultView?.removeEventListener?.('resize',positionDock);doc.defaultView?.visualViewport?.removeEventListener?.('resize',positionDock);for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off?.(event,stopFollowing);}};
 }
 export function prefetchDongjakLiveBus(app){
  if(!app||app.dataset.tab!=='map'||globalThis.document?.hidden)return;

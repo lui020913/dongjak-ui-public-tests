@@ -1,5 +1,6 @@
 import {mergeOfficialRail} from './rail-official-shapes.js';
-import {repairRailDisplayContinuity} from './rail-display-continuity.mjs';
+import {repairRailDisplayContinuity,simplifyRailDisplay} from './rail-display-continuity.mjs';
+import {stationsGeojson} from './fixed-rail-data.js';
 import {completeSillimPath,replaceSillimDisplay} from './sillim-single-alignment.mjs';
 export const MAPPED_RAIL_ASSET='/data/transport/seoul-rail-network-single-fa75e12.geojson';
 const codes=new Set(['1','2','4','7','9','신림']);
@@ -21,7 +22,6 @@ export function preferMappedLocalRail(base,mapped=[],remote=[]){
  return {collection:replaceSillimDisplay(local.collection,sillim),lines:[...new Set([...official.lines,...local.lines,...(sillim?['신림']:[])])]};
 }
 export function displayRailCollection(collection,approximate){
- // Surveyed/mapped track geometry is the visual authority. Do not distort it
- // to match surface exits; only the schematic fallback may be approximated.
- return repairRailDisplayContinuity(collection.features.some(f=>f.properties?.line==='7호선'&&f.properties?.schematic===false)?collection:approximate(collection));
+ // Keep raw track geometry for navigation; display uses a bounded simplification.
+ return simplifyRailDisplay(repairRailDisplayContinuity(collection.features.some(f=>f.properties?.line==='7호선'&&f.properties?.schematic===false)?collection:approximate(collection)),stationsGeojson.features);
 }

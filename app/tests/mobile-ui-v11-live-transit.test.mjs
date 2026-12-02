@@ -14,8 +14,12 @@ const collection=(...features)=>({type:'FeatureCollection',features});
 const fd=(p={})=>({...feature(p).properties,coordinates:A});
 function mockMap(){return {sources:new Map(),layers:new Map(),events:new Map(),zoom:15,
   getSource(id){return this.sources.get(id)},addSource(id,v){this.sources.set(id,{...v,setData(data){this.data=data}})},removeSource(id){this.sources.delete(id)},getLayer(id){return this.layers.get(id)},addLayer(v){this.layers.set(v.id,v)},removeLayer(id){this.layers.delete(id)},on(name,fn){this.events.set(name,fn)},off(name,fn){if(this.events.get(name)===fn)this.events.delete(name)},getZoom(){return this.zoom},isStyleLoaded(){return true},queryRenderedFeatures(){return this.hits??[]}};}
-function fakeDoc(){return {createElement(){const n={className:'',textContent:'',children:[],style:{},hidden:false,isConnected:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},append(...items){for(const child of items){child.parentElement=this;this.children.push(child)}}};return n;}}}
-class Popup{static created=[];constructor(options){this.options=options;this.opened=false;this.moves=[];Popup.created.push(this)}setLngLat(p){this.moves.push(p);return this}setDOMContent(n){this.node=n;return this}addTo(){this.opened=true;return this}on(_,fn){this.onClose=fn;return this}isOpen(){return this.opened}remove(){this.opened=false;this.onClose?.();return this}}
+function fakeDoc(){
+ const create=()=>({className:'',textContent:'',children:[],style:{},hidden:false,isConnected:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},append(...items){for(const child of items){child.parentElement=this;child.isConnected=true;this.children.push(child)}},remove(){this.isConnected=false;if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(c=>c!==this);}});
+ const body=create(),nav={getBoundingClientRect:()=>({top:780,height:70})};return {body,createElement:create,getElementById:id=>id==='bottom-nav'?nav:id==='app'?body:null,defaultView:{innerHeight:850}};
+}
+const dock=doc=>doc.body.children.at(-1);
+const followButton=card=>card.children[0].children.find(n=>n.className==='dj-live-bus-follow');
 const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(' ');
 const wait=(ms=5)=>new Promise(r=>setTimeout(r,ms));
 async function waitUntil(predicate,timeout=3000){const end=Date.now()+timeout;while(!predicate()){if(Date.now()>=end)assert.fail('Expected render state was not reached');await wait(10);}}
@@ -31,10 +35,10 @@ test('destination priority corrects contradictory direction code',()=>{const f=m
 test('prior departure progresses along the same line, status/stale guard',()=>{const f=metroToFeatures([metro({status:'3',station:'C',destination:'',direction:'0'})],routes,NOW,90000,rendered)[0];assert(ons(f.geometry.coordinates));const later=metroToFeatures([metro({status:'3',station:'C',destination:'',direction:'0'})],routes,NOW+5000,90000,rendered)[0];assert(haversineMeters(f.geometry.coordinates,later.geometry.coordinates)>1);assert.equal(metroToFeatures([metro({observedAt:new Date(NOW-100000).toISOString()})],routes,NOW,90000,rendered).length,0)});
 test('shared map geometry replacement does not affect another map',()=>{const m={},other={};setDisplayedRailPaths(m,rendered);assert.equal(getDisplayedRailPaths(m),rendered);assert.equal(getDisplayedRailPaths(other),undefined);const newer=new Map();setDisplayedRailPaths(m,newer);assert.equal(getDisplayedRailPaths(m),newer)});
 test('repeated provider update keeps same event clock',()=>{const item=metro(),old=preserveMetroEvents([item]);assert.equal(preserveMetroEvents([{...item,observedAt:new Date(NOW).toISOString()}],old)[0].eventAt,item.observedAt)});
-test('popup moves with selected ID and updates data; other ID cannot move it',()=>{const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());tracker.open(fd());const popup=Popup.created.at(-1);assert.equal(popup.options.closeOnClick,false);assert(!flatten(popup.node).includes('GPS'));assert(flatten(popup.node).includes('중앙보훈병원행'));tracker.render(collection({...feature({id:'other'}),geometry:{coordinates:C}}, {...feature({station:'노량진',status:'1',nextStation:''}),geometry:{coordinates:B}}));assert.deepEqual(popup.moves.at(-1),B);assert(flatten(popup.node).includes('확인 중'));tracker.render(collection(feature({id:'other'})));assert.equal(popup.opened,true);tracker.close()});
-test('popup manual close, fast reselect and invalid feed cannot reopen it',()=>{const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());tracker.open(fd());const first=Popup.created.at(-1);tracker.open(fd({id:'next'}));const second=Popup.created.at(-1);assert(!first.opened&&second.opened);first.onClose?.();tracker.render(collection(feature({id:'next'})));assert(second.opened);second.remove();tracker.render(collection(feature({id:'next'})));assert(!second.opened);tracker.close()});
-test('missing fields show explicit unknown, no double destination suffix',()=>{const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());tracker.open(fd({vehicleLabel:'',destination:'석남행',nextStation:'',station:'장승배기역',status:'bad',observedAt:'bad'}));const text=flatten(Popup.created.at(-1).node);assert(text.includes('열차 번호 미제공'));assert(text.includes('석남행'));assert(!text.includes('석남행행'));assert(!text.includes('장승배기역역'));assert(!text.includes('수신'));tracker.close()});
-test('bus popup follows only after explicit opt-in and manual drag cancels tracking',()=>{const events={},centers=[];const map={on(k,fn){events[k]=fn},off(){},jumpTo(o){centers.push(o.center)}};const tracker=createVehiclePopupTracker(map, {Popup},fakeDoc());tracker.open({id:'b',mode:'bus',name:'500',coordinates:A});const pop=Popup.created.at(-1);assert.equal(pop.options.closeOnClick,false);assert(flatten(pop.node).includes('500'));const follow=pop.node.children.find(n=>n.className==='dj-live-bus-follow');assert.equal(follow.attrs['aria-pressed'],'false');follow.events.click();assert.equal(follow.attrs['aria-pressed'],'true');const busFrame=coordinates=>collection({...feature({id:'b',mode:'bus',name:'500'}),geometry:{coordinates}});tracker.render(busFrame(B));assert.deepEqual(centers.at(-1),B);events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');tracker.render(busFrame(C));assert.deepEqual(centers.at(-1),B);assert.deepEqual(pop.moves.at(-1),C);const f=payloadToCollection({bus:[{id:'b',routeName:'500',longitude:A[0],latitude:A[1],observedAt:new Date(NOW).toISOString()}]}, {},NOW);assert.deepEqual(f.features[0].geometry.coordinates,A);tracker.close()});
+test('fixed card updates only selected ID and remains in its dock',()=>{const doc=fakeDoc(),tracker=createVehiclePopupTracker({}, {},doc);tracker.open(fd());const card=dock(doc);assert.equal(card.style.bottom,'78px');assert(!flatten(card).includes('GPS'));assert(flatten(card).includes('중앙보훈병원행'));tracker.render(collection({...feature({id:'other'}),geometry:{coordinates:C}}, {...feature({station:'노량진',status:'1',nextStation:''}),geometry:{coordinates:B}}));assert.equal(dock(doc),card);assert(flatten(card).includes('확인 중'));tracker.render(collection(feature({id:'other'})));assert.equal(dock(doc),card);tracker.close();assert.equal(doc.body.children.length,0)});
+test('manual close and fast reselect cannot reopen a detached card',()=>{const doc=fakeDoc(),tracker=createVehiclePopupTracker({}, {},doc);tracker.open(fd());const first=dock(doc);tracker.open(fd({id:'next'}));const second=dock(doc);assert(!first.isConnected&&second.isConnected);tracker.render(collection(feature({id:'next'})));assert.equal(dock(doc),second);second.children[0].children.at(-1).events.click();tracker.render(collection(feature({id:'next'})));assert(!second.isConnected);assert.equal(doc.body.children.length,0);tracker.close()});
+test('missing fields show explicit unknown, no double destination suffix',()=>{const doc=fakeDoc(),tracker=createVehiclePopupTracker({}, {},doc);tracker.open(fd({vehicleLabel:'',destination:'석남행',nextStation:'',station:'장승배기역',status:'bad',observedAt:'bad'}));const text=flatten(dock(doc));assert(text.includes('열차 번호 미제공'));assert(text.includes('석남행'));assert(!text.includes('석남행행'));assert(!text.includes('장승배기역역'));assert(!text.includes('수신'));tracker.close()});
+test('bus card follows only after explicit opt-in and manual drag cancels tracking',()=>{const events={},centers=[],doc=fakeDoc();const map={on(k,fn){events[k]=fn},off(){},jumpTo(o){centers.push(o.center)}};const tracker=createVehiclePopupTracker(map,{},doc);tracker.open({id:'b',mode:'bus',name:'500',coordinates:A});const card=dock(doc);assert(flatten(card).includes('500'));const follow=followButton(card);assert.equal(follow.attrs['aria-pressed'],'false');follow.events.click();assert.equal(follow.attrs['aria-pressed'],'true');const busFrame=coordinates=>collection({...feature({id:'b',mode:'bus',name:'500'}),geometry:{coordinates}});tracker.render(busFrame(B));assert.deepEqual(centers.at(-1),B);events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');tracker.render(busFrame(C));assert.deepEqual(centers.at(-1),B);assert.equal(dock(doc),card);const f=payloadToCollection({bus:[{id:'b',routeName:'500',longitude:A[0],latitude:A[1],observedAt:new Date(NOW).toISOString()}]}, {},NOW);assert.deepEqual(f.features[0].geometry.coordinates,A);tracker.close()});
 test('render loop tracks exact drawn coordinates and no metro chord after refresh',async()=>{const map=mockMap();let frames=[],click=null,miss=0;setDisplayedRailPaths(map,rendered);const actual=()=>metro({observedAt:new Date(Date.now()-20000).toISOString()});let next=actual();const overlay=attachLiveTransitOverlay(map,{stationLines:routes,renderIntervalMs:100,getVehicles:async()=>({metro:[next],bus:[]}),onVehiclesRendered:f=>frames.push(f),onVehicleClick:f=>click=f,onVehicleMiss:()=>miss++});try{overlay.start();await wait();const f=map.getSource(LIVE_SOURCE).data.features[0];assert(ons(f.geometry.coordinates));map.hits=[{properties:f.properties,geometry:{coordinates:C}}];map.events.get('click')({point:{}});assert.deepEqual(click.coordinates,f.geometry.coordinates);await wait(120);const nextF=frames.at(-1).features[0];assert(ons(nextF.geometry.coordinates));next=metro({observedAt:new Date().toISOString(),station:'C',status:'1'});await overlay.refresh();assert(ons(frames.at(-1).features[0].geometry.coordinates));assert(haversineMeters(frames.at(-1).features[0].geometry.coordinates,C)<1);map.hits=[];map.events.get('click')({point:{}});assert.equal(miss,1);overlay.setVisible('metro',false);assert.equal(frames.at(-1).features.length,0);assert.equal(map.layers.size,2)}finally{overlay.destroy()}assert.equal(map.layers.size,0);assert.equal(map.sources.size,0)});
 test('stop/restart ignores old in-flight response and clears selection',async()=>{const map=mockMap();setDisplayedRailPaths(map,rendered);const resolvers=[];const frames=[];const overlay=attachLiveTransitOverlay(map,{stationLines:routes,getVehicles:({signal})=>new Promise(resolve=>resolvers.push({resolve,signal})),onVehiclesRendered:f=>frames.push(f)});const payload={metro:[metro({observedAt:new Date().toISOString()})],bus:[]};try{overlay.start();assert.equal(resolvers.length,1);overlay.stop();assert(resolvers[0].signal.aborted);overlay.start();assert.equal(resolvers.length,2);resolvers[0].resolve(payload);await wait();assert.equal(overlay.getStatus().vehicles,0);resolvers[1].resolve(payload);await wait();assert.equal(overlay.getStatus().vehicles,1);map.zoom=10;await wait(550);assert.equal(frames.at(-1).features.length,0)}finally{overlay.destroy()}});
 
@@ -186,33 +190,39 @@ test('metro zoom out and back preserves event clock and avoids a duplicate provi
 });
 
 
-test('tracked bus popup survives a missing snapshot and resumes only the exact bus',()=>{
- const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());
+test('tracked bus card survives a missing snapshot and resumes only the exact bus',()=>{
+ const doc=fakeDoc(),centers=[],tracker=createVehiclePopupTracker({jumpTo:o=>centers.push(o.center)}, {},doc);
  tracker.open({id:'bus:150',mode:'bus',routeId:'100100150',name:'150',coordinates:A,observedAt:new Date(NOW).toISOString()});
- const pop=Popup.created.at(-1);assert.equal(tracker.getTrackedBusRoute(),'100100150');
- tracker.render(collection());assert(pop.opened);assert(flatten(pop.node).includes('확인 중'));
- tracker.render(collection({...feature({id:'bus:other',mode:'bus'}),geometry:{coordinates:B}}));assert(pop.opened);
- tracker.render(collection({...feature({id:'bus:150',mode:'bus',name:'150',routeId:'100100150'}),geometry:{coordinates:C}}));assert.deepEqual(pop.moves.at(-1),C);
+ const card=dock(doc);assert.equal(tracker.getTrackedBusRoute(),'100100150');followButton(card).events.click();
+ tracker.render(collection());assert(card.isConnected);assert(flatten(card).includes('확인 중'));
+ tracker.render(collection({...feature({id:'bus:other',mode:'bus'}),geometry:{coordinates:B}}));assert.deepEqual(centers.at(-1),A);
+ tracker.render(collection({...feature({id:'bus:150',mode:'bus',name:'150',routeId:'100100150'}),geometry:{coordinates:C}}));assert.deepEqual(centers.at(-1),C);
  tracker.close();assert.equal(tracker.getTrackedBusRoute(),null);
 });
-
- test('metro and bus share explicit follow button and passenger-only fields',()=>{
- const centers=[],events={},map={on(k,fn){events[k]=fn},off(){},jumpTo(o){centers.push(o.center)}};
- const tracker=createVehiclePopupTracker(map,{Popup},fakeDoc());
- tracker.open(fd());let pop=Popup.created.at(-1),follow=pop.node.children.find(n=>n.className==='dj-live-bus-follow');
+test('metro and bus share explicit follow button and passenger-only fields',()=>{
+ const centers=[],events={},doc=fakeDoc(),map={on(k,fn){events[k]=fn},off(){},jumpTo(o){centers.push(o.center)}};
+ const tracker=createVehiclePopupTracker(map,{},doc);
+ tracker.open(fd());let card=dock(doc),follow=followButton(card);
  assert.equal(follow.attrs['aria-pressed'],'false');assert.equal(centers.length,0);follow.events.click();
  tracker.render(collection({...feature(),geometry:{coordinates:B}}));assert.deepEqual(centers.at(-1),B);
- assert.match(flatten(pop.node),/다음 역/);assert(!/GPS|수신|기준역|이동 방향|운행 상태/.test(flatten(pop.node)));
+ assert.match(flatten(card),/다음 역/);assert(!/GPS|수신|기준역|이동 방향|운행 상태/.test(flatten(card)));
  events.dragstart({originalEvent:{}});assert.equal(follow.attrs['aria-pressed'],'false');
  tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사1234',directionName:'공군호텔',nextStation:'대방역',etaMinutes:2,coordinates:A});
- pop=Popup.created.at(-1);assert.match(flatten(pop.node),/150.*1234호 버스.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\)/);
- assert(!/GPS|수신|실시간 위치 반영|보정|서울70사|차량 번호/.test(flatten(pop.node)));tracker.close();
- });
-
-test('bus registration suffix appears in the heading without a separate body row',()=>{
- const tracker=createVehiclePopupTracker({}, {Popup},fakeDoc());
+ card=dock(doc);assert.match(flatten(card),/150.*1234.*방면.*공군호텔.*다음 정류장.*대방역 \(약 2분\)/);
+ assert(!/GPS|수신|실시간 위치 반영|보정|서울70사|차량 번호/.test(flatten(card)));tracker.close();
+});
+test('bus registration suffix appears in heading without separate row',()=>{
+ const doc=fakeDoc(),tracker=createVehiclePopupTracker({}, {},doc);
  tracker.open({id:'b',mode:'bus',name:'150',vehicleLabel:'서울70사0012',nextStation:'공군호텔',coordinates:A});
- const pop=Popup.created.at(-1),head=pop.node.children[0],details=pop.node.children[1];
- assert.equal(head.children[0].textContent,'150');assert.equal(head.children[1].textContent,'0012호 버스');assert.equal(details.children.length,2);
- tracker.close();tracker.open({id:'b',mode:'bus',name:'150',coordinates:A});assert.equal(Popup.created.at(-1).node.children[0].children[1].textContent,'버스');tracker.close();
+ const card=dock(doc),head=card.children[0],details=card.children[1];
+ assert.equal(head.children[0].textContent,'150');assert.equal(head.children[1].textContent,'0012');assert.equal(details.children.length,2);
+ tracker.close();tracker.open({id:'b',mode:'bus',name:'150',coordinates:A});assert.equal(dock(doc).children[0].children[1].textContent,'버스');tracker.close();
+});
+test('fresh metro correction is bounded on the connected displayed path and never rewinds',()=>{
+ const state=new Map();
+ const first=metroToFeatures([metro({eventAt:new Date(NOW-10000).toISOString()})],routes,NOW,90000,rendered,null,state)[0];
+ const second=metroToFeatures([metro({eventAt:new Date(NOW-50000).toISOString()})],routes,NOW+1000,90000,rendered,null,state)[0];
+ assert(ons(second.geometry.coordinates));assert(haversineMeters(first.geometry.coordinates,second.geometry.coordinates)<=22.1);
+ const third=metroToFeatures([metro({eventAt:new Date(NOW+1000).toISOString()})],routes,NOW+2000,90000,rendered,null,state)[0];
+ assert(haversineMeters(second.geometry.coordinates,third.geometry.coordinates)<.1);
 });

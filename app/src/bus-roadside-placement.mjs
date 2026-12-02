@@ -71,10 +71,15 @@ export function visibleBusRoadIndex(map,capture){
 
 // Render-only right-hand lane displacement. Divided one-way roads already have
 // separate carriageway geometry, so never shift those a second time.
-export function busLaneDisplayPoint(coords,heading,known,index){
- if(!known||!valid(coords)||!Number.isFinite(heading)||!index)return coords;
- const road=index.matchVehicle(coords,heading,4);
- if(!road||road.edge.oneway||road.distance>2||road.t<.03||road.t>.97)return coords;
- const offset=major.has(road.edge.cls)?2.5:1.4,rad=heading*Math.PI/180;
- return [coords[0]+Math.cos(rad)*offset/X,coords[1]-Math.sin(rad)*offset/Y];
+export function busLaneDisplayPoint(coords,heading,known,index,atStop=false){
+ if(atStop||!known||!valid(coords)||!Number.isFinite(heading)||!index)return coords;
+ // Official route vertices can be offset from the visible carriageway. Project
+ // to a nearby direction-compatible road even when motion already matched a route.
+ const road=index.matchVehicle(coords,heading,12);
+ if(!road||!valid(road.point)||!Number.isFinite(road.heading))return coords;
+ const diff=Math.abs(((road.heading-heading+540)%360)-180);
+ if(diff>35||((road.t<.03||road.t>.97)&&road.distance>2))return coords;
+ if(road.edge.oneway||road.t<.03||road.t>.97)return road.point;
+ const offset=major.has(road.edge.cls)?2.5:1.4,rad=road.heading*Math.PI/180;
+ return [road.point[0]+Math.cos(rad)*offset/X,road.point[1]-Math.sin(rad)*offset/Y];
 }
