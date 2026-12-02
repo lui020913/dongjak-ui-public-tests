@@ -1,6 +1,7 @@
 import {openPlaceDetails} from './place-details.js';
 import {isMarkerOccluded,markerOcclusionContext,applyMarkerPresentation,createMovingMarkerGate} from './map-marker-occlusion.js';
 import {koreanOSMName} from './korean-labels.js';
+import {OFFICIAL_SCHOOL_SNAPSHOT} from './official-school-points.mjs';
 
 // 대학 대표 마커. 중앙대학교는 후문이나 도로명주소 포인트가 아닌
 // 서울캠퍼스 OSM 대학 폴리곤의 중심 근처에 고정합니다 (way 284355223).
@@ -21,11 +22,17 @@ export function schoolIdentity(name=''){
   const n=String(name||'').replace(/\s/g,'');
   // 캠퍼스와 건물로 분산 등록된 같은 교육기관은 대표 아이콘 하나만 표시합니다.
   const unis=['중앙대학교','숭실대학교','총신대학교'];
-  for(const u of unis)if(n.startsWith(u))return u;
+  for(const u of unis)if(n.startsWith(u)&&!/(초등학교|중학교|고등학교)$/.test(n))return u;
   return n.replace(/(서울캠퍼스|본교|후문|정문|본관)$/,'');
+}
+export function officialSchoolPlaces(isDongjak=()=>true){
+  return OFFICIAL_SCHOOL_SNAPSHOT.places.filter(p=>isDongjak(p.lng,p.lat)).map(p=>({...p,note:'공공데이터포털 전국초중등학교위치표준데이터'}));
 }
 export function classifySchool(name='',amenity=''){
   const label=String(name).trim();
+  if(/초등학교$/.test(label))return 'elementary';
+  if(/중학교$/.test(label))return 'middle';
+  if(/고등학교$/.test(label))return 'high';
   if(amenity==='university'||amenity==='college'||/대학교/.test(label))return 'university';
   if(amenity==='school'||/(초등학교|중학교|고등학교)/.test(label)){
     if(/초등학교/.test(label))return 'elementary';
@@ -107,7 +114,7 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
     if(old){
       // 중앙대는 OSM node/후문/행정주소 위치가 캠퍼스 대표점을 밀어내지 못하도록 고정.
       // 다른 학교는 기존 OSM 정보 갱신 동작을 유지합니다.
-      if(key!=='중앙대학교' && place.id.startsWith('osm-edu-')&&!old.place.id.startsWith('osm-edu-')){
+      if(key!=='중앙대학교' && place.id.startsWith('osm-edu-')&&!old.place.id.startsWith('osm-edu-')&&!old.place.id.startsWith('official-school-')){
         old.marker.setLngLat([place.lng,place.lat]);old.place=place;
       }
       return;
@@ -146,7 +153,7 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
     el.addEventListener('click',event=>{
       event.stopPropagation();
       openPlaceDetails({map,maplibregl,place:{...rec.place,type:buttonLabel(rec.place.kind),
-        source:rec.place.id.startsWith('osm-')?'© OpenStreetMap 기여자':'기존 등록 장소 정보'}});
+        source:rec.place.id.startsWith('official-school-')?'공공데이터포털 전국초중등학교위치표준데이터':rec.place.id.startsWith('osm-')?'© OpenStreetMap 기여자':'기존 등록 장소 정보'}});
     });
   }
   for(const uni of DONGJAK_UNIVERSITIES)add(uni);
@@ -193,7 +200,7 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
   // Fetch supplemental OSM schools once after the map is idle, without blocking
   // rendering. DOM markers are suppressed individually when the vector layer
   // already displays the same named school.
-  let started=false;
+  let started=false,officialAdded=false;
   const fetchSupplementalSchools=async()=>{
     if(started||abort.signal.aborted)return;
     started=true;
@@ -219,6 +226,9 @@ export function installEducationLayer({map,maplibregl,isDongjak}){
     if(started||abort.signal.aborted)return;
     // Do not download hundreds of school markers at the initial district-wide zoom.
     if((map.getZoom?.()??0)<14.5)return;
+    // The small verified local snapshot is available even if Overpass is blocked.
+    // Keep the existing native tile duplicate check and zoom/occlusion rules.
+    if(!officialAdded){officialAdded=true;for(const place of officialSchoolPlaces(isDongjak))add(place);syncZoom();}
     const vectorLayerExists=Boolean(map.getLayer?.('dj-civic-poi-school'));
     let visibleSchoolCount=0;
     try{

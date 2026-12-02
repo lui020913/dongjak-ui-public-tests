@@ -41,7 +41,14 @@ const places = [
   {names:['서울동작우체국','동작우체국'],address:'서울특별시 동작구 여의대방로22길 77',website:'https://www.koreapost.go.kr/156/subIndex/3916.do',phone:'02-822-0385',source:'우정사업본부 공식 홈페이지'},
   {names:['서울노량진우체국','노량진우체국'],address:'서울특별시 동작구 노량진로 224',website:'https://www.koreapost.go.kr/156/subIndex/3917.do',phone:'02-812-9052',source:'우정사업본부 관할우체국 목록'},
   {names:['서울사당동우체국','사당동우체국'],address:'서울특별시 동작구 동작대로 75',website:'https://www.koreapost.go.kr/156/subIndex/3917.do',phone:'02-583-2005',source:'우정사업본부 관할우체국 목록'},
-  {names:['서울흑석동우체국','흑석동우체국'],address:'서울특별시 동작구 서달로15길 13',website:'https://www.koreapost.go.kr/156/subIndex/3917.do',phone:'02-812-9053',source:'우정사업본부 관할우체국 목록'}
+  {names:['서울흑석동우체국','흑석동우체국'],address:'서울특별시 동작구 서달로15길 13',website:'https://www.koreapost.go.kr/156/subIndex/3917.do',phone:'02-812-9053',source:'우정사업본부 관할우체국 목록'},
+  {"names":["서울노량진1동우편취급국","노량진1동우편취급국"],"category":"우체국","address":"서울특별시 동작구 장승배기로 136","phone":"02-826-2005","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["서울노량진2동우편취급국","노량진2동우편취급국"],"category":"우체국","address":"서울특별시 동작구 등용로 14길 68","phone":"02-812-4992","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["서울사당5동우편취급국","사당5동우편취급국"],"category":"우체국","address":"서울특별시 동작구 사당로 204","phone":"02-522-3720","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["서울사당우성우편취급국","사당우성우편취급국"],"category":"우체국","address":"서울특별시 동작구 동작대로 29길 77","phone":"02-596-0755","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["서울동작약수우편취급국","동작약수우편취급국"],"category":"우체국","address":"서울특별시 동작구 장승배기로 6","phone":"02-812-1350","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["중앙대학교우편취급국"],"category":"우체국","address":"서울특별시 동작구 흑석로 84 중앙대학교 310관 경영경제관 B413호","phone":"02-812-3455","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"},
+  {"names":["숭실대학교우편취급국"],"category":"우체국","address":"서울특별시 동작구 상도로 369 숭실대 신양관 110호","phone":"02-815-3366","website":"https://www.koreapost.go.kr/156/subIndex/3917.do","source":"우정사업본부 전국 우체국 현황(2026-08-31) · 관할우체국 목록(2026-12-02 확인)"}
 ];
 const normalize=name=>String(name||'').replace(/[\s·()]/g,'').trim();
 export function verifiedPlaceRecord(name){
