@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.337",
+  "application_version": "9.2.338",
   "public_work_branch": "main",
-  "purpose": "Deploy validated PR #731 event filtering and ordered spatial index. Paired moving building loading and exact road decisions passed, source CI 30/30 and Chromium/WebKit regressions passed. Keep existing direct Production verification and guarded rollback; GPU instancing remains isolated QA.",
-  "attempt": 590,
+  "purpose": "Deploy validated PR #727 bus lane and direction, passenger next-stop and ETA fallback, and Kakao facility detail display. Full source CI and phone aggregate passed; retain PR #731 performance improvements, existing protected Production verification and guarded rollback. Actual 5517 and postal facility live verification remains required.",
+  "attempt": 591,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
