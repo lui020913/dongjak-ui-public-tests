@@ -53,11 +53,8 @@ export function mountRouteScreenV3(doc=document, win=window) {
       <section class="recent" id="v3-recent" hidden><div class="recent-head"><strong>최근 검색 장소</strong><button type="button" data-v3="clear-recent">기록 삭제</button></div><div class="recent-list"></div></section>
     </section>
     <div class="tools" aria-label="지도 조작">
-      <button type="button" data-v3="center" aria-label="동작구 지도 중심으로">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>
-      </button>
       <button type="button" data-v3="locate" aria-label="내 위치로 지도 이동">
-        <svg viewBox="0 0 24 24"><path d="m5 20 7-16 7 16-7-4z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>
       </button>
     </div>
     <button type="button" class="action" data-v3="calculate" disabled>
@@ -178,8 +175,8 @@ export function mountRouteScreenV3(doc=document, win=window) {
     const card=q('.route-panel').getBoundingClientRect();
     const cta=q('[data-v3="calculate"]').getBoundingClientRect();
     const room=cta.top-card.bottom;
-    q('.tools').hidden=room<125;
-    if(room>=125)host.style.setProperty('--v3-tools-top',Math.round(card.bottom+Math.min(26,Math.max(10,(room-110)/4)))+'px');
+    q('.tools').hidden=room<71;
+    if(room>=71)host.style.setProperty('--v3-tools-top',Math.round(card.bottom+Math.min(26,Math.max(10,(room-47)/2)))+'px');
   };
   const requestPosition=()=>{
     if(resizeFrame)win.cancelAnimationFrame?.(resizeFrame);
@@ -326,7 +323,6 @@ export function mountRouteScreenV3(doc=document, win=window) {
   });
   listen(win,'dongjak:route-endpoint-registered',()=>{sync();if(active){pendingWaypoint=false;pendingBaseCount=0;mirrorWaypoints();syncLabels();requestPosition();}});
   listen(win,'dongjak:route-editor-reset',()=>{pendingWaypoint=false;pendingBaseCount=0;if(active){mirrorWaypoints();requestPosition();}});
-  listen(q('[data-v3="center"]'),'click',()=>byId('center-dongjak')?.click());
   listen(q('[data-v3="locate"]'),'click',()=>byId('current-location')?.click());
   listen(q('[data-v3="calculate"]'),'click',()=>{
     syncLabels();if(!q('[data-v3="calculate"]').disabled){if(transit.active())transit.search();else legacyCalc.click();}

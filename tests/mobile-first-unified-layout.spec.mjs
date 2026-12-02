@@ -266,7 +266,7 @@ test('real phone route editor and CTA clear the bottom dock at all three viewpor
   expect(metrics.card.bottom).toBeLessThanOrEqual(metrics.cta.top-96);
   expect(metrics.cta.bottom).toBeLessThanOrEqual(metrics.nav.top-5);
   expect(metrics.cta.height).toBeGreaterThanOrEqual(50);
-  expect(metrics.tools).toBe(2);
+  expect(metrics.tools).toBe(1);
   expect(metrics.oldClip).toBe('inset(100%)');
   expect(metrics.oldPointer).toBe('none');
   expect(metrics.oldMapDisplay).toBe('none');

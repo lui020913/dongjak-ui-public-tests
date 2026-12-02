@@ -291,6 +291,7 @@ let gpsWatchId = null;
 let gpsStarting = false;
 let gpsFollow = true;
 let gpsCameraNeedsCenter = true;
+let routeGpsCenterPending = false;
 let gpsLastCameraAt = -Infinity;
 let gpsLastPosition = null;
 let gpsLastAccuracy = 0;
@@ -1169,12 +1170,36 @@ function releaseGuideGpsMarker(){
   if(!gpsStarting&&gpsWatchId===null){gpsMarker?.remove();gpsMarker=null;gpsArrowRotation=NaN;}
   else updateGpsDirection();
 }
+// The route editor reuses the shared position owner, but its GPS button is
+// a one-shot camera recenter. Never follow continuously behind the route form.
+function routeEntryGpsActive(){
+  return app.dataset.tab==='route'&&app.dataset.djRouteScreenV3==='1'&&!app.classList.contains('route-guiding');
+}
+function centerRouteGps(pos){
+  if(!routeEntryGpsActive()||!mapReady||document.hidden)return false;
+  const root=document.getElementById('dj-route-v3')?.shadowRoot;
+  const card=root?.querySelector('.route-panel')?.getBoundingClientRect();
+  const action=root?.querySelector('.action')?.getBoundingClientRect();
+  const viewport=map.getContainer().getBoundingClientRect();
+  // Place the marker in the visible map gap, not underneath the route form.
+  const upper=Math.max(viewport.top,card?.bottom??viewport.top);
+  const lower=Math.min(viewport.bottom,action?.top??viewport.bottom);
+  const offsetY=lower-upper>=32?(upper+lower-viewport.top-viewport.bottom)/2:0;
+  routeGpsCenterPending=false;
+  gpsCameraNeedsCenter=false;gpsLastCameraAt=performance.now();
+  map.easeTo({center:pos,zoom:Math.max(map.getZoom(),15.5),offset:[0,offsetY],duration:300});
+  return true;
+}
 function onGpsPosition(position){
   const coords=position?.coords;
   if(!coords||!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
   const lng=coords.longitude,lat=coords.latitude;
   if(!paintGpsPosition('map',[lng,lat],coords.accuracy,coords.heading,position.timestamp))return;
   outsideDistrictAlert.check(lng,lat,boundaryGeometry,gpsLastAccuracy);
+  if(routeGpsCenterPending){
+    if(!routeEntryGpsActive())routeGpsCenterPending=false;
+    else if(gpsFollow&&centerRouteGps([lng,lat]))return;
+  }
   if(gpsFollow&&mapReady&&app.dataset.tab==='map'&&!document.hidden){
     const center=map.getCenter(),now=performance.now();
     const deltaMeters=distanceMeters([center.lng,center.lat],[lng,lat]);
@@ -1190,7 +1215,7 @@ function onGpsPosition(position){
 }
 function stopGpsTracking({forget=false}={}){
   if(gpsWatchId!==null)stopDeviceWatch(gpsWatchId);
-  gpsWatchId=null;gpsStarting=false;gpsCameraNeedsCenter=true;gpsLastCameraAt=-Infinity;
+  gpsWatchId=null;gpsStarting=false;gpsCameraNeedsCenter=true;gpsLastCameraAt=-Infinity;routeGpsCenterPending=false;
   gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map'){gpsCourseHeading=NaN;gpsArrowRotation=NaN;}updateGpsDirection();
   if(forget){try{localStorage.removeItem(GPS_AUTO_KEY);}catch{}}
   renderGpsStatus(false);
@@ -1201,7 +1226,12 @@ async function startGpsTracking({manual=false}={}){
     return;
   }
   gpsFollow=true;
+  if(manual)routeGpsCenterPending=routeEntryGpsActive();
   if(gpsWatchId!==null){
+    if(routeGpsCenterPending){
+      if(gpsPositionOwner()==='map'&&gpsLastPosition)centerRouteGps(gpsLastPosition);
+      return;
+    }
     if(gpsPositionOwner()==='map'&&gpsLastPosition){
       gpsCameraNeedsCenter=false;gpsLastCameraAt=performance.now();
       map.flyTo({center:gpsLastPosition,zoom:Math.max(map.getZoom(),16),duration:650});
@@ -1222,7 +1252,7 @@ async function startGpsTracking({manual=false}={}){
     },{enableHighAccuracy:false,timeout:20000,maximumAge:15000});
     gpsWatchId=id;
   }catch(error){
-    gpsStarting=false;
+    gpsStarting=false;routeGpsCenterPending=false;
     gpsCompass?.stop();gpsCompass=null;if(gpsPositionOwner()==='map')gpsCourseHeading=NaN;updateGpsDirection();
     if(errorLocationCode(error)===1)stopGpsTracking({forget:true});
     if(manual)toast('GPS 추적을 시작하지 못했습니다. 위치 권한을 확인해 주세요.');
@@ -1234,7 +1264,7 @@ document.getElementById('current-location').addEventListener('click',()=>startGp
 document.getElementById('stop-gps-tracking')?.addEventListener('click',()=>{
   stopGpsTracking({forget:true});gpsFollow=false;toast('위치 추적을 중지했습니다.');
 });
-map.on('dragstart',()=>{gpsFollow=false;});
+map.on('dragstart',()=>{gpsFollow=false;routeGpsCenterPending=false;});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(gpsWatchId!==null)stopGpsTracking();}
 });

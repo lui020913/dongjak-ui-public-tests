@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {startNavigationCompass,signedHeadingDelta,deviceCompassHeading,shouldFollowMapGps} from '../src/navigation-experience.js';
 
 test('stationary phone rotation supplies absolute heading independently of GPS fixes',()=>{
@@ -52,4 +53,42 @@ test('normal map GPS updates raw position independently of camera and status UI'
  assert.doesNotMatch(callback,/renderGpsStatus\(/);
  assert.match(callback,/else map\.easeTo\(\{center:\[lng,lat\],duration:250\}\)/);
  assert.match(main,/gpsLastFixAt=time;gpsLastPosition=pos/);
+});
+
+
+// Execute the actual production camera methods with deterministic GPS and map
+// inputs. Keep the source as the only implementation, not a copied policy.
+function routeGpsHarness({alreadyWatching=false}={}){
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const code=main.slice(main.indexOf('function routeEntryGpsActive(){'),main.indexOf("document.getElementById('current-location').addEventListener"));
+ const calls=[],watches=[];
+ const ctx={app:{dataset:{tab:'route',djRouteScreenV3:'1'},classList:{contains:()=>false}},
+ document:{hidden:false,getElementById:()=>({shadowRoot:{querySelector:s=>({getBoundingClientRect:()=>s==='.route-panel'?{bottom:500}:{top:750}})}})},
+ mapReady:true,map:{getContainer:()=>({getBoundingClientRect:()=>({top:0,bottom:850})}),getZoom:()=>12.5,easeTo:opts=>calls.push(opts),flyTo:opts=>calls.push(opts)},
+ performance:{now:()=>100},gpsFollow:true,gpsCameraNeedsCenter:true,gpsLastCameraAt:-Infinity,routeGpsCenterPending:false,gpsWatchId:alreadyWatching?1:null,gpsStarting:false,gpsLastPosition:alreadyWatching?[126.95,37.50]:null,gpsLastAccuracy:8,gpsCompass:null,
+ gpsPositionOwner:()=> 'map',paintGpsPosition:()=>true,outsideDistrictAlert:{check(){}},boundaryGeometry:null,hasLocationSupport:()=>true,startNavigationCompass:()=>({stop(){}}),window:{},updateGpsDirection(){},toast(){},renderGpsStatus(){},startDeviceWatch:async callback=>{watches.push(callback);return 1;}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ return {ctx,calls,watches,fix:()=>ctx.onGpsPosition({coords:{longitude:126.96,latitude:37.51,accuracy:8},timestamp:100})};
+}
+test('route editor GPS uses the crosshair and delegates only to current-location',()=>{
+ const src=readFileSync(new URL('../src/route-screen-v3.js',import.meta.url),'utf8');
+ const tools=src.slice(src.indexOf('<div class="tools"'),src.indexOf('<button type="button" class="action"'));
+ assert.equal((tools.match(/<button /g)||[]).length,1);
+ assert.match(tools,/data-v3="locate"[^>]*>[\s\S]*?<circle/);
+ assert.match(src,/listen\(q\('\[data-v3="locate"\]'\),'click',\(\)=>byId\('current-location'\)\?\.click\(\)\)/);
+ assert.doesNotMatch(src,/byId\('center-dongjak'\)/);
+});
+test('route GPS first permission fix recenters once in visible gap, not district overview',async()=>{
+ const {ctx,calls,watches,fix}=routeGpsHarness();
+ await ctx.startGpsTracking({manual:true});assert.equal(watches.length,1);assert.equal(calls.length,0);
+ fix();assert.equal(calls.length,1);assert.equal(calls[0].center[0],126.96);assert.equal(calls[0].center[1],37.51);assert.equal(calls[0].offset[1],200);assert.equal(calls[0].zoom,15.5);
+ fix();assert.equal(calls.length,1);assert.equal(ctx.routeGpsCenterPending,false);
+});
+test('route GPS existing watch recenters immediately without another watch',async()=>{
+ const {ctx,calls,watches,fix}=routeGpsHarness({alreadyWatching:true});
+ await ctx.startGpsTracking({manual:true});assert.equal(calls.length,1);assert.equal(calls[0].center[0],126.95);assert.equal(watches.length,0);
+ fix();assert.equal(calls.length,1);
+});
+test('route GPS does not move hidden route camera after leaving before the fix',async()=>{
+ const {ctx,calls,fix}=routeGpsHarness();await ctx.startGpsTracking({manual:true});ctx.app.dataset.tab='community';fix();assert.equal(calls.length,0);assert.equal(ctx.routeGpsCenterPending,false);
 });

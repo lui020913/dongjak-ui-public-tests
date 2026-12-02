@@ -1988,7 +1988,7 @@ test('phone selected dock has no color plate and route form is vertically balanc
  await expect(routeScreen).toBeVisible({timeout:15000});
  const routeDock=await checkDock('route');
  // The new entry is separate from the native route engine DOM. Assert the
- // painted card, fixed CTA, native map and exactly two new map controls.
+ // painted card, fixed CTA, native map and exactly one GPS control.
  await expect.poll(async()=>page.evaluate(()=>{
    const host=document.getElementById('dj-route-v3'),root=host?.shadowRoot;
    if(!root||host.hidden)return false;
@@ -2002,7 +2002,7 @@ test('phone selected dock has no color plate and route form is vertically balanc
    if(!head||!card||!cta||!dock||!map||!legacy)return false;
    const mid=document.elementFromPoint(innerWidth/2,Math.round((card.bottom+cta.top)/2));
    const action=root.elementFromPoint(cta.left+cta.width/2,cta.top+cta.height/2);
-   return root.querySelectorAll('.tools button').length===2 &&
+   return root.querySelectorAll('.tools button').length===1 && root.querySelector('.tools button')?.dataset.v3==='locate' &&
      card.top>=head.bottom-3&&card.left>=8&&card.right<=innerWidth-8 &&
      card.bottom<=cta.top-24&&cta.bottom<=dock.top-5&&cta.height>=50 &&
      (mid===map||map.contains(mid))&&

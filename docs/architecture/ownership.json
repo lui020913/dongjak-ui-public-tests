@@ -70,7 +70,7 @@
         "app/src/main.js",
         "app/src/navigation-experience.js"
       ],
-      "rule": "One shared ground-aligned position marker across map, walk and transit owners. Ordinary map GPS keeps raw fixes independent of camera follow: initial center once, accuracy-aware dead zone, minimum 3-second follow interval, no camera restart during existing movement, idempotent status/heading writes. Existing active guidance camera policies are preserved. Device performance not yet measured."
+      "rule": "One shared ground-aligned position marker across map, walk and transit owners. Ordinary map GPS keeps raw fixes independent of camera follow: initial center once, accuracy-aware dead zone, minimum 3-second follow interval, no camera restart during existing movement, idempotent status/heading writes. The mobile route editor delegates its single GPS control to the same owner for one-shot recentering in the visible map area; no second watch or automatic route-editor follow. Existing active guidance camera policies are preserved. Device performance not yet measured."
     },
     {
       "domain": "map.geometry.building",

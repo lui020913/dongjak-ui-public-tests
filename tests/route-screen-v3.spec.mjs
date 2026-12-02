@@ -67,8 +67,10 @@ test('completely rebuilt route entry matches reference map-first composition',as
       cta.height>=50 && topClear &&
       Boolean(hit&&(hit===map||map.contains(hit)));
   }),{timeout:15000,intervals:[100,300,500]}).toBe(true);
-  // Reference has one pair of floating controls, never both old and new.
-  await expect(root.locator('.tools button')).toHaveCount(2);
+  // The route editor has one real GPS control, not the old center/arrow pair.
+  await expect(root.locator('.tools button')).toHaveCount(1);
+  await expect(root.locator('.tools button')).toHaveAttribute('data-v3','locate');
+  await expect(root.locator('.tools button')).toHaveAttribute('aria-label','내 위치로 지도 이동');
   const measured=await page.evaluate(()=>{
     const shadow=document.getElementById('dj-route-v3').shadowRoot;
     const names=['.header','.route-panel','.tools','.action'];
