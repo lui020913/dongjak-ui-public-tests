@@ -1,5 +1,6 @@
 // Data and identity only. All ordinary school rendering is owned by the shared
 // native facility symbol system; universities are owned by featured-place-labels.
+import {koreanOSMName} from './korean-labels.js';
 import {OFFICIAL_SCHOOL_SNAPSHOT} from './official-school-points.mjs';
 
 export function schoolIdentity(name=''){
@@ -68,4 +69,35 @@ export function mergeSchoolFacilities(rows=[],isDongjak=()=>true){
   const canonical=schoolFacilityRecords(isDongjak);
   const verifiedIds=new Set(canonical.map(p=>p.id));
   return [...canonical,...rows.filter(p=>!verifiedIds.has(p.id)&&!(p.category==='학교'&&officialSchoolByName(p.name)))];
+}
+
+// Shared location records used by search and pedestrian routing, not map marker constructors.
+export const DONGJAK_UNIVERSITIES = [
+  {id:'university-cau',name:'중앙대학교',lng:126.95676,lat:37.50439,
+    address:'서울특별시 동작구 흑석로 84',note:'서울캠퍼스 중심부 대표 위치 · OpenStreetMap 대학 부지',kind:'university'},
+  {id:'university-ssu',name:'숭실대학교',lng:126.9551579174,lat:37.4964289689,
+    address:'서울특별시 동작구 상도로 369',note:'서울캠퍼스 대표 위치',kind:'university'},
+  {id:'university-chongshin',name:'총신대학교',lng:126.9667631083,lat:37.4879290071,
+    address:'서울특별시 동작구 사당로 143',note:'사당캠퍼스 대표 위치',kind:'university'}
+];
+
+export function normalizeEducationFeatures(elements=[],isDongjak=()=>true){
+  const result=[];
+  const used=new Set();
+  for(const item of elements){
+    const tags=item.tags||{};
+    const name=koreanOSMName(tags,'');
+    if(!name||!/^[가-힣]/.test(name))continue;
+    const kind=classifySchool(name,tags.amenity);
+    if(!kind)continue;
+    const lng=Number(item.center?.lon??item.lon);
+    const lat=Number(item.center?.lat??item.lat);
+    if(!Number.isFinite(lng)||!Number.isFinite(lat)||!isDongjak(lng,lat))continue;
+    const key=schoolIdentity(name);
+    if(used.has(key))continue;
+    used.add(key);
+    result.push({id:`osm-edu-${item.type}-${item.id}`,name,lng,lat,kind,
+      address:'동작구 소재 교육시설 · 공개지도 위치',note:'© OpenStreetMap 기여자'});
+  }
+  return result;
 }
