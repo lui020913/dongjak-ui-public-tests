@@ -20,13 +20,12 @@ test('unverified place never gets a guessed address or link',()=>{
   assert.equal(unknown.address,'');assert.equal(unknown.website,'');
 });
 
-test('place popup only triggers AI for supported evidence and hides failures',()=>{
+test('place popup avoids generic AI calls and preserves verified safety notices',()=>{
   const code=read('src/place-details.js');
-  assert.match(code,/void loadExplanation\(\)/);
-  assert.match(code,/retry\.hidden=true/);
-  assert.match(code,/hasInsightEvidence\(\)\)void loadExplanation/);
-  assert.doesNotMatch(code,/retry\.hidden=false/);
-  assert.doesNotMatch(code,/ai\.addEventListener\('click'/);
+  assert.doesNotMatch(code,/loadExplanation|\/api\/place-insight|AI 시설 안내/);
+  assert.match(code,/if\(!layerContent&&policeNotice\)/);
+  assert.match(code,/isFormerPoliceFacility\(p\.name\)\|\|isUnverifiedPoliceFacility\(p\.name\)\|\|isRepurposedPoliceFacility\(p\.name\)/);
+  assert.match(code,/facilityFallbackDescription\(p\.name,p\.type\)/);
 });
 
 test('AI receives no coordinates and knows the typical purpose of an institution',async()=>{
