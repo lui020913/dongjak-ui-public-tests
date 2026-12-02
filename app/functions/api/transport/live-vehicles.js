@@ -265,7 +265,13 @@ export async function onRequestGet({request,env={}}){
     return response;
   };
   const busFetch=guarded('bus'),metroFetch=guarded('metro');
-  const scopeLoad=(mode,scope,ttl,loader,good)=>sharedDb?sharedDatabaseScope(sharedDb,mode,scope,mode==='bus'?Math.max(ttl,35):mode==='metro'?Math.max(ttl,60):ttl,loader,good):sharedLiveScope(store,request,mode,scope,ttl,loader,good);
+  const scopeLoad=(mode,scope,ttl,loader,good)=>{
+    // Only the explicitly selected route/line gets a shorter shared refresh lease.
+    // Daily quota reservation and single-flight locking remain unchanged.
+    const priority=mode==='bus'&&selectedRoute===scope||mode==='metro'&&selectedLine===scope;
+    const effective=priority?(mode==='bus'?12:15):mode==='bus'?Math.max(ttl,35):mode==='metro'?Math.max(ttl,60):ttl;
+    return sharedDb?sharedDatabaseScope(sharedDb,mode,scope,effective,loader,good):sharedLiveScope(store,request,mode,scope,priority?effective:ttl,loader,good);
+  };
   const query=new URL(request.url).searchParams;
   const modes=String(query.get('modes')||'metro,bus').split(',').filter(x=>['metro','bus'].includes(x));
   if(!modes.length)return result({ok:false,code:'INVALID_MODES',error:'지원하지 않는 교통수단 요청입니다.',metro:[],bus:[]},400);
@@ -278,7 +284,7 @@ export async function onRequestGet({request,env={}}){
   if(selectedLine!==null&&(!wantMetro||wantBus||!METRO_LINES.includes(selectedLine)))return result({ok:false,code:'INVALID_METRO_LINE',metro:[],bus:[]},400);
   if(selectedRoute!==null&&(!/^\d{5,15}$/.test(selectedRoute)||!wantBus||wantMetro))return result({ok:false,code:'INVALID_ROUTE_ID',metro:[],bus:[]},400);
   // Selected-route polling runs every 15s; keep the shared cache shorter.
-  if(selectedRoute)headers['Cache-Control']='public, max-age=0, s-maxage=10';
+  if(selectedRoute||selectedLine)headers['Cache-Control']='public, max-age=0, s-maxage=5';
   // No aggregate cache: per-line/per-route caches are the common source of truth.
   const requestedLines=env?.LIVE_TRANSIT_METRO_LINES?asCsv(env.LIVE_TRANSIT_METRO_LINES):METRO_LINES;
   const lines=METRO_LINES.filter(line=>requestedLines.includes(line)&&(!selectedLine||line===selectedLine));
