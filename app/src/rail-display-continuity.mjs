@@ -133,3 +133,23 @@ export function roundRailDisplay(collection,stations=[]){
  }
  return changed?{...collection,features:output}:collection;
 }
+
+// Presentation rule for the Saetgang–Daebang corridor: a direct station-to-
+// station line, not a literal tunnel trace. Only a validated continuous
+// Sillim terminal path is eligible; retain the rest of the line unchanged.
+export function straightenSillimTerminalDisplay(collection,stations=[]){
+ const anchor=name=>stations.find(f=>['신림','신림선'].includes(f.properties?.line)&&String(f.properties?.name||'').replace(/역$/,'')===name)?.geometry?.coordinates;
+ const a=anchor('샛강'),b=anchor('대방');if(!a||!b)return collection;
+ const candidates=collection.features.filter(f=>f.properties?.line==='신림선'&&!f.properties?.displayGap&&f.geometry?.type==='LineString');
+ if(candidates.length!==1)return collection;
+ const f=candidates[0],raw=f.geometry.coordinates;if(raw.length<3)return collection;
+ const reverse=distance(raw.at(-1),a)<distance(raw[0],a),c=reverse?raw.slice().reverse():raw;
+ if(distance(c[0],a)>250)return collection;
+ // Find Daebang on this continuous corridor, not an unrelated nearby branch.
+ let at=-1,best=Infinity,along=0;
+ for(let i=1;i<c.length;i++){along+=distance(c[i-1],c[i]);if(along>1500)break;const d=distance(c[i],b);if(d<best){best=d;at=i;}}
+ if(at<1||at>=c.length-1||best>100)return collection;
+ const result=[a,b,...c.slice(at+1)];
+ if(reverse)result.reverse();
+ return {...collection,features:collection.features.map(x=>x===f?{...f,geometry:{...f.geometry,coordinates:result}}:x)};
+}
