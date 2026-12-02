@@ -41,7 +41,7 @@ async function sample(url,variant,round){
     const state=await page.evaluate(()=>{const m=window.__qaMap,app=document.getElementById('app');return {tab:app?.dataset?.tab,transit:app?.dataset?.djTransitExterior,center:m.getCenter(),zoom:m.getZoom(),style:m.isStyleLoaded(),tiles:m.areTilesLoaded?.(),layers:m.getStyle().layers.filter(l=>l.type==='symbol').map(l=>[l.id,m.getLayoutProperty(l.id,'visibility')||'visible'])};});
     console.log('MAP_GESTURE_READINESS_FAILURE',JSON.stringify({variant,round,site:site.name,...state}));throw error;
    }
-   const data=await page.evaluate(async({center,checkSharedScope,checkDistrictBuildings})=>{
+   const data=await page.evaluate(async({center,checkSharedScope,checkDistrictBuildings,engineSweepDuration})=>{
     const m=window.__qaMap,frames=[],writes={},restores=[],sweeps=[],settle=[],longTasks=[];
     let observer;try{observer=new PerformanceObserver(list=>{for(const entry of list.getEntries())longTasks.push({start:entry.startTime,duration:entry.duration});});observer.observe({entryTypes:['longtask']});}catch{}
     // Lock the matched DPR and wait for labels and buildings in the same
@@ -88,7 +88,7 @@ async function sample(url,variant,round){
       const before=m.getCenter(),beforeZoom=m.getZoom(),started=performance.now(),count=frames.length;
       last=started;rafLast=0;const rafStart=rafFrames.length;active=true;
       const done=new Promise(resolve=>m.once('moveend',resolve));
-      m.easeTo({center:target,zoom,pitch,bearing,duration:4500,essential:true,easing:t=>t});
+      m.easeTo({center:target,zoom,pitch,bearing,duration:engineSweepDuration,essential:true,easing:t=>t});
       await done;
       const ended=performance.now(),after=m.getCenter();
       active=false;
@@ -99,13 +99,35 @@ async function sample(url,variant,round){
      }
     }finally{active=false;cancelAnimationFrame(raf);m.off('render',frame);observer?.disconnect();for(const restore of restores.reverse())restore();}
     return {frames,rafFrames,writes,sweeps,settle,longTasks,icons,building,visibleLayers:visibleIds.length,ratio:m.getPixelRatio?.()??null};
-   },{...site,checkSharedScope:variant==='candidate'&&process.env.CHECK_SHARED_SCOPE==='true',checkDistrictBuildings:variant==='candidate'&&process.env.CHECK_DISTRICT_BUILDINGS==='true'});
+   },{...site,checkSharedScope:variant==='candidate'&&process.env.CHECK_SHARED_SCOPE==='true',checkDistrictBuildings:variant==='candidate'&&process.env.CHECK_DISTRICT_BUILDINGS==='true',engineSweepDuration:engine==='chromium'?12000:4500});
    if(variant==='candidate'&&process.env.CHECK_SHARED_SCOPE==='true'){
     console.log('DISTRICT_BUILDING_SCOPE',site.name,JSON.stringify(data.building));
     assert.equal(data.building.customDistance,process.env.CHECK_DISTRICT_BUILDINGS==='true','district building filter');
     assert.ok(data.building.rendered>0,'actual district buildings must remain rendered');
    }
    report.samples.push({variant,round,site:site.name,...data});
+   // Separate diagnostic phase: GL wrappers are never active during timing.
+   const work=await page.evaluate(async({center})=>{
+     const m=window.__qaMap,probe=window.__qaMakeWorkProbe?.();if(!probe)return null;
+     const results=[];
+     try{
+       for(const pitch of [0,45]){
+         m.jumpTo({center,zoom:17.8,pitch,bearing:0});
+         const deadline=performance.now()+60000;
+         while((m.isMoving()||!m.isStyleLoaded()||!m.areTilesLoaded())&&performance.now()<deadline)await new Promise(r=>setTimeout(r,500));
+         if(m.isMoving()||!m.isStyleLoaded()||!m.areTilesLoaded())throw Error('work probe scene not settled');
+         const layers=m.getStyle().layers.filter(l=>m.getLayoutProperty(l.id,'visibility')!=='none'&&(l.minzoom??0)<=m.getZoom()&&(l.maxzoom??24)>m.getZoom());
+         const groups={};for(const l of layers){const key=l.type;groups[key]=(groups[key]||0)+1;}
+         probe.reset();let frames=0;const frame=()=>frames++;m.on('render',frame);
+         const start=performance.now(),done=new Promise(r=>m.once('moveend',r));
+         m.easeTo({center:[center[0]+.0005,center[1]+.0002],zoom:17.8,pitch,bearing:0,duration:6000,essential:true,easing:t=>t});
+         try{await done;}finally{m.off('render',frame);}
+         results.push({pitch,frames,elapsed:performance.now()-start,groups,...probe.snapshot()});
+       }
+     }finally{probe.destroy();}return results;
+   },site);
+   report.samples.at(-1).work=work;
+   console.log('MAP_GESTURE_WORK',JSON.stringify({variant,round,site:site.name,work}));
    console.log('MAP_GESTURE_SAMPLE',JSON.stringify({variant,round,site:site.name,icons:data.icons,frames:data.frames.length,writes:data.writes,sweeps:data.sweeps,ratio:data.ratio}));
    assert.ok(data.icons>0,'actual visible POI/transport labels required');
    assert.ok(Math.abs(data.ratio-3)<.01,'matched DPR required');
