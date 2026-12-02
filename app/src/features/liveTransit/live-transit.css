@@ -52,3 +52,17 @@ html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-t
 /* Shared compact vehicle passenger card. */
 html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-train-row{grid-template-columns:75px minmax(0,1fr)!important;}
 html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-bus-follow{display:block!important;width:100%!important;min-height:40px!important;margin:0!important;padding:9px 12px!important;border:1px solid #bed8cc!important;border-radius:10px!important;background:#eaf4ef!important;color:#176b58!important;font:inherit!important;font-weight:700!important;}
+
+/* Fixed passenger card above the shared bottom dock, never over a vehicle. */
+#app .dj-live-vehicle-dock{position:fixed;z-index:2899;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));width:min(640px,calc(100% - 26px));box-sizing:border-box;padding:10px 13px;border:1px solid #c7d9d0;border-radius:18px;background:#fff;color:#203c33;box-shadow:0 4px 18px #163b3326;font-size:13px;line-height:1.35;pointer-events:auto}
+#app:not([data-tab="map"]) .dj-live-vehicle-dock{display:none}
+#app .dj-live-vehicle-dock .dj-live-train-head{display:flex;gap:7px;align-items:center;min-width:0}
+#app .dj-live-vehicle-dock .dj-live-train-badge{border-radius:7px;padding:3px 7px;font-weight:780;white-space:nowrap}
+#app .dj-live-vehicle-dock .dj-live-train-title{font-size:13px;margin:0;white-space:nowrap}
+#app .dj-live-vehicle-dock .dj-live-bus-follow{margin-left:auto;min-height:32px;padding:4px 8px;border:1px solid #bed8cc;border-radius:8px;background:#eaf4ef;color:#176b58;font:inherit;font-weight:700;white-space:nowrap}
+#app .dj-live-vehicle-dock .dj-live-dock-close{width:32px;height:32px;border:0;background:none;color:inherit;font-size:23px;line-height:1}
+#app .dj-live-vehicle-dock .dj-live-train-details{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:10px;margin:7px 0 0;padding:7px 0 0;border-top:1px solid #829b8e48}
+#app .dj-live-vehicle-dock .dj-live-train-row{min-width:0}
+#app .dj-live-vehicle-dock .dj-live-train-row :is(dt,dd){margin:0;min-width:0;overflow-wrap:anywhere}
+#app .dj-live-vehicle-dock .dj-live-train-row dt{font-size:11px;color:#526b60}
+#app .dj-live-vehicle-dock .dj-live-train-row dd{font-size:13px;font-weight:700}
