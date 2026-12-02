@@ -1,3 +1,4 @@
+import {kakaoSession} from './facility-kakao-session.mjs';
 import {normalizeFacilityName,normalizeFacilityCategory,facilityDisplayType,isUnavailableFacility,isFormerPoliceFacility,isUnverifiedPoliceFacility,isRepurposedPoliceFacility} from './facility-display-names.js';
 import {usableMapSelectionOffset} from './transport-selection-marker.js';
 import {markAiSurfaceDismissal} from './ai-surface-dismiss-guard.js';
@@ -297,30 +298,47 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   const controllerAI=new AbortController();
   if(!layerContent&&!policeNotice&&(!p.address||!p.phone||!p.website)){
     const kakaoSignal=controllerAI.signal;
-    // Capability check only; no provider quota consumed until a tap.
-    fetch('/api/facility-kakao',{signal:kakaoSignal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
-      if(!kakaoSignal.aborted&&data?.enabled)show(kakaoButton,true);
-    }).catch(()=>{});
+    const renderKakaoLink=url=>{
+      if(!/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(url||''))return;
+      const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='카카오맵 상세정보';kakaoResult.append(link);show(kakaoResult,true);
+    };
+    const renderKakaoFacts=place=>{
+      kakaoResult.replaceChildren();
+      const facts=document.createElement('div');facts.className='dj-place-meta';
+      if(place.address)row(facts,'주소',place.address);
+      if(place.phone)row(facts,'전화번호',place.phone);
+      kakaoResult.append(text('small','카카오맵 · 실시간 조회'),facts);
+      renderKakaoLink(place.url);show(kakaoButton,false);
+    };
+    let cachedLink='';
+    const cached=kakaoSession.get(p);
+    if(cached)renderKakaoFacts(cached);
+    else{
+      // Saved link lookup only; no provider request until a tap.
+      const params=new URLSearchParams({name:p.name,lng:String(p.lng),lat:String(p.lat)});
+      fetch('/api/facility-kakao?'+params,{signal:kakaoSignal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+        if(kakaoSignal.aborted||kakaoSession.get(p))return;
+        if(data?.link){cachedLink=data.link;kakaoResult.replaceChildren();renderKakaoLink(data.link);}
+        if(data?.enabled)show(kakaoButton,true);
+      }).catch(()=>{});
+    }
     kakaoButton.addEventListener('click',async()=>{
       if(kakaoButton.disabled||kakaoSignal.aborted)return;
+      const cached=kakaoSession.get(p);if(cached){renderKakaoFacts(cached);return;}
       kakaoButton.disabled=true;kakaoButton.textContent='조회 중…';
       try{
         const response=await fetch('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat}),signal:kakaoSignal,cache:'no-store'});
         const data=await response.json();if(kakaoSignal.aborted)return;
-        kakaoResult.replaceChildren();show(kakaoResult,true);
         if(!response.ok||!data.place){
-          kakaoResult.append(text('p',data.status==='not_found'?'일치하는 시설을 찾지 못했습니다.':'카카오맵 정보를 불러오지 못했습니다.'));
+          kakaoResult.replaceChildren(text('p',data.status==='not_found'?'일치하는 시설을 찾지 못했습니다.':'카카오맵 정보를 불러오지 못했습니다.'));show(kakaoResult,true);
+          if(cachedLink)renderKakaoLink(cachedLink);
           return;
         }
-        // Display only: never assign provider facts to p, AI, route or storage.
-        const facts=document.createElement('div');facts.className='dj-place-meta';
-        if(data.place.address)row(facts,'주소',data.place.address);
-        if(data.place.phone)row(facts,'전화번호',data.place.phone);
-        kakaoResult.append(text('small','카카오맵 · 실시간 조회'),facts);
-        const link=document.createElement('a');link.href=data.place.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='카카오맵 상세정보';kakaoResult.append(link);
-        show(kakaoButton,false);
-      }catch{if(!kakaoSignal.aborted){kakaoResult.replaceChildren(text('p','카카오맵 조회에 실패했습니다.'));show(kakaoResult,true);}}
-      finally{kakaoButton.textContent='카카오맵 시설정보 조회';}
+        // Provider facts remain in current page memory, never in p, AI or persistent storage.
+        if(document.visibilityState!=='hidden')kakaoSession.put(p,data.place);
+        renderKakaoFacts(data.place);
+      }catch{if(!kakaoSignal.aborted){kakaoResult.replaceChildren(text('p','카카오맵 조회에 실패했습니다.'));show(kakaoResult,true);if(cachedLink)renderKakaoLink(cachedLink);}}
+      finally{kakaoButton.disabled=false;kakaoButton.textContent='카카오맵 시설정보 조회';}
     });
   }
   popup=new maplibregl.Popup({offset:22,maxWidth:'min(520px, calc(100vw - 24px))',closeButton:false,anchor:'top',className:'dj-place-detail-popup'})
