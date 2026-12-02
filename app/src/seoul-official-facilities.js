@@ -1,3 +1,4 @@
+import {schoolFacilityRecords,mergeSchoolFacilities} from './education-layer.js';
 import {matchOfficialFacility, freshOfficialSource,officialCategory} from './official-facility-identity.mjs';
 import {closureFilter,rememberFacilityClosureEvidence} from './facility-closure-evidence.js';
 import {hasTransportPoiHit} from './poi-click-identity.js';
@@ -10,7 +11,7 @@ import {facilityPresentation,registerFacilityIcons,visibleFacilityFilter,install
 const SOURCE='dj-seoul-official-places';
 const POINTS='dj-seoul-official-points',NAMES='dj-seoul-official-names';
 const EMPTY={type:'FeatureCollection',features:[]};
-let searchableGeneralPlaces=[];
+let searchableGeneralPlaces=schoolFacilityRecords();
 export function officialFeatures(places,boundary){
  const seen=new Set(),features=[],accepted=new Map();
  for(const rawPlace of places||[]){
@@ -186,7 +187,8 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
    if(!active||map.isMoving?.()||!pendingPublish)return;
    const result=pendingPublish;pendingPublish=null;const boundary=getBoundary();if(!boundary)return;
    // GeoJSON normalization and boundary tests also wait until the gesture ends.
-   cache=officialFeatures(result.merged,boundary);searchableGeneralPlaces=result.merged.filter(p=>!isUnavailableFacility(p)&&insideBoundary([Number(p.lng),Number(p.lat)],boundary));restore();
+   const canonical=mergeSchoolFacilities(result.merged,(lng,lat)=>insideBoundary([lng,lat],boundary));
+   cache=officialFeatures(canonical,boundary);searchableGeneralPlaces=canonical.filter(p=>!isUnavailableFacility(p)&&insideBoundary([Number(p.lng),Number(p.lat)],boundary));restore();
    app?.dispatchEvent(new CustomEvent('dongjak:official-facilities-ready',{detail:cache.features.map(f=>({...f.properties,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}))}));lastBox=result.bbox;latest=Date.now();status(`${result.source} ${cache.features.length.toLocaleString()}곳 · ${result.partial?'일부 자료 조회 제한 · ':''}표시 정보는 현장 확인 필요`);
  }
  function schedulePublish(){clearTimeout(publishTimer);if(!active||map.isMoving?.()||!pendingPublish)return;publishTimer=setTimeout(flushPending,350);}
@@ -229,7 +231,7 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
        const byName=new Map(),byPhone=new Map();const phoneKey=p=>String(p.phone||'').replace(/\D/g,'');const keyFor=p=>String(normalizeFacilityRecord(p).name||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–’']/g,'');
        for(const p of merged){const k=keyFor(p);if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);const phone=phoneKey(p);if(phone.length>=9){if(!byPhone.has(phone))byPhone.set(phone,[]);byPhone.get(phone).push(p);}}
        const canonicalByCategory=new Map();for(const p of official.places){const category=officialCategory(p);if(!category||blocked.has(category)||!freshOfficialSource(p,official.sync))continue;if(!canonicalByCategory.has(category))canonicalByCategory.set(category,[]);canonicalByCategory.get(category).push(p);}
-       for(const p of osm){if(isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
+       for(const p of osm){if(p.category==='학교'||isClosed(p)||matchOfficialFacility(p,canonicalByCategory.get(officialCategory(p))||[]))continue;const k=keyFor(p),candidates=byName.get(k)||[];if(!ids.has(p.id)&&!candidates.some(q=>sameFacility(q,p))&&!(byPhone.get(phoneKey(p))||[]).some(q=>sameFacilityContact(q,p))){ids.add(p.id);merged.push(p);candidates.push(p);byName.set(k,candidates);}}
        if(osm.length)source=official.places.length?'서울시·OSM 시설':'OSM 공개지도 시설';
      }catch{osmFailed=true;}
      if(!merged.length&&osmFailed&&official.failed.length)throw new Error('facility sources unavailable');
@@ -247,6 +249,10 @@ export function installSeoulOfficialFacilities({map,maplibregl,getBoundary,canOp
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(refresh,900);}
  groups=installFacilityCategories(app,next=>{groups=next;restore();forceRefresh=true;schedule();});
+ // Static verified schools are available before any asynchronous facility request.
+ // Retain the same renderer and category controls through movement and network failure.
+ const initialBoundary=getBoundary();
+ if(initialBoundary){const schools=schoolFacilityRecords((lng,lat)=>insideBoundary([lng,lat],initialBoundary));cache=officialFeatures(schools,initialBoundary);searchableGeneralPlaces=schools;}
  restore();
  const themeObserver=app?new MutationObserver(restore):null;themeObserver?.observe(app,{attributes:true,attributeFilter:['data-theme']});
  const movementStart=()=>{clearTimeout(timer);clearTimeout(publishTimer);publishTimer=null;};
