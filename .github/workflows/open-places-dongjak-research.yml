@@ -141,7 +141,12 @@ jobs:
               if len(page)<1000:break
           else:raise RuntimeError('pagination bound exceeded')
           assert len(official)==expected and len(official)>1000 and query(sync_sql)==sync,'official snapshot changed or incomplete'
-          def norm(s):return re.sub(r'\s+','',unicodedata.normalize('NFKC',str(s or '')).lower()).strip()
+          def norm(s):return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',str(s or '')).lower(),flags=re.UNICODE)
+          def hangul(s):return bool(re.search('[가-힣]',str(s or '')))
+          def road_key(s):
+              # Exact road name and building number only; do not infer romanization.
+              m=re.search(r'([가-힣0-9]+(?:대로|로|길))\s+(\d+(?:-\d+)?)',unicodedata.normalize('NFKC',str(s or '')))
+              return (m.group(1),m.group(2)) if m else None
           def phone(s):
               n=re.sub(r'\D','',str(s or ''))
               if n.startswith('82'):n='0'+n[2:].lstrip('0')
@@ -158,9 +163,13 @@ jobs:
               return ''
           idx=collections.defaultdict(list)
           for b in official:idx[b.get('category')].append(b)
-          results=[]
+          results=[];diagnostics=collections.Counter()
+          phone_frequency=collections.Counter(phone(b.get('phone')) for b in official if phone(b.get('phone')))
           for a in rows:
-              c=cat(a['category']);matches=[];near=[]
+              c=cat(a['category']);matches=[];near=[];strong_review=[]
+              diagnostics['hangul_name']+=int(hangul(a['name']))
+              diagnostics['hangul_address']+=int(hangul(a['address']))
+              diagnostics['road_key_available']+=int(bool(road_key(a['address'])))
               names={norm(a['name'])}
               raw=json.loads(a.get('raw_names') or '{}') or {}
               if isinstance(raw,dict) and isinstance(raw.get('common'),dict):
@@ -172,11 +181,23 @@ jobs:
                   pa,pb=phone(a['phone']),phone(b.get('phone'))
                   aa,ab=address(a['address']),address(b.get('address'))
                   same_phone=bool(pa and pa==pb);same_addr=bool(aa and aa==ab)
-                  conflict=bool(pa and pb and pa!=pb) or bool(aa and ab and aa!=ab)
-                  if d<=35 and not conflict and ((same_name and (d<=15 or same_addr or same_phone)) or (same_phone and same_addr)):matches.append((b,d))
-                  elif same_name or same_phone or same_addr or d<=15:near.append((b,d))
-              status='unmapped_category' if not c else 'unique_candidate' if len(matches)==1 else 'ambiguous' if len(matches)>1 else 'nearby_review' if near else 'no_matching_official_candidate'
-              row={'overture_id':a['id'],'category':c,'status':status,'candidate_ids':';'.join(b['id'] for b,d in matches+near)}
+                  ar,br=road_key(a['address']),road_key(b.get('address'))
+                  road_match=bool(ar and ar==br)
+                  road_conflict=bool(ar and br and ar!=br)
+                  phone_conflict=bool(pa and pb and pa!=pb)
+                  unique_phone=same_phone and phone_frequency[pa]==1
+                  if same_phone:diagnostics['nearby_same_phone_pairs']+=1
+                  if same_name:diagnostics['nearby_same_name_pairs']+=1
+                  if road_match:diagnostics['nearby_same_road_pairs']+=1
+                  # Full raw address strings may differ by locality, floor and script.
+                  # Never use a shared street address or distance alone as identity.
+                  if d<=35 and not phone_conflict and not road_conflict and ((same_name and (d<=15 or same_addr or road_match or unique_phone)) or (unique_phone and same_addr)):
+                      matches.append((b,d))
+                  elif d<=35 and unique_phone and not road_conflict:
+                      strong_review.append((b,d))
+                  elif same_name or same_phone or same_addr or road_match or d<=15:near.append((b,d))
+              status='unmapped_category' if not c else 'unique_candidate' if len(matches)==1 else 'ambiguous' if len(matches)>1 else 'same_phone_review' if strong_review else 'nearby_review' if near else 'no_matching_official_candidate'
+              row={'overture_id':a['id'],'category':c,'status':status,'candidate_ids':';'.join(b['id'] for b,d in matches+strong_review+near)}
               if status=='unique_candidate':
                   b,d=matches[0]
                   row.update(official_id=b['id'],distance_m=round(d,2),phone_fill_candidate=int(bool(phone(a['phone']) and not phone(b.get('phone')))),website_fill_candidate=int(bool(a['website'] and not b.get('website'))))
@@ -185,7 +206,7 @@ jobs:
           for x in results:
               if x['status']=='unique_candidate' and multiple[x['official_id']]>1:
                   x['status']='ambiguous_many_to_one';x.pop('phone_fill_candidate',None);x.pop('website_fill_candidate',None)
-          stats={'official_rows':len(official),'overture_rows':len(rows),'counts':dict(collections.Counter(x['status'] for x in results)),'phone_fill_candidates':sum(x.get('phone_fill_candidate',0) for x in results),'website_fill_candidates':sum(x.get('website_fill_candidate',0) for x in results),'official_snapshot':sync,'notice':'Research candidates only; no DB writes.'}
+          stats={'official_rows':len(official),'overture_rows':len(rows),'counts':dict(collections.Counter(x['status'] for x in results)),'phone_fill_candidates':sum(x.get('phone_fill_candidate',0) for x in results),'website_fill_candidates':sum(x.get('website_fill_candidate',0) for x in results),'diagnostics':dict(diagnostics),'official_snapshot':sync,'notice':'Research candidates only; no DB writes.'}
           (out/'comparison-summary.json').write_text(json.dumps(stats,ensure_ascii=False,indent=2))
           with (out/'comparison-review.csv').open('w',encoding='utf-8-sig',newline='') as f:
               w=csv.DictWriter(f,fieldnames=['overture_id','category','status','candidate_ids','official_id','distance_m','phone_fill_candidate','website_fill_candidate']);w.writeheader();w.writerows(results)
