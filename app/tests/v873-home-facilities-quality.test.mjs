@@ -66,7 +66,7 @@ test('search falls back to cached general POIs only after live API failure',asyn
  try{
   globalThis.location={origin:'https://example.org'};
   globalThis.fetch=async()=>({ok:false});
-  const result=await queryOfficialPlaces('노량진');assert.deepEqual(result,[]);
+  const result=await queryOfficialPlaces('노량진');assert.equal(result.length,1);assert.equal(result[0].name,'서울노량진초등학교');assert.equal(result[0].category,'학교');
  }finally{globalThis.fetch=originalFetch;globalThis.location=originalLocation;}
 });
 
