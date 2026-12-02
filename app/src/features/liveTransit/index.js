@@ -4,12 +4,12 @@ import {metroToFeatures} from './normalize.js';
 import {segmentLearning,transitResumeCache} from '../../transit-segment-learning.mjs';
 import {learnMetroObservations} from './normalize.js';
 import {startupBusFeed,startupSnapshotFeed,transitSnapshotUrl} from './startup-feed.mjs';
-import {liveBusContext,decorateContextBus,liveObservationStore} from '../../transit-live-context.mjs';
+import {liveBusContext,decorateContextBus,resolveContextBus,liveObservationStore} from '../../transit-live-context.mjs';
 import {isMetroDailyQuota,isMixedMetroQuota,metroQuotaRetryMs,METRO_QUOTA_NOTICE} from './quota-state.js';
 /** MapLibre real-time vehicle overlay. Isolated GeoJSON sources and layers; no GPS permission. */
 import {payloadToCollection,LINE_COLORS} from './normalize.js';
 import {loadTrainAtlas} from './train-atlas.js';
-import {ensureNeutralBusImage,busMapIconProperties,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
+import {ensureNeutralBusImage,busMapIconProperties,busArtCategory,busArtColor,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
 import {createBusRouteCache,makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from '../../live-bus-motion.js';
 import {indexBusCells,busesInViewport} from '../../live-bus-stream.js';
 import {visibleBusRoadIndex,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
@@ -253,7 +253,9 @@ export function attachLiveTransitOverlay(map,opts={}){
     if(pendingBusRoutes.get(id)===b)return;
     pendingBusRoutes.set(id,b);
     void routeCache.load(b.routeId).then(loaded=>{
-      if(!loaded||!started||destroyed||!payload?.bus?.includes(b))return;
+      if(!loaded||!started||destroyed)return;
+      if(loaded.schedule)decorateContextBus({routeId:String(b.routeId),routeName:loaded.schedule.routeName,routeType:loaded.schedule.routeType});
+      if(!payload?.bus?.includes(b)){wakeRender();return;}
       const old=busMotions.get(id);if(old&&old.observedAt===at){const m=makeBusMotion(old,target,loaded,{...props,roadIndex},Date.now(),8000);const history=old.previousObservation;const baseline=history?{...old,...history,from:null,along:false,duration:0,prediction:null,roadPrediction:null,target:history.observedCoord}:old;busMotions.set(id,{...learnAndPredictBus(m,baseline,at,history?.observedAt??old.observedAt,id,b.observedAt),observedAt:at,route:loaded,previousObservation:history});}wakeRender();
     }).finally(()=>{if(pendingBusRoutes.get(id)===b)pendingBusRoutes.delete(id);});
   }
@@ -312,6 +314,10 @@ export function attachLiveTransitOverlay(map,opts={}){
         f.properties.tracked=f.properties.id===trackedBusId();
         if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];Object.assign(f.properties,busPassengerDetails(f.properties,route,motion,sampled));f.properties.etaMinutes=busEtaMinutes(f.properties,route,motion,sampled,coords,now,segmentLearning);}
         if(sampled?.estimated||motion?.match||road){f.properties.accuracy='map-matched';f.properties.accuracyText=sampled?.estimated?(motion?.prediction?.source==='learned-section'?'학습된 정류장 간 소요시간 기반 이동 추정':'이전 실측 GPS 기반 이동 추정 · 다음 정류장 이내'):'실측 GPS · 노선 및 도로 보정';}
+        if(!f.properties.planned){const route=routeCache.get(f.properties.routeId)||opts.busRoutes?.[String(f.properties.routeId)];const meta=resolveContextBus({routeId:f.properties.routeId,routeName:f.properties.name==='버스'?route?.schedule?.routeName:f.properties.name,routeType:f.properties.routeType||route?.schedule?.routeType});
+          if(meta.routeName&&meta.routeName!==f.properties.routeId)f.properties.name=meta.routeName;
+          if(meta.routeType)f.properties.routeType=meta.routeType;
+          f.properties.color=busArtColor(busArtCategory(f.properties.name,f.properties.routeType));}
         Object.assign(f.properties,busMapIconProperties(map,f.properties.name,f.properties.routeType,f.properties.headingKnown));
       }
       // Straight-line smoothing stays bus-only; metro coordinates are on the displayed track already.
