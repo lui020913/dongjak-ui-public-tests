@@ -33,7 +33,7 @@ jobs:
         run: |
           cat > gpu-qa.html <<'HTML'
           <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}#map{width:390px;height:844px}</style></head><body><div id="map"></div><script type="module">
-          import maplibregl from 'maplibre-gl';
+          import * as maplibregl from 'maplibre-gl';
           import 'maplibre-gl/dist/maplibre-gl.css';
           import {ensureTrainImages} from '/src/features/liveTransit/index.js';
           import {loadTrainAtlas} from '/src/features/liveTransit/train-atlas.js';
