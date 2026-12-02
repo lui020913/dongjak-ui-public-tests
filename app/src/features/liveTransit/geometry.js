@@ -80,6 +80,9 @@ const railGraphCache=new WeakMap();
 export function setDisplayedRailPaths(map,paths,quality){if(map&&paths instanceof Map){displayedRailByMap.set(map,paths);displayedRailQualityByMap.set(map,quality instanceof Map?quality:new Map());}}
 export function getDisplayedRailQuality(map){return displayedRailQualityByMap.get(map);}
 export function getDisplayedRailPaths(map){return displayedRailByMap.get(map);}
+const visualRailByMap=new WeakMap();
+export function setVisualRailPaths(map,paths){if(map&&paths instanceof Map)visualRailByMap.set(map,paths);}
+export function getVisualRailPaths(map){return visualRailByMap.get(map)??getDisplayedRailPaths(map);}
 function makeRailGraph(paths){
   if(railGraphCache.has(paths))return railGraphCache.get(paths);
   const nodes=[],edges=[],byKey=new Map(),plans=new Map(),snaps=new Map();
