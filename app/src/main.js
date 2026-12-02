@@ -868,7 +868,7 @@ function syncTiltWithBuildings() {
       map.setLayoutProperty(info.layerId,'visibility',desired);
     if(show && (Math.abs(opacity-(info.lastOpacity??-1))>0.045 || info.lastColor!==color)){
       map.setPaintProperty(info.layerId,'fill-extrusion-opacity',buildingZoomOpacityExpression(opacity));
-      map.setPaintProperty(info.layerId,'fill-extrusion-color',color);
+      if(info.lastColor!==color)map.setPaintProperty(info.layerId,'fill-extrusion-color',color);
       info.lastOpacity=opacity;info.lastColor=color;
     }
   }
