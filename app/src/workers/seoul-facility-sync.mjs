@@ -39,12 +39,31 @@ export async function syncFacilitySource(env,def){
    // Sequential paging respects upstream rate limits and Worker subrequest budgets.
    for(let start=1;start<=Math.max(1,total??1);start+=PAGE_SIZE){
      stage='fetch page '+start;
-     const page=await onePage(env.SEOUL_OPEN_API_KEY,def,start);
-     if(total===null)total=page.total;
-     if(total>100000||page.total!==total)throw new Error('서울시 API 전체 건수 변경 또는 제한 초과');
-     const expected=Math.max(0,Math.min(PAGE_SIZE,total-start+1));
-     if(page.rows.length!==expected)throw new Error('불완전한 서울시 API 페이지: '+start);
-     for(const row of page.rows){const id=String(row?.MGTNO??'').trim();if(!id||rawIds.has(id))throw new Error('인허가 식별자 누락 또는 중복: '+start);rawIds.add(id);}
+     let page;
+     // Retry a page without modifying the accumulated snapshot. A moving upstream
+     // dataset can overlap pages; accepting duplicates would hide missing licenses.
+     for(let attempt=1;attempt<=3;attempt++){
+       const candidate=await onePage(env.SEOUL_OPEN_API_KEY,def,start);
+       const candidateTotal=total??candidate.total;
+       if(candidateTotal>100000||candidate.total!==candidateTotal)throw new Error('서울시 API 전체 건수 변경 또는 제한 초과');
+       const expected=Math.max(0,Math.min(PAGE_SIZE,candidateTotal-start+1));
+       if(candidate.rows.length!==expected)throw new Error('불완전한 서울시 API 페이지: '+start);
+       const ids=new Set();let missing=0,within=0,overlap=0;
+       for(const row of candidate.rows){
+         const id=String(row?.MGTNO??'').trim();
+         if(!id){missing++;continue;}
+         if(ids.has(id))within++;
+         else if(rawIds.has(id))overlap++;
+         ids.add(id);
+       }
+       if(!missing&&!within&&!overlap){
+         page=candidate;total=candidateTotal;
+         for(const id of ids)rawIds.add(id);
+         break;
+       }
+       if(attempt===3)throw new Error('인허가 식별자 누락 또는 중복: '+start+' (missing='+missing+', within='+within+', overlap='+overlap+')');
+       await new Promise(resolve=>setTimeout(resolve,250*attempt));
+     }
      received+=page.rows.length;
      const unique=new Map();for(const raw of page.rows){const place=normalizeSeoulPlace(raw,def);if(place)unique.set(place.id,place);}
      stage='D1 stage page '+start;
