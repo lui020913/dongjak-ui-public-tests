@@ -58,7 +58,8 @@ test('mobile sheet has no artificial floating gap above its bottom tab bar',()=>
 });
 
 test('unified marker layers keep viewport edge checks up-to-date',()=>{
-  for(const file of ['src/education-layer.js','src/landmark-layer.js']){
+  assert.doesNotMatch(source('src/education-layer.js'),/new maplibregl\.Marker|map\.on\(/);
+  for(const file of ['src/landmark-layer.js']){
     const src=source(file);
     assert.match(src,/el\.style\.visibility='hidden'/);
     assert.match(src,/map\.on\('move',onMove\)/);
