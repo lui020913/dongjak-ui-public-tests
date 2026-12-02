@@ -52,12 +52,11 @@ export function topViewBusArt(category,label='',known=true,doc=globalThis.docume
  rr(13,top,58,bottom-top,13,body,'rgba(23,38,45,.38)');
  rr(20,top+8,44,bottom-top-16,9,body,'rgba(0,0,0,.12)');
  for(let y=top+27;y<bottom-24;y+=19){rr(15,y,5,14,1.5,glass);rr(64,y,5,14,1.5,glass);}
- // The unknown-heading version has matching end caps instead of implying travel direction.
- const end=(y)=>rr(19,y,46,12,4,glass);
- end(top+10);if(known){
-  rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
-  rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
- }else end(bottom-22);
+ // Same asymmetric body for every heading state; only the external light beam changes.
+ rr(19,top+10,46,12,4,glass);
+ rr(29,bottom-20,26,5,2,glass);
+ rr(19,top+3,10,3,1.5,'#fff');rr(55,top+3,10,3,1.5,'#fff');
+ rr(22,bottom-7,7,3,1.5,'#9d2929');rr(55,bottom-7,7,3,1.5,'#9d2929');
  // Unobstructed roof: the route number occupies the body length.
  if(label){const available=bottom-top-48;g.save?.();g.translate?.(42,(top+bottom)/2);g.rotate?.(flipLabel?-Math.PI/2:Math.PI/2);
   g.font='bold 44px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';
@@ -86,7 +85,7 @@ export function withBusHeadlights(sprite,category,known=true){
 }
 export function busMapIconProperties(map,route,type='',known=false){
  const category=busArtCategory(route,type),label=busRouteRoofLabel(route);
- const prefix='dj-live-topbus-v4-'+category+'-'+(known?'headed':'neutral');
+ const prefix='dj-live-topbus-v5-'+category+'-'+(known?'headed':'neutral');
  const register=(id,text)=>{try{if(map.hasImage?.(id))return id;const art=topViewBusArt(category,text,known);if(!art||!map.addImage)return NEUTRAL_BUS_IMAGE;map.addImage(id,withBusHeadlights(art,category,known),{pixelRatio:4});return id;}catch{return NEUTRAL_BUS_IMAGE;}};
  const busIcon=register(label?prefix+'-'+encodeURIComponent(label):prefix,label);
  return {busIcon,busIconSmall:busIcon};
