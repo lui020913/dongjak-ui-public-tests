@@ -22,5 +22,5 @@ test('rail display bridge retains verified vertices and stays within a short loc
 test('facility details hide missing fields and only show substantive AI results',()=>{
  const s=readFileSync(new URL('../src/place-details.js',import.meta.url),'utf8');
  assert.doesNotMatch(s,/조회 지연|등록된 전화번호 없음|AI 설명 내용이 없습니다/);
- assert.match(s,/show\(phoneRow,Boolean\(p.phone\)\)/);assert.match(s,/hasInsightEvidence\(\)/);assert.match(s,/show\(aiSection,true\)/);
+ assert.match(s,/phone=p\.phone\|\|liveFacts\?\.phone\|\|''/);assert.match(s,/show\(phoneRow,Boolean\(phone\)\)/);assert.match(s,/show\(addressRow,Boolean\(address\)\)/);assert.doesNotMatch(s,/카카오맵 시설정보 조회/);assert.match(s,/hasInsightEvidence\(\)/);assert.match(s,/show\(aiSection,true\)/);
 });
