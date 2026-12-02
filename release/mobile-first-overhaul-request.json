@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.338",
+  "application_version": "9.2.339",
   "public_work_branch": "main",
-  "purpose": "Deploy validated PR #727 bus lane and direction, passenger next-stop and ETA fallback, and Kakao facility detail display. Full source CI and phone aggregate passed; retain PR #731 performance improvements, existing protected Production verification and guarded rollback. Actual 5517 and postal facility live verification remains required.",
-  "attempt": 591,
+  "purpose": "Deploy merged PR #733 (8a311ab9): fresh official facility identity matching and conservative duplicate suppression, full source CI and mobile overlay / picker regression passed. Preserve map layer ordering and existing parallel direct Production verification with guarded rollback. Seoul sync Worker release is separate; new bulk imports remain unapproved.",
+  "attempt": 592,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
