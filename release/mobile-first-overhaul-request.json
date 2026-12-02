@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.335",
+  "application_version": "9.2.336",
   "public_work_branch": "main",
-  "purpose": "Release merged PR #725 conservative nearby category-aware clinic and postal registered name variants; preserve exact-match safeguards, shared quota and one provider call. Full CI 46805211367 (38/38 jobs), protected compatibility passed. Verify real affected facilities separately.",
-  "attempt": 588,
+  "purpose": "Deploy integrated PR #726 gesture work reductions, common planned vehicle cadence, opt-in device gesture FPS measurement; all integrated CI passed. Retain facility changes, direct Production verification and guarded rollback. 45 FPS is not yet confirmed.",
+  "attempt": 589,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
