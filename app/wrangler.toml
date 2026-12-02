@@ -10,6 +10,11 @@ mode = "off"
 compatibility_date = "2026-11-06"
 compatibility_flags = [ "allow_custom_ports" ]
 
+# Explicit production variable: Wrangler is the deployment configuration source.
+# Never enable this in Preview or expose the REST key in this file.
+[env.production.vars]
+KAKAO_LOCAL_LIVE_ENABLED = "1"
+
 [env.production.placement]
 [env.production.ai]
 binding = "AI"
