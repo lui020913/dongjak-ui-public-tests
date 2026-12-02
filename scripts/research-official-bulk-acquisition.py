@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from html.parser import HTMLParser
 
 BASE = "https://www.data.go.kr"
 SCHOOLZONE = "https://schoolzone.emac.kr/publicData/publicDataList.do"
@@ -32,11 +33,11 @@ class OfficialOnly(urllib.request.HTTPRedirectHandler):
 
 OPENER = urllib.request.build_opener(OfficialOnly(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-def fetch(url, referer=BASE + "/"):
+def fetch(url, referer=BASE + "/", form=None):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname not in HOSTS:
         raise ValueError("unapproved origin")
-    req = urllib.request.Request(url, headers={"User-Agent": "Dongjak-public-data-research/1.0", "Referer": referer})
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None, headers={"User-Agent": "Dongjak-public-data-research/1.0", "Referer": referer, "Accept": "*/*"})
     with OPENER.open(req, timeout=60) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
@@ -103,11 +104,21 @@ def portal_file_links(raw, dataset, page, fetcher=fetch):
     doc = html.unescape(raw.decode("utf-8", errors="replace"))
     ids = re.findall(r"""fn_fileDataDown\s*\(\s*['"]?(\d+)['"]?\s*,\s*['"](uddi:[0-9a-f-]+)['"]""", doc, re.I)
     # Exact dataset from its own published button, no guessed identifiers.
-    ids = list(dict.fromkeys(detail for pk, detail in ids if pk == dataset))[:3]
+    class DetailInput(HTMLParser):
+        key = None
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            if tag == "input" and (values.get("name") == "publicDataDetailPk" or values.get("id") == "publicDataDetailPk"):
+                candidate = values.get("value", "")
+                if re.fullmatch(r"uddi:[0-9a-f-]+", candidate, re.I):
+                    self.key = candidate
+    parser = DetailInput()
+    parser.feed(doc)
+    ids = list(dict.fromkeys([detail for pk, detail in ids if pk == dataset] + ([parser.key] if parser.key else [])))[:3]
     urls = []
     for detail in ids:
-        query = urllib.parse.urlencode({"publicDataPk": dataset, "publicDataDetailPk": detail, "fileDetailSn": "1"})
-        meta = json.loads(fetcher(BASE + "/tcs/dss/selectFileDataDownload.do?" + query, page))
+        form = {"publicDataPk": dataset, "publicDataDetailPk": detail, "fileDetailSn": "1", "publicDataTyCode": "PR0051"}
+        meta = json.loads(fetcher(BASE + "/tcs/dss/selectFileDataDownload.do", page, form))
         def walk(node):
             if isinstance(node, dict):
                 aid = node.get("atchFileId")
@@ -122,6 +133,38 @@ def portal_file_links(raw, dataset, page, fetcher=fetch):
                     yield from walk(item)
         urls.extend(walk(meta))
     return list(dict.fromkeys(urls))[:3]
+
+def standard_school_csv(dataset, page, fetcher=fetch):
+    meta = json.loads(fetcher(BASE + "/download/columList.json?" + urllib.parse.urlencode({"pk": dataset, "ext": "CSV"}), page))
+    codes = meta["tableVO"]["colNmList"]
+    names = {column["columCode"]: column["columNm"] for column in meta["columList"]}
+    total = int(meta["totalCount"])
+    table = meta["tableVO"]["svcTableNm"]
+    if not 1000 <= total <= 30000 or not re.fullmatch(r"[A-Za-z0-9_]+", table) or not isinstance(codes, list) or len(codes) > 100:
+        raise ValueError("unexpected school standard table metadata")
+    columns = [names[code] for code in codes]
+    if not set(SOURCES["school"][2]).issubset(columns):
+        raise ValueError("school standard schema mismatch")
+    sink = io.StringIO()
+    writer = csv.writer(sink)
+    writer.writerow(columns)
+    seen = set()
+    id_code = codes[columns.index("학교ID")]
+    per_page = 2000
+    for n in range(1, (total + per_page - 1) // per_page + 1):
+        params = {"publicDataPk": dataset, "totalCount": total, "svcTableNm": table, "perPage": per_page, "page": n, "colNmList": codes}
+        rows = json.loads(fetcher(BASE + "/download/standard.json?" + urllib.parse.urlencode(params, doseq=True), page))
+        if not isinstance(rows, list) or len(rows) != min(per_page, total - (n - 1) * per_page):
+            raise ValueError("school standard page length mismatch")
+        for row in rows:
+            key = str(row.get(id_code) or "").strip()
+            if not key or key in seen:
+                raise ValueError("missing or duplicate school identity")
+            seen.add(key)
+            writer.writerow([row.get(code) for code in codes])
+    if len(seen) != total:
+        raise ValueError("school standard count mismatch")
+    return sink.getvalue().encode("utf-8-sig")
 
 def direct_downloads(raw, page_url):
     # Only explicitly linked public files on approved official origins.
@@ -154,7 +197,7 @@ def run(output):
         page = f"{BASE}/data/{dataset}/{family}.do"
         result = {"dataset": dataset, "catalog": page, "status": "blocked", "errors": []}
         report["sources"][kind] = result
-        urls = [f"{BASE}/download/{dataset}/standard.do?dataType=csv"] if family == "standard" else []
+        urls = [BASE + "/download/standard.json"] if family == "standard" else []
         try:
             raw_page = fetch(page)
             result["catalog_metadata"] = metadata(raw_page)
@@ -175,7 +218,7 @@ def run(output):
                 result["errors"].append("schoolzone: " + type(exc).__name__)
         for url in dict.fromkeys(urls):
             try:
-                raw = fetch(url, SCHOOLZONE if urllib.parse.urlsplit(url).hostname == "schoolzone.emac.kr" else page)
+                raw = standard_school_csv(dataset, page) if family == "standard" and url == BASE + "/download/standard.json" else fetch(url, SCHOOLZONE if urllib.parse.urlsplit(url).hostname == "schoolzone.emac.kr" else page)
                 rows = parse_csv(raw, required)
                 # A complete nationwide source should contain many more than the local district.
                 if len(rows) < 1000:
@@ -222,8 +265,8 @@ def selftest():
     assert discover(b'<html>no file</html>') == []
     stub = b"""fn_fileDataDown('15070368','uddi:12345678-abcd')"""
     expected = BASE + "/cmm/cmm/fileDownload.do?atchFileId=FILE_123&fileDetailSn=1"
-    assert portal_file_links(stub, "15070368", BASE, lambda url, ref: b'{"result":{"atchFileId":"FILE_123","fileDetailSn":1}}') == [expected]
-    assert portal_file_links(stub, "15051059", BASE, lambda url, ref: None) == []
+    assert portal_file_links(stub, "15070368", BASE, lambda url, ref, form: b'{"result":{"atchFileId":"FILE_123","fileDetailSn":1}}') == [expected]
+    assert portal_file_links(stub, "15051059", BASE, lambda url, ref, form: None) == []
     print("official bulk acquisition fixtures passed")
 
 if __name__ == "__main__":
