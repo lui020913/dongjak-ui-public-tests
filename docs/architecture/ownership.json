@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "updated": "2026-12-02",
+  "scope": "Repository runtime and release; statuses are evidence of identified owners, not claims of full migration.",
+  "domains": [
+    {
+      "domain": "design.tokens.components.layout",
+      "status": "transitional",
+      "owners": [
+        "app/src/mobile-ui/current.css",
+        "app/src/mobile-next.css",
+        "app/src/layout-core.css",
+        "app/src/style.css"
+      ],
+      "rule": "Audit effective cascade and build injection; migrate to canonical declarations, remove superseded rules, keep approved visual appearance."
+    },
+    {
+      "domain": "navigation.tabs.sheets.input.motion",
+      "status": "transitional",
+      "owners": [
+        "app/src/mobile-ui/index.js",
+        "app/src/mobile-window-motion.js",
+        "app/src/mobile-header-input.js",
+        "app/src/bottom-tab-navigation.js"
+      ],
+      "rule": "One state and transition owner per surface; trace subscriptions and cleanup; no second window controller."
+    },
+    {
+      "domain": "map.facilities",
+      "status": "transitional",
+      "owners": [
+        "app/src/civic-facility-layer.js",
+        "app/src/seoul-official-facilities.js",
+        "app/src/v912-poi-presentation.js",
+        "app/src/education-layer.js",
+        "app/src/featured-place-labels.js"
+      ],
+      "rule": "One entity identity; preserve category/priority; share native sprite and renderer; retire education DOM path."
+    },
+    {
+      "domain": "map.transit",
+      "status": "transitional",
+      "owners": [
+        "app/src/transport-map.js",
+        "app/src/features/liveTransit/index.js"
+      ],
+      "rule": "Trace display, state, cache and animation ownership before merging; preserve route direction, motion and API fallback."
+    },
+    {
+      "domain": "map.geometry.building",
+      "status": "transitional",
+      "owners": [
+        "app/src/main.js",
+        "app/src/progressive-building-stream.mjs",
+        "app/src/building-coverage.js"
+      ],
+      "rule": "No double materialization, one coverage/stream ownership, preserve geometry and layer priority."
+    },
+    {
+      "domain": "facility.identity.source",
+      "status": "transitional",
+      "owners": [
+        "app/src/official-facility-identity.mjs",
+        "app/src/facility-display-names.js",
+        "app/src/verified-place-directory.js",
+        "app/src/workers/seoul-facility-sync.mjs"
+      ],
+      "rule": "Stable identity prior to publication; provenance and freshness, no false closure."
+    },
+    {
+      "domain": "api.cache.events.lifecycle",
+      "status": "unknown",
+      "owners": [],
+      "rule": "Inventory active requests, abort, timer, listener and RAF cleanup; assign owner per resource; avoid universal manager."
+    },
+    {
+      "domain": "release.build.injection",
+      "status": "transitional",
+      "owners": [
+        ".github/workflows/public-app-pr.yml",
+        ".github/workflows/mobile-first-overhaul-preview.yml",
+        "scripts/build-mobile-first-overhaul.sh"
+      ],
+      "rule": "No silent legacy reinjection; immutable artifacts; direct Production skip Preview."
+    }
+  ]
+}
