@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createBusRoadIndex,busLaneDisplayPoint} from '../src/bus-roadside-placement.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {createBusRoadIndex,matchBusDisplayRoad,busLaneDisplayPoint} from '../src/bus-roadside-placement.mjs';
 const road=(cls,coords,properties={})=>({properties:{class:cls,...properties},geometry:{type:'LineString',coordinates:coords}});
 test('bus markers move to the same roadside without mutating official stops or merging opposite sides',()=>{const idx=createBusRoadIndex([road('primary',[[126.94,37.5],[126.96,37.5]])]);const a={lng:126.95,lat:37.5002},b={lng:126.95,lat:37.4998};const p=idx.place(a),q=idx.place(b);assert.ok(p[1]>37.5&&p[1]<37.50007);assert.ok(q[1]<37.5&&q[1]>37.49993);assert.deepEqual(a,{lng:126.95,lat:37.5002});assert.deepEqual(b,{lng:126.95,lat:37.4998});});
 test('only eligible nearby road geometry matches; median remains near centre',()=>{const idx=createBusRoadIndex([road('primary',[[126.94,37.5],[126.96,37.5]]),road('rail',[[126.94,37.501],[126.96,37.501]]),road('primary',[[126.94,37.502],[126.96,37.502]],{brunnel:'tunnel'})]);assert.equal(idx.size,1);assert.deepEqual(idx.place({lng:126.95,lat:37.501}),[126.95,37.501]);assert.ok(idx.place({lng:126.95,lat:37.5002,median:true})[1]<37.50002);});
@@ -19,4 +19,14 @@ test('right-hand bus display offset is directional and never double shifts one-w
  const oneWay=createBusRoadIndex([road('primary',coords,{oneway:'yes'})]);
  assert.deepEqual(busLaneDisplayPoint(off,90,true,oneWay),p);
  assert.deepEqual(busLaneDisplayPoint(off,270,true,oneWay),off);
+});
+
+
+test('live bus GPS is snapped to a nearby road even when its official route match already exists',()=>{
+ const index=createBusRoadIndex([road('primary',[[126.94,37.5],[126.96,37.5]])]);
+ const gps=[126.95,37.50008];
+ const matched=matchBusDisplayRoad(index,gps,null);
+ assert.ok(matched);assert.ok(Math.abs(matched.point[1]-37.5)<1e-7);
+ const adjacent=[126.95,37.5002];
+ assert.equal(matchBusDisplayRoad(index,adjacent,null),null);
 });

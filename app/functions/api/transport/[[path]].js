@@ -1,4 +1,4 @@
-import {sharedDatabaseScope,reserveLiveCall,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
+import {sharedDatabaseScope,reserveLiveCall,blockLiveCalls,dailyLiveLimit} from '../../../server/shared-transit-learning.mjs';
 import {normalizeBusServiceKey as normalizeSharedBusServiceKey} from '../../../src/bus-service-key.js';
 /**
  * Cloudflare Pages Functions - transport API for deployed website.
@@ -321,7 +321,7 @@ export async function onRequestGet({request,env}){
     const routeKey=normalizeBusServiceKey(env.SEOUL_BUS_ROUTE_SERVICE_KEY)||busKey;
     if(!routeKey)return fail('버스 노선 API 인증키가 설정되지 않았습니다.',503,'MISSING_BUS_KEY');
     const db=env.TRANSIT_SHARED_DB||env.SEOUL_FACILITIES_DB;
-    const guarded=async (...args)=>{if(db&&!await reserveLiveCall(db,'bus',dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT)))throw Error('LIVE_DAILY_BUDGET');return fetch(...args);};
+    const guarded=async (...args)=>{if(db&&!await reserveLiveCall(db,'bus',dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT,30000)))throw Error('LIVE_DAILY_BUDGET');const response=await fetch(...args);if(db&&response.status===429)await blockLiveCalls(db,'bus',dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT,30000));return response;};
     const load=async()=>{const [result,routeStops,schedule]=await Promise.all([fetchBusRouteGeometry(routeKey,id,{fetcher:guarded}),fetchBusRouteStops(routeKey,id,{fetcher:guarded}),db?fetchBusRouteSchedule(routeKey,id,{fetcher:guarded}):null]);return {...result,routeId:id,stops:routeStops,schedule,source:'서울시 노선정보조회 서비스'};};
     let result;
     try{result=db?await sharedDatabaseScope(db,'bus-geometry',id,3600,load,v=>!v.code&&Array.isArray(v.coordinates)):await load();}catch{return fail('저장된 노선정보 또는 API 호출 예산을 확인할 수 없습니다.',503,'ROUTE_PATH_UPSTREAM');}

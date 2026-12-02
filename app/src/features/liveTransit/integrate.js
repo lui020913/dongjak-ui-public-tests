@@ -53,7 +53,13 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
   const stopFollowing=e=>{if(e?.originalEvent&&active){active.follow=false;active.syncFollow();}};
   for(const event of ['dragstart','zoomstart','rotatestart','pitchstart'])map.on?.(event,stopFollowing);
   const notify=item=>map.fire?.('dongjak:bus-selection-change',item?{id:item.id,selectedRoute:item.selectedRoute}:{id:null});
-  const close=()=>{const item=active;active=null;item?.root.remove();if(item)notify(null);};
+  const setDockPriority=on=>{
+    const app=doc.getElementById?.('app');
+    if(!app)return;
+    if(on)app.dataset.djLiveVehicleDockOpen='true';
+    else delete app.dataset.djLiveVehicleDockOpen;
+  };
+  const close=()=>{const item=active;active=null;item?.root.remove();setDockPriority(false);if(item)notify(null);};
   function open(info){
     close();
     if(!info||!Array.isArray(info.coordinates))return;
@@ -84,6 +90,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
     item.syncFollow=()=>{safeText(follow,item.follow?'따라가기 해제':'위치 따라가기');follow.setAttribute('aria-pressed',String(item.follow));};
     follow.addEventListener('click',()=>{if(active!==item)return;item.follow=!item.follow;item.syncFollow();if(item.follow){map.stop?.();map.jumpTo?.({center:item.lastPosition.split(',').map(Number)});}});
     item.syncFollow();active=item;
+    setDockPriority(true);
     positionDock();notify(item);
   }
   function render(collection,selectedRoute=false){

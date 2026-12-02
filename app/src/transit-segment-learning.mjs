@@ -77,7 +77,7 @@ export function observeMetroSegment(model,id,observation){
 
 // One latest provider snapshot per mode. No predicted coordinates or user location.
 // Strict short age limit, row cap, and serialized size cap prevent cache growth.
-export const MAX_RESUME_ROWS=128,MAX_RESUME_BYTES=65536,RESUME_AGE_MS={bus:45000,metro:60000};
+export const MAX_RESUME_ROWS=128,MAX_RESUME_BYTES=65536,RESUME_AGE_MS={bus:150000,metro:60000};
 export function createTransitResumeCache({storage,now=Date.now}={}){
  const key=mode=>'dj-transit-resume-v1:'+mode;
  const valid=(mode,row)=>{const at=Date.parse(row?.observedAt||'');return Boolean(row?.id)&&Number.isFinite(at)&&at<=now()+10000&&now()-at<=RESUME_AGE_MS[mode]&&(mode==='bus'?Boolean(row.routeId)&&Number.isFinite(row.longitude)&&Number.isFinite(row.latitude):Boolean(row.line&&row.station&&row.trainNo));};

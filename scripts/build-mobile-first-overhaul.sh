@@ -3,6 +3,13 @@ set -euo pipefail
 REQUEST="$GITHUB_WORKSPACE/release/mobile-first-overhaul-request.json"
 SOURCE_SHA="$GITHUB_SHA"
 APP_VERSION="$(jq -er '.application_version' "$REQUEST")"
+RELEASE_MODE="$(jq -er '.release_mode // "protected"' "$REQUEST")"
+SKIP_PRE_RELEASE_QA="$(jq -r '.skip_pre_release_qa // false' "$REQUEST")"
+case "$RELEASE_MODE" in protected|direct_visual) ;; *) echo "Unsupported release mode: $RELEASE_MODE"; exit 1;; esac
+case "$SKIP_PRE_RELEASE_QA" in true|false) ;; *) echo "skip_pre_release_qa must be boolean"; exit 1;; esac
+if [ "$SKIP_PRE_RELEASE_QA" = true ] && [ "$RELEASE_MODE" != direct_visual ]; then
+  echo "skip_pre_release_qa requires direct_visual mode"; exit 1
+fi
 test "$(jq -er '.source' "$REQUEST")" = "public-app"
 test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$SOURCE_SHA"
 test -n "$VITE_SUPABASE_URL"
@@ -22,22 +29,26 @@ grep -Fq "public-ui-mobile-surface-coordinator.js" src/main.js
 node "$GITHUB_WORKSPACE/scripts/apply-mobile-only-gate.mjs" "$work"
 echo "CHECKPOINT: mobile-only visual gate applied"
 node "$GITHUB_WORKSPACE/scripts/apply-mobile-17-followup.mjs" "$work"
-node --check src/mobile-17-followup.js
 node "$GITHUB_WORKSPACE/scripts/apply-mobile-next.mjs" "$work"
-node --check src/mobile-next.js
-node --check src/main.js
-node --check src/workers/dongjak-walk-worker.mjs
-node --check src/lib/dongjakWalkSlopeRouter.mjs
-test -s tests/mobile-next-build.test.mjs
-test -s tests/mobile-followup-build.test.mjs
-git diff --check
-echo "CHECKPOINT: whitespace check passed"
-expected_changes="$(printf '%s\n' index.html | LC_ALL=C sort)"
-actual_changes="$(git diff --name-only | LC_ALL=C sort)"
-echo "Expected changed files: $expected_changes"
-echo "Actual changed files: $actual_changes"
-if [ "$actual_changes" != "$expected_changes" ]; then echo "::error::Unexpected source change list"; exit 1; fi
-echo "CHECKPOINT: changed-file allowlist passed"
+if [ "$SKIP_PRE_RELEASE_QA" != true ]; then
+  node --check src/mobile-17-followup.js
+  node --check src/mobile-next.js
+  node --check src/main.js
+  node --check src/workers/dongjak-walk-worker.mjs
+  node --check src/lib/dongjakWalkSlopeRouter.mjs
+  test -s tests/mobile-next-build.test.mjs
+  test -s tests/mobile-followup-build.test.mjs
+  git diff --check
+  echo "CHECKPOINT: whitespace check passed"
+  expected_changes="$(printf '%s\n' index.html | LC_ALL=C sort)"
+  actual_changes="$(git diff --name-only | LC_ALL=C sort)"
+  echo "Expected changed files: $expected_changes"
+  echo "Actual changed files: $actual_changes"
+  if [ "$actual_changes" != "$expected_changes" ]; then echo "::error::Unexpected source change list"; exit 1; fi
+  echo "CHECKPOINT: changed-file allowlist passed"
+else
+  echo "::warning::Owner requested direct Production; pre-release source QA checks skipped."
+fi
 # The public app snapshot is still 8.26.1. Reconstruct the released
 # 9.0.0 entry before issuing the new patch, rather than mislabelling it 8.26.2.
 # Historical 8.26.1 -> current-version replay calls bump ~100 times.
@@ -214,6 +225,8 @@ run_private(){
   fi
   rm -f "$log"
 }
+run_private "Dependency installation" npm ci --no-audit --no-fund --prefer-offline
+if [ "$SKIP_PRE_RELEASE_QA" != true ]; then
 # Isolated app archive intentionally excludes repository-level research scripts.
 # Mount a READ-ONLY SOURCE QA mirror outside the distributable app tree so
 # reproducibility tests still validate all published GIS outputs (never skip).
@@ -246,7 +259,6 @@ const byId=new Map(factor.scores.map(s=>[s.id,s.score]));
 if(Math.abs(byId.get('278148191_3')-73.0)>1e-9||Math.abs(byId.get('278024801_2')-67.9)>1e-9)throw Error('Representative high-risk scores failed release preflight');
 console.log('CHECKPOINT: Sangdo1 clipped 50:50 high-risk-red GIS scope and PRI factor validated');
 CHECK_POLICY_GAP
-run_private "Dependency installation" npm ci --no-audit --no-fund --prefer-offline
 if "${safe[@]}" node "$GITHUB_WORKSPACE/scripts/run-mobile-regressions.mjs" "$work" >"$log" 2>&1; then
   node "$GITHUB_WORKSPACE/scripts/private-test-fingerprint.mjs" "$log"
   echo "Mobile/shared Node regression suite passed"
@@ -258,6 +270,9 @@ else
 fi
 rm -f "$log"
 run_private "Public edition history and deployment-channel tests" node --test tests/release-editions.test.mjs
+else
+  echo "::warning::Pre-release GIS and application regression suites skipped by explicit owner request."
+fi
 run_private "Application build" npm run build
 run_private "Release consistency" npm run check:release
 test -s dist/index.html
@@ -273,4 +288,8 @@ echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
 echo "public_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 echo "css_sha=$CSS_SHA" >> "$GITHUB_OUTPUT"
 rm -rf "$RUNNER_TEMP/public-application" "$RUNNER_TEMP/private-build.log"
-echo "Public app source tested at exact commit; encrypted artifact created."
+if [ "$SKIP_PRE_RELEASE_QA" = true ]; then
+  echo "Direct Production artifact built from exact source; pre-release QA was explicitly skipped; encrypted artifact created."
+else
+  echo "Public app source tested at exact commit; encrypted artifact created."
+fi

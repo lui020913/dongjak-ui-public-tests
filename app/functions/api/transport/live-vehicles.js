@@ -1,5 +1,6 @@
 import {mergeBusRouteMetadata,publicBusRouteName} from '../../../src/bus-route-identity.mjs';
 import {sharedDatabaseScope,readSharedProfiles,readRecentTransit,reserveLiveCall,blockLiveCalls,dailyLiveLimit,liveBudgetExhausted,readBusPlanRoutes} from '../../../server/shared-transit-learning.mjs';
+import {toSeoulPoint} from '../../../server/topis-road-incidents.mjs';
 /** Seoul live vehicles — Cloudflare Pages GET /api/transport/live-vehicles.
  * No public credentials, no simulated data and no dependency on existing arrival handlers.
  * Seoul metro: realtimePosition; Seoul bus: getBusPosByRtid.
@@ -63,7 +64,13 @@ export function parseBusResponse(xml,routeId,now=new Date(),routeName=''){
     (Array.isArray(rows)?rows:rows?[rows]:[]);
   return blocks.map(block=>{
     const field=key=>typeof block==='string'?xmlTag(block,key):String(block?.[key]??'');
-    const lng=Number(field('gpsX')||field('posX')||field('longitude')),lat=Number(field('gpsY')||field('posY')||field('latitude'));
+    const directLng=Number(field('gpsX')||field('gpsx')||field('longitude')||field('x'));
+    const directLat=Number(field('gpsY')||field('gpsy')||field('latitude')||field('y'));
+    const projectedX=Number(field('posX')||field('posx')||field('tmX')||field('tmx'));
+    const projectedY=Number(field('posY')||field('posy')||field('tmY')||field('tmy'));
+    const direct=xy(directLng,directLat)?[directLng,directLat]:null;
+    const converted=direct||toSeoulPoint(projectedX,projectedY);
+    const lng=converted?.[0]??NaN,lat=converted?.[1]??NaN;
     const id=field('vehId')||field('plainNo');
     return {id:id?`bus:${id}`:'',routeId:String(field('routeId')||field('busRouteId')||routeId),routeName:field('rtNm')||field('busRouteNm')||routeName||String(routeId),
       ...(field('routeType')||field('busRouteType')?{routeType:field('routeType')||field('busRouteType')}:{}),vehicleNumber:field('plainNo'),longitude:lng,latitude:lat,observedAt:normalizeKST(field('dataTm')||field('gpsTime')||field('tm'),now),receivedAt:now.toISOString(),
@@ -258,7 +265,8 @@ export async function onRequestGet({request,env={}}){
   const store=typeof caches!=='undefined'?caches.default:null;
   // Production uses an existing D1 binding; tables are isolated from facility data.
   const sharedDb=env.TRANSIT_SHARED_DB||env.SEOUL_FACILITIES_DB;
-  const limits={bus:dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT),metro:dailyLiveLimit(env.LIVE_TRANSIT_METRO_DAILY_LIMIT)};
+  // The app ceiling supports an operational traffic grant; Seoul's upstream daily/per-second limits remain authoritative and trigger a shared stop.
+  const limits={bus:dailyLiveLimit(env.LIVE_TRANSIT_BUS_DAILY_LIMIT,30000),metro:dailyLiveLimit(env.LIVE_TRANSIT_METRO_DAILY_LIMIT,800)};
   const guarded=mode=>async (...args)=>{
     if(sharedDb&&!await reserveLiveCall(sharedDb,mode,limits[mode]))throw Error('LIVE_DAILY_BUDGET');
     const response=await fetch(...args);

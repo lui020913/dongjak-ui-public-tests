@@ -68,9 +68,9 @@ html body #app#app#app#app#app#app#app#app#app .dj-live-vehicle-popup .dj-live-b
 #app .dj-live-vehicle-dock .dj-live-train-row dd{font-size:13px;font-weight:700}
 
 /* Passenger information temporarily takes precedence over the rotating TIP.
- * CSS only: the existing TIP dismiss preference/state is not changed. */
-html body #app#app#app#app#app#app#app#app#app:has(.dj-live-vehicle-dock) #dj840-map-tip:not([hidden]){
- display:none!important;visibility:hidden!important;pointer-events:none!important;
+ * An explicit app state avoids relying on :has() support in older iOS WebViews. */
+html body #app#app#app#app#app#app#app#app#app#app#app#app#app#app#app#app[data-dj-live-vehicle-dock-open="true"] #dj840-map-tip{
+ display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important;
 }
 #app .dj-live-vehicle-dock .dj-live-train-head{flex-wrap:wrap}
 #app .dj-live-vehicle-dock .dj-live-bus-follow,#app .dj-live-vehicle-dock .dj-live-dock-close{flex:none}

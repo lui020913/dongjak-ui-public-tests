@@ -11,6 +11,6 @@ test('selected transit refresh calls scoped live endpoint rather than cache-only
 });
 test('TIP is temporarily suppressed while either transit dock is present',()=>{
  const css=read('src/features/liveTransit/live-transit.css'),ui=read('src/features/liveTransit/integrate.js');
- assert.match(css,/:has\(\.dj-live-vehicle-dock\) #dj840-map-tip:not\(\[hidden\]\)\s*\{\s*display:none!important/);
- assert.match(ui,/item\?\.root\.remove\(\)/);assert.match(ui,/dj-live-vehicle-dock/);
+ assert.match(css,/data-dj-live-vehicle-dock-open=\"true\"[^\{]*#dj840-map-tip\s*\{\s*display:none!important/);
+ assert.match(ui,/setDockPriority\(true\)/);assert.match(ui,/setDockPriority\(false\)/);assert.match(ui,/dj-live-vehicle-dock/);
 });

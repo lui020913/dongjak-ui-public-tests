@@ -55,6 +55,17 @@ test('Seoul bus XML parses original WGS84 GPS coordinates',()=>{
   assert.equal(list[0].id,'bus:777');assert.equal(list[0].longitude,126.95001);
   assert.equal(list[0].observedAt,'2026-11-13T21:59:00+09:00');
 });
+test('Seoul bus XML converts GRS80 TM position fields when WGS84 GPS fields are omitted',()=>{
+  const xml='<msgBody><itemList><posX>195402.0607</posX><posY>544838.3549</posY><vehId>778</vehId><plainNo>서울778</plainNo><dataTm>20261113215900</dataTm></itemList></msgBody>';
+  const list=parseBusResponse(xml,'100100001');
+  assert.equal(list.length,1);assert.equal(list[0].id,'bus:778');
+  assert.ok(Math.abs(list[0].longitude-126.948)<.00001);assert.ok(Math.abs(list[0].latitude-37.503)<.00001);
+});
+test('Seoul route-section bus response converts tmX/tmY into WGS84',()=>{
+  const xml='<msgBody><itemList><tmX>195402.0607</tmX><tmY>544838.3549</tmY><vehId>779</vehId><plainNo>서울779</plainNo><dataTm>20261113215900</dataTm></itemList></msgBody>';
+  const list=parseBusResponse(xml,'100100001');
+  assert.equal(list.length,1);assert.ok(Math.abs(list[0].longitude-126.948)<.00001);assert.ok(Math.abs(list[0].latitude-37.503)<.00001);
+});
 test('endpoint fails safely when API keys are not configured',async()=>{
   const res=await onRequestGet({request:new Request('https://example.com/api/transport/live-vehicles'),env:{}});
   assert.equal(res.status,503);assert.equal((await res.json()).metro.length,0);

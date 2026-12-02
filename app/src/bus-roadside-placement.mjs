@@ -62,6 +62,14 @@ export function createBusRoadIndex(features=[]){
   return [+(q[0]+(p[0]-q[0])*offset/d).toFixed(7),+(q[1]+(p[1]-q[1])*offset/d).toFixed(7)];
  }};
 }
+export function matchBusDisplayRoad(index,coords,heading=null){
+ if(!index||!valid(coords))return null;
+ // A known route tangent allows a wider search; without direction, stay close
+ // to avoid snapping across parallel carriageways or adjacent streets.
+ const directed=Number.isFinite(heading);
+ return index.matchVehicle(coords,directed?heading:null,directed?38:14)??null;
+}
+
 export function visibleBusRoadIndex(map,capture){
  const sources=new Set((map.getStyle?.()?.layers||[]).filter(l=>l['source-layer']==='transportation'&&l.source).map(l=>l.source));
  const features=[];for(const source of sources){try{features.push(...(map.querySourceFeatures(source,{sourceLayer:'transportation'})||[]));}catch{}}

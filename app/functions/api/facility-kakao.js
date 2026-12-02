@@ -41,6 +41,12 @@ export function matchKakaoFacility(documents,query){
 // Supplementary local burst guard; the shared D1 counter is authoritative.
 // Count attempted requests, including upstream failures, before external I/O.
 export const DAILY_LIMIT=1000;
+const quotaStoreReady=new WeakMap();
+async function hasQuotaStore(db){
+ if(!db||typeof db!=='object')return false;
+ const until=quotaStoreReady.get(db)||0;if(Date.now()<until)return true;
+ try{await db.prepare('SELECT day FROM kakao_local_daily_quota LIMIT 1').first();quotaStoreReady.set(db,Date.now()+60000);return true;}catch{return false;}
+}
 export const QUOTA_SQL=`INSERT INTO kakao_local_daily_quota (day, calls) VALUES (?, 1)
  ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls < ? RETURNING calls`;
 export async function reserveKakaoQuota(db,now=Date.now()){
@@ -65,7 +71,7 @@ export async function readKakaoLink(db,q){
  return row&&/^\d+$/.test(row.place_id)&&row.place_url==='https://place.map.kakao.com/'+row.place_id?row.place_url:'';
 }
 export async function onRequestGet({env,request}){
- const result={enabled:enabled(env)};
+ const configured=enabled(env),result={enabled:configured&&await hasQuotaStore(env.SEOUL_FACILITIES_DB)};
  if(!request||!env.SEOUL_FACILITIES_DB)return reply(result);
  const params=new URL(request.url).searchParams;
  const q={name:clean(params.get('name'),90),lng:Number(params.get('lng')),lat:Number(params.get('lat'))};

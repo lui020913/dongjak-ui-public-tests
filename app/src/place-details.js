@@ -190,8 +190,8 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   // Hidden must win over legacy mobile card display rules.
   const show=(node,on)=>{node.hidden=!on;if(on)node.style.removeProperty('display');else node.style.setProperty('display','none','important');};
   const external=document.createElement('a');external.className='dj-place-official-lookup dj-place-map-link';
-  external.href='https://map.naver.com/p/search/'+encodeURIComponent(p.address?p.name+' '+p.address:p.name+' '+p.lng+','+p.lat);
-  external.target='_blank';external.rel='noopener noreferrer';external.textContent='외부 지도에서 보기';
+  external.href='https://map.kakao.com/link/search/'+encodeURIComponent(p.address?p.name+' '+p.address:p.name);
+  external.target='_blank';external.rel='noopener noreferrer';external.textContent='카카오맵에서 보기';
   if(!layerContent)infoCard.append(external);
   // Display provider facts in the existing rows, without mutating saved places or AI input.
   let liveFacts=null,kakaoLink='';
@@ -391,12 +391,13 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
       syncFacts();
     }).catch(()=>{}); // Missing fields keep the neutral label; never show provider error strings.
   }
-  if(!layerContent&&!policeNotice&&(!p.address||!p.phone)){
-    // Let independent enrichment win; never delay the sheet or trigger on map movement.
+  if(!layerContent&&!policeNotice){
+    // Resolve a saved Kakao place link for every opened detail sheet. The Local
+    // REST lookup is one request per opened facility, never a map-marker prefetch.
     const timer=setTimeout(()=>{
       Promise.race([enriched,new Promise(resolve=>setTimeout(resolve,400))]).then(async()=>{
-        if(controllerAI.signal.aborted||(p.address&&p.phone))return;
-        const facts=await autoKakaoDetails(p,{signal:controllerAI.signal,onLink:setKakaoLink,needsFacts:()=>!p.address||!p.phone});
+        if(controllerAI.signal.aborted)return;
+        const facts=await autoKakaoDetails(p,{signal:controllerAI.signal,onLink:setKakaoLink});
         if(!facts||controllerAI.signal.aborted)return;
         liveFacts=facts;setKakaoLink(facts.url);syncFacts();
       }).catch(()=>{});

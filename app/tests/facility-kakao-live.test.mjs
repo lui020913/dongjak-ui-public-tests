@@ -10,6 +10,11 @@ test('disabled without explicit flag and key; invalid requests never reach provi
  assert.deepEqual(await (await onRequestGet({env:{}})).json(),{enabled:false});
  for(const ctx of [{request:req(),env:{}},{request:req(q,'https://other.example'),env},{request:req({...q,lng:0}),env}]){const r=await onRequestPost({...ctx,fetcher:()=>assert.fail('unexpected upstream')});assert.ok([400,403,503].includes(r.status));}
 });
+test('Kakao capability remains disabled until the shared daily-quota table exists',async()=>{
+ const missing={prepare:()=>({first:async()=>{throw Error('no migration');}})};
+ const response=await onRequestGet({env:{...env,SEOUL_FACILITIES_DB:missing},request:new Request('https://app.example/api/facility-kakao')});
+ assert.equal((await response.json()).enabled,false);
+});
 test('exact nearby unique match only; no spoofed URLs or distant same name',()=>{
  assert.equal(matchKakaoFacility([doc,doc],q),null);
  assert.equal(matchKakaoFacility([{...doc,x:'127'}],q),null);
@@ -75,14 +80,13 @@ test('session memory reuses matched facts only until expiry or clear; no persist
  session.put(q,{...place,url:'https://evil.example/123'});assert.equal(session.get(q),null);
 });
 
-test('auto lookup only fills missing facts; cached result avoids new calls',async()=>{
+test('auto lookup resolves a Kakao map link even when other sources filled facts; cached result avoids new calls',async()=>{
  const {createKakaoSession,autoKakaoDetails}=await import('../src/facility-kakao-session.mjs');
  const session=createKakaoSession();let calls=[];
  const place={address:'서울 동작구 시험로 1',phone:'02-123-4567',url:'https://place.map.kakao.com/123'};
  const fetcher=async(url,options)=>{calls.push(options.method||'GET');return Response.json(options.method==='POST'?{place}:{enabled:true});};
- assert.equal(await autoKakaoDetails({...q,address:'known',phone:'known'},{session,fetcher}),null);
- assert.deepEqual(calls,[]);
- assert.deepEqual(await autoKakaoDetails(q,{session,fetcher}),place);
+ assert.deepEqual(await autoKakaoDetails({...q,address:'known',phone:'known'},{session,fetcher}),place);
+ assert.deepEqual(calls,['GET','POST']);
  assert.deepEqual(await autoKakaoDetails(q,{session,fetcher}),place);
  assert.deepEqual(calls,['GET','POST']);
 });
@@ -97,13 +101,14 @@ test('auto lookup deduplicates failed and concurrent requests and respects hidde
  await autoKakaoDetails(q,{session,fetcher,signal:closed.signal});
  await autoKakaoDetails(q,{session,fetcher,visible:()=>false});assert.equal(posts,2);
 });
-test('auto lookup rechecks independent facts after capability check and preserves saved link',async()=>{
+test('auto lookup requests missing facts after capability check and preserves saved link',async()=>{
  const {createKakaoSession,autoKakaoDetails}=await import('../src/facility-kakao-session.mjs');
- let missing=true,link='';
- await autoKakaoDetails(q,{session:createKakaoSession(),needsFacts:()=>missing,onLink:v=>{link=v;},fetcher:async(url,o)=>{
-  assert.notEqual(o.method,'POST');missing=false;return Response.json({enabled:true,link:'https://place.map.kakao.com/123'});
+ let link='',posts=0;
+ await autoKakaoDetails(q,{session:createKakaoSession(),onLink:v=>{link=v;},fetcher:async(url,o)=>{
+  if(o.method==='POST'){posts++;return Response.json({place:{address:'서울 동작구 시험로 1',phone:'02-123-4567',url:'https://place.map.kakao.com/123'}});}
+  return Response.json({enabled:true,link:'https://place.map.kakao.com/123'});
  }});
- assert.equal(link,'https://place.map.kakao.com/123');
+ assert.equal(link,'https://place.map.kakao.com/123');assert.equal(posts,1);
 });
 
 test('conservative nearby clinic and postal variants match only with category and unique identity',()=>{

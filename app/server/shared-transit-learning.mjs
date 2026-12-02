@@ -8,7 +8,7 @@ const name=s=>String(s??'').replace(/\s|\([^)]*\)/g,'').replace(/역$/,'');
 const epoch=r=>Date.parse(r?.observedAt||'');
 const dayKey=now=>new Date(now+KST).toISOString().slice(0,10);
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
-export function dailyLiveLimit(value){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=100000?n:800;}
+export function dailyLiveLimit(value,fallback=800){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=100000?n:fallback;}
 export async function initSharedTransit(db){
  if(!initialized.has(db)){
   const init=db.batch([
@@ -124,7 +124,7 @@ export async function sharedDatabaseScope(db,mode,scope,ttl,load,isGood=()=>true
 export async function readRecentTransit(db,mode,scopes=[],now=Date.now()){
  if(!['bus','metro'].includes(mode))return [];
  await initSharedTransit(db);
- const age=mode==='bus'?45000:60000,ids=[...new Set(scopes)].slice(0,8).map(x=>mode+':'+x);
+ const age=mode==='bus'?150000:60000,ids=[...new Set(scopes)].slice(0,8).map(x=>mode+':'+x);
  const args=[now-age,mode+':%'];
  const where=ids.length?' AND id IN ('+ids.map(()=>'?').join(',')+')':'';
  const result=await statement(db,'SELECT id,stamp,data FROM dj_transit_scope_v1 WHERE stamp>=? AND id LIKE ?'+where+' ORDER BY stamp DESC LIMIT 8',...args,...ids).all();

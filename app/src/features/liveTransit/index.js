@@ -12,7 +12,7 @@ import {loadTrainAtlas} from './train-atlas.js';
 import {ensureNeutralBusImage,busMapIconProperties,busArtCategory,busArtColor,BUS_ICON_SIZE,BUS_ICON_EXPRESSION,updateBusObservations,LIVE_BUS_MIN_ZOOM,TRACKED_BUS_MIN_ZOOM,TRACKED_BUS_ICON_SIZE} from '../../live-bus-art.js';
 import {createBusRouteCache,makeBusMotion,sampleBusMotion,learnAndPredictBus,busMotionActive} from '../../live-bus-motion.js';
 import {indexBusCells,busesInViewport} from '../../live-bus-stream.js';
-import {visibleBusRoadIndex,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
+import {visibleBusRoadIndex,matchBusDisplayRoad,busLaneDisplayPoint} from '../../bus-roadside-placement.mjs';
 import {selectedBusVehicleRoute,SELECTED_BUS_VEHICLE_LAYER,TRACKED_ROUTE_BUS_LAYER} from '../../bus-route-overlay.js';
 import {haversineMeters,getVisualRailPaths} from './geometry.js';
 import {TRAIN_ICON_SIZE_STOPS,trainLaneOffset,trainLaneOffsetExpression} from './train-lanes.js';
@@ -293,7 +293,9 @@ export function attachLiveTransitOverlay(map,opts={}){
       const transitionVisible=f.properties.mode==='bus'&&earlier&&now-lastUpdate<transitionMs&&vehicleViewportContains(bounds,earlier);
       // 0.001 degree exceeds the maximum 38m road snap in both axes. Only reject points guaranteed to remain outside the existing padded viewport.
       if(f.properties.mode==='bus'&&!vehicleViewportContains(bounds,coords,isSelected,.001)&&!transitionVisible)continue;
-      const road=f.properties.mode==='bus'&&!f.properties.planned&&!motion?.match&&opts.streamBuses&&!includeOffscreen?roadIndex?.matchVehicle(coords,sampled?.headingKnown?sampled.heading:null,38):null;
+      const roadHeading=sampled?.headingKnown?sampled.heading:motion?.headingKnown?motion.heading:null;
+      const road=f.properties.mode==='bus'&&!f.properties.planned&&opts.streamBuses&&!includeOffscreen
+        ?matchBusDisplayRoad(roadIndex,coords,roadHeading):null;
       if(road)coords=road.point;
       if(!vehicleViewportContains(bounds,coords,isSelected)&&!transitionVisible)continue;
       if(f.properties.mode==='metro'){
@@ -518,7 +520,7 @@ export function attachLiveTransitOverlay(map,opts={}){
       if(mode==='bus'&&data.busQuota?.retryAfterSeconds>0){busQuotaUntil=Date.now()+Math.min(86400,data.busQuota.retryAfterSeconds)*1000;for(const route of (data.routePlans||[]).slice(0,8))routeCache.seed(route);wakeRender();}
       if(mode==='metro'&&data.metroQuota?.retryAfterSeconds>0){metroQuotaUntil=Date.now()+Math.min(86400,data.metroQuota.retryAfterSeconds)*1000;ensurePlannedMetro();wakeRender();}
       if(liveGeneration!==liveFeedGeneration[mode])return;
-      const now=Date.now(),maxAge=mode==='bus'?45000:60000,rows=(data[mode]||[]).filter(row=>{const at=Date.parse(row.observedAt||'');return Number.isFinite(at)&&at<=now+10000&&now-at<=maxAge;});
+      const now=Date.now(),maxAge=mode==='bus'?150000:60000,rows=(data[mode]||[]).filter(row=>{const at=Date.parse(row.observedAt||'');return Number.isFinite(at)&&at<=now+10000&&now-at<=maxAge;});
       if(!rows.length)return;
       const existing=payload?.[mode]||[],newest=items=>Math.max(0,...items.map(x=>Date.parse(x.observedAt||'')||0));
       if(existing.length&&newest(existing)>=newest(rows))return;

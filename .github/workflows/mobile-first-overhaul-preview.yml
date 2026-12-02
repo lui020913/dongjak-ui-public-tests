@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     if: github.actor == 'lui020913' && github.repository == 'lui020913/dongjak-ui-public-tests' && github.ref == 'refs/heads/main'
-    name: '1. 빌드 및 기본 테스트'
+    name: '1. 빌드 및 배포 패키징'
     runs-on: ubuntu-24.04
     environment: public-source-build
     timeout-minutes: 65
@@ -25,6 +25,7 @@ jobs:
       public_sha: ${{ steps.build.outputs.public_sha }}
       css_sha: ${{ steps.build.outputs.css_sha }}
       release_mode: ${{ steps.mode.outputs.value }}
+      skip_pre_release_qa: ${{ steps.mode.outputs.skip_pre_release_qa }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +38,14 @@ jobs:
         run: |
           mode="$(jq -r '.release_mode // "protected"' release/mobile-first-overhaul-request.json)"
           case "$mode" in protected|direct_visual) ;; *) exit 1;; esac
+          skip_qa="$(jq -r '.skip_pre_release_qa // false' release/mobile-first-overhaul-request.json)"
+          case "$skip_qa" in true|false) ;; *) echo "Invalid skip_pre_release_qa boolean"; exit 1;; esac
+          if [ "$skip_qa" = true ] && [ "$mode" != direct_visual ]; then
+            echo "skip_pre_release_qa is permitted only with direct_visual release mode"
+            exit 1
+          fi
           echo "value=$mode" >> "$GITHUB_OUTPUT"
+          echo "skip_pre_release_qa=$skip_qa" >> "$GITHUB_OUTPUT"
       - name: Restore public app dependency downloads
         uses: actions/cache@v4
         with:
@@ -45,6 +53,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-app-npm-v1-${{ hashFiles('app/package-lock.json') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-app-npm-v1-
       - name: Validate mobile-only overlay and device gate
+        if: steps.mode.outputs.skip_pre_release_qa != 'true'
         run: |
           set -euo pipefail
           node frontend/scripts/verify-mobile-first-overhaul.mjs
@@ -60,7 +69,7 @@ jobs:
           node --check scripts/live-qa-analyze.mjs
           node --test tests/live-qa-verify-capture.test.mjs
       - name: Restore previous adaptive Gemini focus history
-        if: vars.ENABLE_GEMINI_QA == 'true'
+        if: vars.ENABLE_GEMINI_QA == 'true' && steps.mode.outputs.skip_pre_release_qa != 'true'
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -69,24 +78,24 @@ jobs:
           restore-keys: |
             adaptive-gemini-qa-v1-
       - name: Choose reproducible random design and function focuses
-        if: vars.ENABLE_GEMINI_QA == 'true'
+        if: vars.ENABLE_GEMINI_QA == 'true' && steps.mode.outputs.skip_pre_release_qa != 'true'
         run: node scripts/live-qa-adaptive-plan.mjs
       - name: Save focus cooldown history (best effort)
-        if: vars.ENABLE_GEMINI_QA == 'true'
+        if: vars.ENABLE_GEMINI_QA == 'true' && steps.mode.outputs.skip_pre_release_qa != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: qa-state/history.json
           key: adaptive-gemini-qa-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Attach focus plan to the exact release run
-        if: vars.ENABLE_GEMINI_QA == 'true'
+        if: vars.ENABLE_GEMINI_QA == 'true' && steps.mode.outputs.skip_pre_release_qa != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: adaptive-qa-plan-${{ github.run_id }}
           path: qa-adaptive-plan.json
           if-no-files-found: error
           retention-days: 3
-      - name: Test and build exact public app source
+      - name: Build and package exact public app source
         id: build
         env:
           RELEASE_BUNDLE_KEY: ${{ secrets.RELEASE_BUNDLE_KEY }}
@@ -108,7 +117,7 @@ jobs:
     needs: build
     # Owner explicitly skips the unregistered Cloudflare Preview for direct releases.
     # Protected / exhaustive QA releases still require their original Preview gate.
-    if: needs.build.result == 'success' && (needs.build.outputs.release_mode != 'direct_visual' || needs.build.outputs.app_version == '9.3.0' || vars.ENABLE_GEMINI_QA == 'true' || vars.ENABLE_DESIGN_CAPTURE_QA == 'true')
+    if: needs.build.result == 'success' && needs.build.outputs.skip_pre_release_qa != 'true' && (needs.build.outputs.release_mode != 'direct_visual' || needs.build.outputs.app_version == '9.3.0' || vars.ENABLE_GEMINI_QA == 'true' || vars.ENABLE_DESIGN_CAPTURE_QA == 'true')
     name: '2. Preview 배포'
     runs-on: ubuntu-24.04
     environment: public-cloudflare-preview
@@ -625,15 +634,16 @@ jobs:
           health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
           rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
-          # Only the explicit source-declared production flag may be added.
-          # Keep strict comparison for every other binding, including D1 and AI.
-          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml; then
-            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
+          # Only source-declared Production variables may change. Keep strict
+          # comparison for every other binding, including D1 and AI.
+          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml || grep -Fxq 'LIVE_TRANSIT_BUS_DAILY_LIMIT = "30000"' wrangler.toml; then
+            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"} | .env_vars.LIVE_TRANSIT_BUS_DAILY_LIMIT={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
             if ! cmp -s "$RUNNER_TEMP/bindings-expected" "$RUNNER_TEMP/bindings-after"; then
-              echo "::error::Unexpected binding metadata change (expected only Kakao flag)"
+              echo "::error::Unexpected binding metadata change (expected only declared Kakao and bus-budget variables)"
               exit 1
             fi
             cf "$api" | jq -e '.result.deployment_configs.production.env_vars.KAKAO_LOCAL_LIVE_ENABLED | .type=="plain_text" and .value=="1"' >/dev/null
+            cf "$api" | jq -e '.result.deployment_configs.production.env_vars.LIVE_TRANSIT_BUS_DAILY_LIMIT | .type=="plain_text" and .value=="30000"' >/dev/null
             health_check kakao '/api/facility-kakao' '.enabled==true'
             rm -f "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
           else
@@ -647,7 +657,10 @@ jobs:
 
   production-direct:
     needs: [build]
-    if: needs.build.result == 'success' && needs.build.outputs.release_mode == 'direct_visual' && needs.build.outputs.app_version != '9.3.0' && vars.ENABLE_GEMINI_QA != 'true' && vars.ENABLE_DESIGN_CAPTURE_QA != 'true'
+    if: >-
+      needs.build.result == 'success' && needs.build.outputs.release_mode == 'direct_visual' &&
+      (needs.build.outputs.skip_pre_release_qa == 'true' ||
+      (needs.build.outputs.app_version != '9.3.0' && vars.ENABLE_GEMINI_QA != 'true' && vars.ENABLE_DESIGN_CAPTURE_QA != 'true'))
     name: '4. Production 배포 및 확인 (병렬)'
     runs-on: ubuntu-24.04
     environment: public-cloudflare-production
@@ -698,7 +711,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(jq -er '.release_mode' release/mobile-first-overhaul-request.json)" = direct_visual
           test "$SOURCE_SHA" = "$GITHUB_SHA"
-          echo 'Owner requested direct visual deployment; independent browser QA is not a prerequisite and is not claimed passed.' >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ needs.build.outputs.skip_pre_release_qa }}" = true ]; then
+            echo 'Owner explicitly requested direct Production: Preview and pre-release QA suites were skipped. This run does not claim those tests passed.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Owner requested direct visual deployment; independent browser QA is not a prerequisite and is not claimed passed.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           test "$SOURCE_SHA" = "$PUBLIC_SHA"
           test "$(jq -er '.source' release/mobile-first-overhaul-request.json)" = "public-app"
       - name: Deploy exact build artifact with guarded rollback
@@ -785,15 +802,16 @@ jobs:
           health_check facilities '/api/seoul-facilities?limit=1' '.ok==true and .configured==true and (.places|length)>0'
           rm -f "$RUNNER_TEMP/production-health.json"
           cf "$api" | jq -S -c '.result.deployment_configs.production|{d1_databases,ai_bindings,env_vars:(.env_vars|with_entries(.value={type:.value.type}))}' > "$RUNNER_TEMP/bindings-after"
-          # Only the explicit source-declared production flag may be added.
-          # Keep strict comparison for every other binding, including D1 and AI.
-          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml; then
-            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
+          # Only source-declared Production variables may change. Keep strict
+          # comparison for every other binding, including D1 and AI.
+          if grep -Fxq 'KAKAO_LOCAL_LIVE_ENABLED = "1"' wrangler.toml || grep -Fxq 'LIVE_TRANSIT_BUS_DAILY_LIMIT = "30000"' wrangler.toml; then
+            jq -S -c '.env_vars.KAKAO_LOCAL_LIVE_ENABLED={type:"plain_text"} | .env_vars.LIVE_TRANSIT_BUS_DAILY_LIMIT={type:"plain_text"}' "$RUNNER_TEMP/bindings-before" > "$RUNNER_TEMP/bindings-expected"
             if ! cmp -s "$RUNNER_TEMP/bindings-expected" "$RUNNER_TEMP/bindings-after"; then
-              echo "::error::Unexpected binding metadata change (expected only Kakao flag)"
+              echo "::error::Unexpected binding metadata change (expected only declared Kakao and bus-budget variables)"
               exit 1
             fi
             cf "$api" | jq -e '.result.deployment_configs.production.env_vars.KAKAO_LOCAL_LIVE_ENABLED | .type=="plain_text" and .value=="1"' >/dev/null
+            cf "$api" | jq -e '.result.deployment_configs.production.env_vars.LIVE_TRANSIT_BUS_DAILY_LIMIT | .type=="plain_text" and .value=="30000"' >/dev/null
             health_check kakao '/api/facility-kakao' '.enabled==true'
             rm -f "$RUNNER_TEMP/production-health.json" "$RUNNER_TEMP/bindings-expected"
           else
@@ -847,6 +865,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ needs.build.outputs.app_version }}
+          SKIP_PRE_RELEASE_QA: ${{ needs.build.outputs.skip_pre_release_qa }}
           WORK_DESCRIPTION: ${{ github.event.head_commit.message }}
           PREVIOUS_PUBLIC_SHA: ${{ needs.production.outputs.previous_public_sha || needs.production-direct.outputs.previous_public_sha }}
           DEPLOYED_SHA: ${{ needs.build.outputs.public_sha }}
@@ -865,7 +884,12 @@ jobs:
             files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$PREVIOUS_PUBLIC_SHA...$DEPLOYED_SHA" --jq '.files[]|select(.filename|startswith("app/src/") or startswith("frontend/production/"))|.filename' | head -n 15 || true)"
           fi
           if [ -z "$files" ]; then files="비교 내역에서 직접 확인 (파일 목록 미확인 또는 앱 소스 변경 없음)"; fi
-          gh issue comment 15 --repo "$GITHUB_REPOSITORY" --body "$(printf '@lui020913 Production 배포 완료 · v%s\n\n작업: %s\n수정 내용: %s\n\n앱 변경 파일 (최대 15개):\n%s\n\n검증: 모바일 샤드·PC/태블릿 검증·배포 소스 일치 확인, 디자인 촬영 및 Gemini는 선택 실행\n[배포 상세 보기](%s)\n이전 Production 비교: %s\n%s' "$APP_VERSION" "$description" "$purpose" "$files" "$url" "${comparison:-이전 소스 미확인}" "$marker")"
+          if [ "$SKIP_PRE_RELEASE_QA" = true ]; then
+            validation="사전 Preview·모바일·PC QA는 소유자 요청으로 생략. 빌드/소스 일치, Production 배포 후 상태 점검, Cloudflare 바인딩 및 실패 시 복구만 수행."
+          else
+            validation="모바일 샤드·PC/태블릿 검증·배포 소스 일치 확인, 디자인 촬영 및 Gemini는 선택 실행"
+          fi
+          gh issue comment 15 --repo "$GITHUB_REPOSITORY" --body "$(printf '@lui020913 Production 배포 완료 · v%s\n\n작업: %s\n수정 내용: %s\n\n앱 변경 파일 (최대 15개):\n%s\n\n검증: %s\n[배포 상세 보기](%s)\n이전 Production 비교: %s\n%s' "$APP_VERSION" "$description" "$purpose" "$files" "$validation" "$url" "${comparison:-이전 소스 미확인}" "$marker")"
 
   announce:
     if: github.actor == 'lui020913' && github.repository == 'lui020913/dongjak-ui-public-tests' && github.ref == 'refs/heads/main'
@@ -879,7 +903,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=mobile-release -f description="Mobile release validation started" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=mobile-release -f description="Mobile release build and Production deployment started" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   report:
     needs: [announce, build, preview, mobile-qa, desktop-tablet-qa, visual-capture, visual-qa, explore-qa, production, production-direct]
@@ -899,8 +923,11 @@ jobs:
           DESKTOP_QA: ${{ needs.desktop-tablet-qa.result }}
           VISUAL_QA: ${{ needs.visual-qa.result }}
           EXPLORE_QA: ${{ needs.explore-qa.result }}
+          SKIP_PRE_RELEASE_QA: ${{ needs.build.outputs.skip_pre_release_qa }}
           PROD: ${{ needs.production.result == 'success' && 'success' || needs.production-direct.result == 'success' && 'success' || needs.production.result == 'failure' && 'failure' || needs.production-direct.result }}
         run: |
           state=failure
           if [ "$PROD" = success ]; then state=success; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=mobile-release -f description="Build $BUILD; Preview $PREVIEW; mobile QA $QA; PC/tablet QA $DESKTOP_QA; design QA $VISUAL_QA; exploration $EXPLORE_QA; Production $PROD" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          mode="normal"
+          if [ "$SKIP_PRE_RELEASE_QA" = true ]; then mode="direct Production; pre-release QA skipped by owner request"; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=mobile-release -f description="$mode; Build $BUILD; Preview $PREVIEW; mobile QA $QA; PC/tablet QA $DESKTOP_QA; design QA $VISUAL_QA; exploration $EXPLORE_QA; Production $PROD" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
