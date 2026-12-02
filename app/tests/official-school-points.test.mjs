@@ -41,3 +41,19 @@ test('university-affiliated schools never collapse to a university identity',()=
  }
  assert.equal(schoolIdentity('중앙대학교 서울캠퍼스'),'중앙대학교');
 });
+
+test('school search preserves official identity when a remote tile uses a displaced alias',async()=>{
+ const {queryOfficialPlaces}=await import('../src/seoul-official-facilities.js');
+ const prior=globalThis.location;
+ globalThis.location={origin:'https://example.org'};
+ try{
+  const expected=officialSchoolByName('노량진초등학교');
+  const places=await queryOfficialPlaces('노량진초등학교',{fetcher:async url=>{
+   if(String(url).includes('/api/seoul-facilities'))return {ok:true,json:async()=>({places:[]})};
+   return {ok:true,json:async()=>[{place_id:1,name:'노량진초등학교',display_name:'노량진초등학교',type:'school',lon:String(expected.lng+.001),lat:String(expected.lat)}]};
+  }});
+  assert.equal(places.length,1);
+  assert.equal(places[0].id,expected.id);
+  assert.equal(places[0].lng,expected.lng);
+ }finally{globalThis.location=prior;}
+});
