@@ -1,4 +1,4 @@
-name: Enable verified Kakao production facility lookup
+name: Kakao production binding integrity audit
 on:
   workflow_dispatch:
   push:
@@ -22,7 +22,7 @@ jobs:
       D1_TOKEN: ${{ secrets.CLOUDFLARE_FACILITY_BACKEND_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Verify tested app, live authentication and protected database before enabling
+      - name: Inspect binding integrity after configuration PATCH (read-only)
         shell: bash
         run: |
           set -euo pipefail
@@ -66,32 +66,35 @@ jobs:
                   slot=p['deployment_configs'][name]
                   result[name]={'env_types':{k:v.get('type') for k,v in (slot.get('env_vars') or {}).items() if v is not None and not(name=='production' and k==flag)},'d1':slot.get('d1_databases'),'ai':slot.get('ai_bindings')}
               return result
+          # Read-only incident audit. Never repeat the PATCH while binding state is uncertain.
           marker=request(origin+'/release-source.json')
-          assert marker.get('source_commit')=='7ce018070a2b1cf3c175371758a1299b0f0ab5bb' and marker.get('application_version')=='9.2.330' and marker.get('release_status')=='DEPLOYED_PRODUCTION'
-          assert request(origin+'/api/facility-kakao').get('enabled') is False
+          print('Public release: '+str(marker.get('application_version'))+'; exact tested source='+str(marker.get('source_commit')=='7ce018070a2b1cf3c175371758a1299b0f0ab5bb'))
+          print('Public Kakao capability: '+str(request(origin+'/api/facility-kakao').get('enabled') is True))
           p=config()
-          assert p['name']=='dongjak-walk-safety-preview' and p['production_branch']=='main'
-          prod=p['deployment_configs']['production']
-          assert prod['d1_databases']['SEOUL_FACILITIES_DB']['id']==dbid
-          assert prod['env_vars']['KAKAO_LOCAL_REST_API_KEY']['type']=='secret_text'
-          assert flag not in prod['env_vars'] or prod['env_vars'][flag].get('value')=='0'
-          schema=request(base+'/d1/database/'+dbid+'/query','POST',{'sql':"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('kakao_local_daily_quota','kakao_facility_links') ORDER BY name"},d1token)
-          assert schema.get('success') is True
-          assert [r['name'] for r in schema['result'][0]['results']]==['kakao_facility_links','kakao_local_daily_quota']
-          before=signature(p)
-          print('Verified production source, authenticated GitHub key, registered Cloudflare secret, and shared D1 schema.')
-          # Single-key PATCH only. Never copy masked secrets or alter Preview settings.
-          result=request(base+path,'PATCH',{'deployment_configs':{'production':{'env_vars':{flag:{'type':'plain_text','value':'1'}}}}},token)
-          assert result.get('success') is True
-          after=config()
-          assert signature(after)==before, 'Unexpected binding metadata change; stop for inspection'
-          assert after['deployment_configs']['production']['env_vars'][flag]['value']=='1'
-          assert after['production_branch']=='main'
-          print('Production-only enable flag configured; existing binding names/types unchanged.')
-          live=request(origin+'/api/facility-kakao')
-          print('Current deployment capability: enabled='+str(live.get('enabled') is True))
-          if live.get('enabled') is not True:
-              print('Configuration verified; a new exact-source deployment is required to apply the flag.')
-          else:
-              print('Capability enabled; real production facility lookup smoke test still required.')
+          assert p['name']=='dongjak-walk-safety-preview'
+          active=p.get('canonical_deployment') or {}
+          current=p['deployment_configs']['production']
+          preview=p['deployment_configs']['preview']
+          def describe(label,slot):
+              env=slot.get('env_vars') or {}
+              print(label+' binding count='+str(len([v for v in env.values() if v is not None])))
+              print(label+' Kakao key present='+str((env.get('KAKAO_LOCAL_REST_API_KEY') or {}).get('type')=='secret_text'))
+              print(label+' Kakao flag enabled='+str((env.get(flag) or {}).get('value')=='1'))
+              print(label+' D1 correct='+str((slot.get('d1_databases') or {}).get('SEOUL_FACILITIES_DB',{}).get('id')==dbid))
+              print(label+' AI present='+str((slot.get('ai_bindings') or {}).get('AI') is not None))
+              # Binding names/types only; never output values or IDs.
+              print(label+' env names/types='+json.dumps({k:v.get('type') for k,v in env.items() if isinstance(v,dict)},sort_keys=True))
+          describe('Current production config',current)
+          describe('Current preview config',preview)
+          deployment_id=active.get('id')
+          if deployment_id:
+              dep=request(base+path+'/deployments/'+deployment_id,auth=token).get('result') or {}
+              snapshot=dep.get('deployment_config') or dep.get('deployment_configs',{}).get('production') or dep
+              if isinstance(snapshot.get('env_vars'),dict):
+                  describe('Active deployment snapshot',snapshot)
+                  prior={k:v.get('type') for k,v in snapshot['env_vars'].items() if isinstance(v,dict) and k!=flag}
+                  now={k:v.get('type') for k,v in (current.get('env_vars') or {}).items() if isinstance(v,dict) and k!=flag}
+                  print('Missing/changed active environment names='+json.dumps(sorted(k for k,v in prior.items() if now.get(k)!=v)))
+              else: print('Active deployment environment snapshot not exposed by metadata API')
+          print('Read-only audit complete; no settings or deployment changed.')
           PY
