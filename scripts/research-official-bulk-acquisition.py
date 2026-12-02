@@ -99,6 +99,30 @@ def discover(page):
     pairs += re.findall(r"atchFileId=(FILE_[A-Za-z0-9_-]+)(?:&amp;|&)fileDetailSn=(\d+)", html, flags=re.I)
     return [BASE + "/cmm/cmm/fileDownload.do?" + urllib.parse.urlencode({"atchFileId": a, "fileDetailSn": b}) for a, b in list(dict.fromkeys(pairs))[:3]]
 
+def portal_file_links(raw, dataset, page, fetcher=fetch):
+    doc = html.unescape(raw.decode("utf-8", errors="replace"))
+    ids = re.findall(r"""fn_fileDataDown\s*\(\s*['"]?(\d+)['"]?\s*,\s*['"](uddi:[0-9a-f-]+)['"]""", doc, re.I)
+    # Exact dataset from its own published button, no guessed identifiers.
+    ids = list(dict.fromkeys(detail for pk, detail in ids if pk == dataset))[:3]
+    urls = []
+    for detail in ids:
+        query = urllib.parse.urlencode({"publicDataPk": dataset, "publicDataDetailPk": detail, "fileDetailSn": "1"})
+        meta = json.loads(fetcher(BASE + "/tcs/dss/selectFileDataDownload.do?" + query, page))
+        def walk(node):
+            if isinstance(node, dict):
+                aid = node.get("atchFileId")
+                if isinstance(aid, str) and re.fullmatch(r"FILE_[A-Za-z0-9_-]+", aid):
+                    sn = str(node.get("fileDetailSn") or "1")
+                    if re.fullmatch(r"\d{1,3}", sn):
+                        yield BASE + "/cmm/cmm/fileDownload.do?" + urllib.parse.urlencode({"atchFileId": aid, "fileDetailSn": sn})
+                for item in node.values():
+                    yield from walk(item)
+            elif isinstance(node, list):
+                for item in node:
+                    yield from walk(item)
+        urls.extend(walk(meta))
+    return list(dict.fromkeys(urls))[:3]
+
 def direct_downloads(raw, page_url):
     # Only explicitly linked public files on approved official origins.
     doc = html.unescape(raw.decode("utf-8", errors="replace"))
@@ -135,6 +159,11 @@ def run(output):
             raw_page = fetch(page)
             result["catalog_metadata"] = metadata(raw_page)
             urls += discover(raw_page) + direct_downloads(raw_page, page)
+            if family == "fileData":
+                try:
+                    urls += portal_file_links(raw_page, dataset, page)
+                except Exception as exc:
+                    result["errors"].append("file metadata: " + type(exc).__name__)
         except Exception as exc:
             result["errors"].append("catalog: " + type(exc).__name__)
         if kind == "school":
@@ -191,6 +220,10 @@ def selftest():
         assert parse_csv(f.getvalue().encode(encoding), SOURCES["school"][2]) == [school]
     assert discover(b"fn_fileDownload('FILE_123','1')") == [BASE + "/cmm/cmm/fileDownload.do?atchFileId=FILE_123&fileDetailSn=1"]
     assert discover(b'<html>no file</html>') == []
+    stub = b"""fn_fileDataDown('15070368','uddi:12345678-abcd')"""
+    expected = BASE + "/cmm/cmm/fileDownload.do?atchFileId=FILE_123&fileDetailSn=1"
+    assert portal_file_links(stub, "15070368", BASE, lambda url, ref: b'{"result":{"atchFileId":"FILE_123","fileDetailSn":1}}') == [expected]
+    assert portal_file_links(stub, "15051059", BASE, lambda url, ref: None) == []
     print("official bulk acquisition fixtures passed")
 
 if __name__ == "__main__":
