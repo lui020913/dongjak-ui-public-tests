@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.332",
+  "application_version": "9.2.333",
   "public_work_branch": "main",
-  "purpose": "Promote explicit production Wrangler Kakao flag with new monotonic version after live audit 46797344885 attempt 3 confirmed v9.2.331 active, Kakao still disabled, all 11 existing bindings intact. Require Kakao capability and strict binding preservation.",
-  "attempt": 585,
+  "purpose": "Release merged PR #723 automatic missing facility address/phone after explicit sheet selection; remove lookup button; reuse session results, keep single external link, preserve daily quota and cancellation. Full CI 46800139351 (38/38 jobs), picker and protected compatibility passed.",
+  "attempt": 586,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
