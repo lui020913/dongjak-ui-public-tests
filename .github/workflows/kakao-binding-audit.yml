@@ -69,6 +69,33 @@ jobs:
               else:
                   lines.append('| '+name+' | '+('present' if groups['Kakao REST key'] & names else 'missing')+' | '+('present' if 'KAKAO_LOCAL_LIVE_ENABLED' in names else 'missing')+' |')
           lines+=['','Presence is not proof of enabled Local/Search permissions. No key values, provider records, or raw Cloudflare response are emitted. No deployment or external provider API calls are performed.']
+          # Never print account IDs, application IDs, policy selectors or tokens.
+          import urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl): return None
+          opener=urllib.request.build_opener(NoRedirect)
+          lines+=['','### Preview access diagnostics']
+          for label,host in [('mobile candidate','42b3fca5.dongjak-walk-safety-preview.pages.dev'),('Kakao diagnostic','kakao-connection-preview.dongjak-walk-safety-preview.pages.dev')]:
+              try:
+                  with opener.open('https://'+host+'/manifest.json' if label=='Kakao diagnostic' else 'https://'+host+'/release-source.json',timeout=15) as res:
+                      lines.append(label+': HTTP '+str(res.status)+'; JSON='+str('application/json' in res.headers.get('Content-Type','')))
+              except urllib.error.HTTPError as e:
+                  location=e.headers.get('Location','')
+                  lines.append(label+': HTTP '+str(e.code)+'; Access redirect='+str('/cdn-cgi/access/' in location or '.cloudflareaccess.com' in location))
+              except Exception:
+                  lines.append(label+': transport error')
+          if token and account:
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/access/apps?per_page=100',headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=15) as response:
+                      data=json.load(response)
+                  apps=data.get('result',[]) if data.get('success') else []
+                  matches=[a for a in apps if 'dongjak-walk-safety-preview.pages.dev' in str(a.get('domain','')) or any('dongjak-walk-safety-preview.pages.dev' in str(d.get('uri','')) for d in (a.get('destinations') or []) if isinstance(d,dict))]
+                  lines.append('Matching Access applications (first 100 only): '+str(len(matches)))
+              except urllib.error.HTTPError as e:
+                  lines.append('Access configuration read unavailable: HTTP '+str(e.code))
+              except Exception:
+                  lines.append('Access configuration read unavailable')
           result='\n'.join(lines)
           print(result)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f: f.write(result+'\n')
