@@ -20,11 +20,12 @@ test('unverified place never gets a guessed address or link',()=>{
   assert.equal(unknown.address,'');assert.equal(unknown.website,'');
 });
 
-test('place popup triggers AI on opening and retains retry button only for failures',()=>{
+test('place popup only triggers AI for supported evidence and hides failures',()=>{
   const code=read('src/place-details.js');
   assert.match(code,/void loadExplanation\(\)/);
   assert.match(code,/retry\.hidden=true/);
-  assert.match(code,/retry\.hidden=false/);
+  assert.match(code,/hasInsightEvidence\(\)\)void loadExplanation/);
+  assert.doesNotMatch(code,/retry\.hidden=false/);
   assert.doesNotMatch(code,/ai\.addEventListener\('click'/);
 });
 

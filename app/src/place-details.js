@@ -189,6 +189,10 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   external.href='https://map.naver.com/p/search/'+encodeURIComponent(p.address?p.name+' '+p.address:p.name+' '+p.lng+','+p.lat);
   external.target='_blank';external.rel='noopener noreferrer';external.textContent='외부 지도에서 상세정보 확인';
   if(!layerContent)infoCard.append(external);
+  const kakaoButton=document.createElement('button');kakaoButton.type='button';kakaoButton.className='dj-place-official-lookup';kakaoButton.textContent='카카오맵 시설정보 조회';
+  const kakaoResult=document.createElement('section');kakaoResult.setAttribute('aria-live','polite');
+  show(kakaoResult,false);show(kakaoButton,false);
+  if(!layerContent)infoCard.append(kakaoButton,kakaoResult);
   function syncFacts(){
     addressRow.querySelector('strong').textContent=p.address||'';
     phoneRow.querySelector('strong').textContent=p.phone||'';
@@ -291,6 +295,34 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
   const reviewController=layerContent?null:installPlaceReviews(body,p);
   const aiEndpoint=String(import.meta.env?.VITE_PLACE_AI_API_URL||'/api/place-insight');
   const controllerAI=new AbortController();
+  if(!layerContent&&!policeNotice&&(!p.address||!p.phone||!p.website)){
+    const kakaoSignal=controllerAI.signal;
+    // Capability check only; no provider quota consumed until a tap.
+    fetch('/api/facility-kakao',{signal:kakaoSignal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+      if(!kakaoSignal.aborted&&data?.enabled)show(kakaoButton,true);
+    }).catch(()=>{});
+    kakaoButton.addEventListener('click',async()=>{
+      if(kakaoButton.disabled||kakaoSignal.aborted)return;
+      kakaoButton.disabled=true;kakaoButton.textContent='조회 중…';
+      try{
+        const response=await fetch('/api/facility-kakao',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:p.name,lng:p.lng,lat:p.lat}),signal:kakaoSignal,cache:'no-store'});
+        const data=await response.json();if(kakaoSignal.aborted)return;
+        kakaoResult.replaceChildren();show(kakaoResult,true);
+        if(!response.ok||!data.place){
+          kakaoResult.append(text('p',data.status==='not_found'?'일치하는 시설을 찾지 못했습니다.':'카카오맵 정보를 불러오지 못했습니다.'));
+          return;
+        }
+        // Display only: never assign provider facts to p, AI, route or storage.
+        const facts=document.createElement('div');facts.className='dj-place-meta';
+        if(data.place.address)row(facts,'주소',data.place.address);
+        if(data.place.phone)row(facts,'전화번호',data.place.phone);
+        kakaoResult.append(text('small','카카오맵 · 실시간 조회'),facts);
+        const link=document.createElement('a');link.href=data.place.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='카카오맵 상세정보';kakaoResult.append(link);
+        show(kakaoButton,false);
+      }catch{if(!kakaoSignal.aborted){kakaoResult.replaceChildren(text('p','카카오맵 조회에 실패했습니다.'));show(kakaoResult,true);}}
+      finally{kakaoButton.textContent='카카오맵 시설정보 조회';}
+    });
+  }
   popup=new maplibregl.Popup({offset:22,maxWidth:'min(520px, calc(100vw - 24px))',closeButton:false,anchor:'top',className:'dj-place-detail-popup'})
     .setLngLat([p.lng,p.lat]).setDOMContent(root).addTo(map);
   popup.on('close',disposeCloseInput);
@@ -401,7 +433,7 @@ export function openPlaceDetails({map,maplibregl,place,lngLat,fromResultMap=fals
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error([data.message||'AI 안내를 생성하지 못했습니다.',data.code?`(오류 코드: ${data.code})`:''].filter(Boolean).join(' '));
       const insight=String(data.text||'').trim();
-      if(!insight||insight===fallbackDescription||/확인하지 못했|설명 내용이 없|현재 이용할 수 없|정보가 부족/.test(insight))return;
+      if(data.templateFallback||!insight||insight===fallbackDescription||/확인하지 못했|설명 내용이 없|현재 이용할 수 없|정보가 부족/.test(insight))return;
       feedback.textContent=insight;show(aiSection,true);
       if(aiMemo.size>180)aiMemo.delete(aiMemo.keys().next().value);aiMemo.set(memoKey,insight);
     }catch{ /* No empty or failed AI card. */ }
