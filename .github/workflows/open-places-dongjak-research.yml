@@ -105,6 +105,98 @@ jobs:
                   f.write(f'- {k}: {stats[k]}\n')
               f.write('\nDirect Foursquare: gated; Overture provenance subset only. Existing reference polygon is generalized, not authoritative survey geometry. No D1 changes or deployments.\n')
           PY
+      - name: Compare against current official registry (read only)
+        env:
+          OUTPUT: ${{ runner.temp }}/open-places
+        run: |
+          python - <<'PY'
+          import csv,json,os,re,unicodedata,math,urllib.request,collections
+          from pathlib import Path
+          out=Path(os.environ['OUTPUT'])
+          with (out/'overture-dongjak.csv').open(encoding='utf-8-sig') as f: rows=list(csv.DictReader(f))
+          def page(offset):
+              req=urllib.request.Request('https://dongjak-walk-safety-preview.pages.dev/api/seoul-facilities?limit=1000&offset='+str(offset),headers={'Accept':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res: p=json.load(res)
+              assert p.get('ok') and isinstance(p.get('places'),list)
+              return p
+          official=[];sync=None;ids=set()
+          for offset in range(0,20000,1000):
+              p=page(offset)
+              if sync is None:sync=p.get('sync')
+              assert p.get('sync')==sync
+              for b in p['places']:
+                  assert b['id'] not in ids
+                  ids.add(b['id']);official.append(b)
+              if not p.get('hasMore'):break
+          else:raise RuntimeError('pagination bound exceeded')
+          assert len(official)>1000 and page(0).get('sync')==sync
+          def norm(s):return re.sub(r'\s+','',unicodedata.normalize('NFKC',str(s or '')).lower()).strip()
+          def phone(s):
+              n=re.sub(r'\D','',str(s or ''))
+              if n.startswith('82'):n='0'+n[2:].lstrip('0')
+              return n if 9<=len(n)<=11 else ''
+          def address(s):return norm(re.sub(r'\s*\([^)]*\)\s*
+        uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-summary
+          path: |
+            ${{ runner.temp }}/open-places/summary.json
+            ${{ runner.temp }}/open-places/comparison-summary.json
+          retention-days: 14
+      # The processed files remain research data; avoid publishing raw licensed
+      # provider records in a public GitHub artifact until notices are verified.
+      - name: Retain reproducible open-source extract if repository is private
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dongjak-open-places-research-data
+          path: ${{ runner.temp }}/open-places/
+          retention-days: 14
+,'',re.sub(r'^(서울특별시|서울시|서울)\s*','',str(s or '').strip())))
+          def cat(c):
+              if c=='pharmacy':return '약국'
+              if c=='convenience_store':return '편의점'
+              if c=='bakery':return '제과점'
+              if c in ['cafe','coffee_shop','tea_room']:return '카페'
+              if c=='hospital':return '병원'
+              if c=='restaurant' or c.endswith('_restaurant'):return '음식점'
+              if c in ['dental_clinic','general_dentistry','doctors_office','dermatology','internal_medicine','orthopedics','ear_nose_and_throat','family_practice','obstetrics_and_gynecology','plastic_and_reconstructive_surgery']:return '의원'
+              return ''
+          idx=collections.defaultdict(list)
+          for b in official:idx[b.get('category')].append(b)
+          results=[]
+          for a in rows:
+              c=cat(a['category']);matches=[];near=[]
+              names={norm(a['name'])}
+              raw=json.loads(a.get('raw_names') or '{}') or {}
+              if isinstance(raw,dict) and isinstance(raw.get('common'),dict):
+                  names.update(norm(v) for v in raw['common'].values() if isinstance(v,str))
+              for b in idx.get(c,[]):
+                  d=math.hypot((float(a['lng'])-float(b['lng']))*88300,(float(a['lat'])-float(b['lat']))*111320)
+                  if d>80:continue
+                  same_name=bool(names & ({norm(b.get('name')),norm(b.get('registeredName'))}-{''}))
+                  pa,pb=phone(a['phone']),phone(b.get('phone'))
+                  aa,ab=address(a['address']),address(b.get('address'))
+                  same_phone=bool(pa and pa==pb);same_addr=bool(aa and aa==ab)
+                  conflict=bool(pa and pb and pa!=pb) or bool(aa and ab and aa!=ab)
+                  if d<=35 and not conflict and ((same_name and (d<=15 or same_addr or same_phone)) or (same_phone and same_addr)):matches.append((b,d))
+                  elif same_name or same_phone or same_addr or d<=15:near.append((b,d))
+              status='unmapped_category' if not c else 'unique_candidate' if len(matches)==1 else 'ambiguous' if len(matches)>1 else 'nearby_review' if near else 'no_matching_official_candidate'
+              row={'overture_id':a['id'],'category':c,'status':status,'candidate_ids':';'.join(b['id'] for b,d in matches+near)}
+              if status=='unique_candidate':
+                  b,d=matches[0]
+                  row.update(official_id=b['id'],distance_m=round(d,2),phone_fill_candidate=int(bool(phone(a['phone']) and not phone(b.get('phone')))),website_fill_candidate=int(bool(a['website'] and not b.get('website'))))
+              results.append(row)
+          multiple=collections.Counter(x.get('official_id') for x in results if x['status']=='unique_candidate')
+          for x in results:
+              if x['status']=='unique_candidate' and multiple[x['official_id']]>1:
+                  x['status']='ambiguous_many_to_one';x.pop('phone_fill_candidate',None);x.pop('website_fill_candidate',None)
+          stats={'official_rows':len(official),'overture_rows':len(rows),'counts':dict(collections.Counter(x['status'] for x in results)),'phone_fill_candidates':sum(x.get('phone_fill_candidate',0) for x in results),'website_fill_candidates':sum(x.get('website_fill_candidate',0) for x in results),'official_snapshot':sync,'notice':'Research candidates only; no DB writes.'}
+          (out/'comparison-summary.json').write_text(json.dumps(stats,ensure_ascii=False,indent=2))
+          with (out/'comparison-review.csv').open('w',encoding='utf-8-sig',newline='') as f:
+              w=csv.DictWriter(f,fieldnames=['overture_id','category','status','candidate_ids','official_id','distance_m','phone_fill_candidate','website_fill_candidate']);w.writeheader();w.writerows(results)
+          print(json.dumps(stats,ensure_ascii=False,indent=2))
+          PY
       - name: Retain aggregate research report
         uses: actions/upload-artifact@v4
         with:
