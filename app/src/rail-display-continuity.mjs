@@ -85,3 +85,51 @@ export function simplifyRailDisplay(collection,stations=[],tolerance=6){
  });
  return changed?{...collection,features:output}:collection;
 }
+
+// Round visible bends rather than merely deleting vertices. The original rail
+// network remains untouched. Join degree-two, same-style pieces first so
+// feature boundaries do not prevent smoothing.
+export function roundRailDisplay(collection,stations=[]){
+ const features=collection?.features||[],endpoints=new Map(),eligible=new Set(),stationByLine=new Map();
+ const lineName=s=>s==='신림'?'신림선':s.endsWith('호선')||s==='신림선'?s:s+'호선';
+ for(const s of stations){const line=lineName(String(s.properties?.line||'')),p=s.geometry?.coordinates;if(!stationByLine.has(line))stationByLine.set(line,[]);if(Array.isArray(p)&&p.length===2)stationByLine.get(line).push(p);}
+ const endpoint=(f,p)=>f.properties.line+'|'+key(p);
+ features.forEach((f,i)=>{const c=f.geometry?.coordinates;if(f.geometry?.type!=='LineString'||c?.length<2||!supported.has(f.properties?.line))return;
+  for(const p of [c[0],c.at(-1)]){const k=endpoint(f,p);if(!endpoints.has(k))endpoints.set(k,[]);endpoints.get(k).push(i);}
+  if(!f.properties.displayGap)eligible.add(i);
+ });
+ const used=new Set(),output=[],lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];let changed=false;
+ const style=f=>JSON.stringify(f.properties);
+ for(let i=0;i<features.length;i++){
+  if(used.has(i))continue;const f=features[i];if(!eligible.has(i)){output.push(f);continue;}
+  let c=f.geometry.coordinates.slice();used.add(i);
+  for(const reverse of [false,true]){
+   if(reverse)c.reverse();
+   for(;;){const last=c.at(-1),links=endpoints.get(endpoint(f,last))||[];if(links.length!==2)break;
+    const next=links.find(j=>!used.has(j));if(next===undefined||!eligible.has(next)||style(features[next])!==style(f))break;
+    const q=features[next].geometry.coordinates,oriented=key(q[0])===key(last)?q:q.slice().reverse();
+    c.push(...oriented.slice(1));used.add(next);changed=true;
+   }
+   if(reverse)c.reverse();
+  }
+  // Preserve the nearest mapped vertex to each station (not all nearby vertices).
+  const pinned=new Set([0,c.length-1]);for(const s of stationByLine.get(f.properties.line)||[]){let best=Infinity,at=-1;for(let j=0;j<c.length;j++){const d=distance(s,c[j]);if(d<best){best=d;at=j;}}if(best<=65)pinned.add(at);}
+  for(let j=1;j<c.length-1;j++)if((endpoints.get(endpoint(f,c[j]))||[]).length>2)pinned.add(j);
+  // Douglas-Peucker with a 10m maximum error, then bounded quadratic fillets.
+  const deviation=(p,a,b)=>{const v=metric(a,b),w=metric(a,p),d=v[0]*v[0]+v[1]*v[1],t=d?Math.max(0,Math.min(1,(w[0]*v[0]+w[1]*v[1])/d)):0;return Math.hypot(w[0]-v[0]*t,w[1]-v[1]*t);};
+  const fixed=[...pinned].sort((a,b)=>a-b),keep=new Set(fixed),stack=fixed.slice(1).map((b,j)=>[fixed[j],b]);
+  while(stack.length){const [a,b]=stack.pop();let at=-1,max=10;for(let j=a+1;j<b;j++){const d=deviation(c[j],c[a],c[b]);if(d>max){max=d;at=j;}}if(at>=0){keep.add(at);stack.push([a,at],[at,b]);}}
+  const order=[...keep].sort((a,b)=>a-b),points=order.map(j=>c[j]),rounded=[points[0]];
+  for(let j=1;j<points.length-1;j++){
+   const a=points[j-1],b=points[j],d=points[j+1],ab=distance(a,b),bc=distance(b,d),cos=dot(metric(a,b),metric(b,d));
+   if(pinned.has(order[j])||cos>.998||cos<-.8||Math.min(ab,bc)<3){rounded.push(b);continue;}
+   // Cut at most 24m along each adjacent segment; curve remains within 12m
+   // of the simplified corner and cannot consume adjacent vertices.
+   const cut=Math.min(24,ab*.38,bc*.38),u=lerp(b,a,cut/ab),v=lerp(b,d,cut/bc);
+   for(let k=0;k<=8;k++){const t=k/8,s=1-t;rounded.push([0,1].map(n=>s*s*u[n]+2*s*t*b[n]+t*t*v[n]));}
+  }
+  if(points.length>1)rounded.push(points.at(-1));
+  if(rounded.length!==f.geometry.coordinates.length||rounded.some((p,j)=>p[0]!==f.geometry.coordinates[j]?.[0]||p[1]!==f.geometry.coordinates[j]?.[1])){changed=true;output.push({...f,geometry:{...f.geometry,coordinates:rounded}});}else output.push(f);
+ }
+ return changed?{...collection,features:output}:collection;
+}
