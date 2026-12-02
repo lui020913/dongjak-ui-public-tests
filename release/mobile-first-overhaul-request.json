@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.331",
+  "application_version": "9.2.332",
   "public_work_branch": "main",
-  "purpose": "Retry v9.2.331 with explicit production Wrangler Kakao flag. Strict binding guard permits only declared flag addition and requires live capability HTTP 200 enabled=true, preserving all existing release checks. Audit 46797344885 attempt 2 verified rollback and unchanged existing bindings.",
-  "attempt": 584,
+  "purpose": "Promote explicit production Wrangler Kakao flag with new monotonic version after live audit 46797344885 attempt 3 confirmed v9.2.331 active, Kakao still disabled, all 11 existing bindings intact. Require Kakao capability and strict binding preservation.",
+  "attempt": 585,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
