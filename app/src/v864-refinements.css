@@ -358,3 +358,11 @@ html body #app#app#app#app #transport-sheet.dj-news-transit-fixed[data-kind="bus
   
   
 }
+
+/* Guide disclosures retain the existing mutually exclusive state owner. */
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide .map-guide-tools{padding:8px;border:1px solid var(--djNext-border,#d6e4dc);border-radius:16px;background:var(--djNext-raised,#e5f1eb)}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide .dj803-ios-install-help[hidden]{display:none!important}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide #dj841-guide-tip-list>li{display:grid;gap:4px;line-height:1.45;padding:9px 0;border-bottom:1px solid var(--djNext-border,#d6e4dc);word-break:keep-all;overflow-wrap:anywhere}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide #dj841-guide-tip-list>li:last-child{border-bottom:0}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide #dj841-guide-tip-list>li>strong{font-size:13px;color:var(--djNext-active,#088674);font-weight:700}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #map-gesture-guide #dj841-guide-tip-list>li>span{font-size:12px;color:var(--djNext-muted,#52675d)}

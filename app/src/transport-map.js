@@ -20,7 +20,7 @@ import {createInFlightRequests} from './arrival-request-coordinator.js';
 import {createTransportWindowLifecycle} from './transport-window-lifecycle.js';
 import {toggleSavedPlace,savedPlaces,placeKey,recordRecentPlace,placeShareUrl,shareMapUrl} from './v815-place-store.js';
 import {koreanNameOnly, koreanOSMName} from './korean-labels.js';
-import {formatMetroArrivalCard} from './metro-arrival-display.js';
+import {formatMetroArrivalCard,orderMetroArrivals,inlineMetroService} from './metro-arrival-display.js';
 import {metroTerminalLabel} from './metro-status-view.js';
 import {guardSubwayProxyArrival} from './transport-freshness.js';
 import {permitsSubwayBulkRecovery,seoulSubwayIdForLine} from './subway-source-recovery.js';
@@ -998,27 +998,28 @@ function displayArrivals(container,kind,items,place=null){
       if(!directions.get(direction).length)subsection.append(el('small','dj-metro-direction-empty','도착정보 없음'));
       // 9호선만 일반/급행을 별도 소제목 아래 표시합니다.
       // 종류가 확인되지 않으면 일반열차로 단정하지 않습니다.
-      const routeGroups=line==='9호선'
+      const compactNine=line==='9호선'&&['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform);
+      const routeGroups=line==='9호선'&&!compactNine
         ?[['일반',[]],['급행',[]],['종별 미확인',[]]]
         :[['',[]]];
       const groupMap=new Map(routeGroups);
-      for(const row of directions.get(direction))groupMap.get(line==='9호선'?nineLineServiceKind(row):'').push(row);
+      for(const row of directions.get(direction))groupMap.get(line==='9호선'&&!compactNine?nineLineServiceKind(row):'').push(row);
       for(const [service,rows] of routeGroups){
         if(!rows.length)continue;
-        if(line==='9호선'){
+        if(line==='9호선'&&!compactNine){
           const typeHeading=el('div',`metro-nine-service-heading${service==='급행'?' express':''}`.trim(),
             service==='급행'?'급행열차':service==='일반'?'일반열차':'열차 종류 미확인');
           subsection.append(typeHeading);
         }
-        for(const [idx,row] of rows.entries()){
+        for(const [idx,row] of (compactNine?orderMetroArrivals(rows):rows).entries()){
           const item=el('div',`transport-arrival-row${idx===0?' metro-arrival-next':''}`);
           const left=el('div','transport-arrival-main metro-arrival-main');
           const desc=el('div','metro-arrival-detail');
           const info=formatMetroArrivalCard(row);
-          desc.append(el('strong','',info.heading));
+          desc.append(el('strong','',compactNine?inlineMetroService(info.heading,nineLineServiceKind(row)):info.heading));
           const details=line==='9호선'&&['일반','급행'].includes(service)
             ?info.details?.replace(/\s*\(급행\)/g,'').replace(/\s*·\s*(일반|급행)$/,''):info.details;
-          if(details&&line==='9호선'&&service==='종별 미확인')desc.append(el('small','metro-arrival-route',details));
+          if(details&&line==='9호선'&&!compactNine&&service==='종별 미확인')desc.append(el('small','metro-arrival-route',details));
           left.append(desc);
           const right=el('div','metro-arrival-time-block');
           const timeParts=splitMetroArrivalText(info.arrival);

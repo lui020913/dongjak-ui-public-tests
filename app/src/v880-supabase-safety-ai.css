@@ -435,10 +435,16 @@ html body #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-close{flex:0 0 44px!impor
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-consent-buttons{display:grid;grid-template-columns:1fr 1.5fr;gap:8px}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-consent-buttons button{font-size:13px;min-height:44px}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-consent-confirm{background:var(--ai-accent);color:#fff;border-color:var(--ai-accent)}
-#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-transcript{padding:6px 1px 16px;gap:14px}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-transcript{box-sizing:border-box;padding:16px;gap:16px;background:var(--ai-card,#fff);border:1px solid var(--ai-line);border-radius:24px;min-width:0}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-user-message{font-size:14px;line-height:1.5;padding:11px 15px;word-break:keep-all}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-speaker{font-weight:700;font-size:12px}
-#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-assistant-message .dj-ai-status{font-size:14px;line-height:1.65;word-break:keep-all;padding:14px;border:1px solid var(--ai-line);border-radius:16px}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-assistant-message{gap:8px;align-content:start}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-assistant-message .dj-ai-status{font-size:14px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;padding:0!important;margin:0!important;border:0;border-radius:0;background:transparent;min-height:0}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-search-results{gap:8px;margin:0;padding:0;min-height:0}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-search-results[hidden],#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-disclaimer[hidden]{display:none!important}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-assistant-message>.dj-ai-location-note{font-size:11px;line-height:1.4;margin:0;color:var(--ai-muted);padding:0}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-copy-answer{justify-self:start;min-height:32px;padding:4px 8px;background:transparent;color:var(--ai-muted);border:0;box-shadow:none;font-size:11px;cursor:pointer}
+#dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-copy-answer:focus-visible{outline:2px solid var(--ai-accent)}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-result{background:var(--ai-card);border-radius:20px;padding:14px;gap:8px}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-result-top strong{word-break:keep-all}
 #dj-ai-search-modal.dj-ai-mobile-chat .dj-ai-evidence{border-top:1px solid var(--ai-line)}

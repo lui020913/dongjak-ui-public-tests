@@ -1533,3 +1533,15 @@ html body #app#app#app #map-safety-controls #sangdo-bocha-toggle[aria-pressed="t
 .dj-current-position-marker > .dj-current-position-heading{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0;pointer-events:none;z-index:2;}
 .dj-current-position-marker > .dj-current-position-heading[hidden]{display:none!important;}
 .dj-current-position-heading::before{content:"";position:absolute;left:-8px;top:-29px;width:16px;height:19px;background:#2183ef;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%);filter:drop-shadow(0 1px 1px #fff);}
+
+/* Community compact feed: keep the original page, theme, toolbar and card owner. */
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #participation-panel .community-feed-content{display:flex;align-items:flex-start;gap:12px;min-width:0;margin:0 0 8px}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #participation-panel .community-feed-text{flex:1 1 0;min-width:0;display:grid;align-content:start;gap:6px}
+/* Photo dialog is outside #app, so global app button material cannot round the image. */
+#community-photo-lightbox{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;box-sizing:border-box;border:0;margin:0;padding:0;background:#121716;color:#fff;overflow:hidden;overscroll-behavior:none}
+#community-photo-lightbox[open]{display:block}
+#community-photo-lightbox::backdrop{background:#121716}
+#community-photo-lightbox .community-photo-stage{position:absolute;inset:calc(env(safe-area-inset-top,0px) + 52px) 0 env(safe-area-inset-bottom,0px);display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden;touch-action:none;outline:none}
+#community-photo-lightbox img{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;object-fit:contain;border-radius:0;transform-origin:center;user-select:none;-webkit-user-select:none;pointer-events:none;background:none}
+#community-photo-lightbox .community-photo-close{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + 8px);right:16px;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:0;border:0;border-radius:50%;background:#303835;color:#fff;box-shadow:none;cursor:pointer}
+#community-photo-lightbox .community-photo-close svg{width:24px;height:24px;display:block}

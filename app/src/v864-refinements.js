@@ -1,9 +1,23 @@
 /* v8.6.4 — disclosure animations and stable guide/transit UI interactions. */
 import './v864-refinements.css';
+import {installEnvironment} from './browser-install-menu.mjs';
 
 export function installV864Refinements(doc=document,win=window){
   const cleanups=[];
   const guide=doc.getElementById('map-gesture-guide');
+  const installHelp=guide?.querySelector('details.dj803-ios-install-help');
+  const environment=installEnvironment(win);
+  if(installHelp&&environment.platform!=='other'){
+    const installed=environment.mode==='pwa'||environment.mode==='native';
+    if(installed){installHelp.open=false;installHelp.hidden=true;installHelp.querySelector('summary')?.setAttribute('aria-expanded','false');}
+    else if(environment.platform==='android'){
+      const label=installHelp.querySelector('.map-guide-disclosure-label span');if(label)label.textContent='Android에서 앱처럼 사용하기';
+      installHelp.setAttribute('aria-label','Android 홈 화면 앱 안내');
+      const caption=installHelp.querySelector('.dj856-ios-install-caption');if(caption)caption.textContent='Chrome · 홈 화면 추가';
+      const steps=installHelp.querySelectorAll('.dj856-ios-install-steps>div>span');
+      ['Chrome에서 동작하는 안전지도를 엽니다.','브라우저 메뉴(⋮)를 누릅니다.','앱 설치 또는 홈 화면에 추가를 선택합니다.'].forEach((text,i)=>{if(steps[i])steps[i].textContent=text;});
+    }
+  }
   // One disclosure owner, with no delayed height writes or extra observers.
   // Both disclosures share a state transition; the dialog itself never resizes.
   const onDisclosure=event=>{

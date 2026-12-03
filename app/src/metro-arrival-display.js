@@ -24,3 +24,17 @@ export function formatMetroArrivalCard(row = {}) {
   }
   return {heading,details,arrival};
 }
+
+/** Sort only verified countdowns; unknown-time reports retain provider order. */
+export function metroArrivalSeconds(row={}){
+  if(Number.isFinite(row.remainingSeconds)&&row.remainingSeconds>=0)return row.remainingSeconds;
+  const text=formatMetroArrivalCard(row).arrival;
+  if(/^(?:곧\s*도착|도착|진입)(?:$|\s*\([^)]*\)$)/.test(text))return 0;
+  const m=text.match(/^(?:약\s*)?(?:(\d+)\s*분(?:\s*(\d+)\s*초)?|(\d+)\s*초)(?:$|[\s·(후])/);
+  return m?Number(m[1]||0)*60+Number(m[2]||m[3]||0):Infinity;
+}
+export function orderMetroArrivals(rows=[]){return [...rows].sort((a,b)=>metroArrivalSeconds(a)-metroArrivalSeconds(b));}
+export function inlineMetroService(heading,service){
+  const clean=String(heading||'').replace(/\s*\((?:일반|급행|종별 미확인)\)\s*$/,'');
+  return `${clean} (${service==='일반'||service==='급행'?service:'미확인'})`;
+}
