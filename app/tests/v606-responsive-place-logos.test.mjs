@@ -52,7 +52,7 @@ test('native MapLibre official logo symbol updates on viewport/orientation resiz
     assert.ok(logo,'official logos must remain on the map');
     assert.deepEqual(logo.layout['icon-size'],featuredLogoSizeExpression('mobile'));
     assert.deepEqual(layers.get(FEATURED_PLACES_LABELS).layout['text-radial-offset'],1.12);
-    assert.deepEqual(layers.get('dongjak-featured-place-dots').filter,['==',['get','name'],'노량진수산시장']);
+    assert.deepEqual(layers.get('dongjak-featured-place-dots').filter,['!=',['get','name'],'노량진수산시장']);
     assert.deepEqual(logo.filter,['!=',['get','name'],'노량진수산시장']);
     const before=updates.length;
     callbacks.get('resize')();
