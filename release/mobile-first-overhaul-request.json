@@ -1,13 +1,13 @@
 {
   "source": "public-app",
-  "application_version": "9.2.355",
+  "application_version": "9.2.356",
   "public_work_branch": "main",
-  "purpose": "Mobile-only v9.2.355 integrated startup, transit, PRI, search and onboarding fixes. Preserve PC.",
-  "attempt": 609,
+  "purpose": "버스 정류장 정보창 개선, 불필요한 전역 글자 크기 확대 제거, 검색 결과 글씨 확대, 노량진수산시장 일반 시설 아이콘 적용, 온보딩 검정 테두리 제거 및 회귀테스트 수정",
+  "attempt": 610,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
   "gemini_repair_count": 0,
-  "release_mode": "direct_visual",
-  "skip_pre_release_qa": true
+  "release_mode": "protected",
+  "skip_pre_release_qa": false
 }
