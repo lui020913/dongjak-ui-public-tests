@@ -34,9 +34,9 @@ export function mergeRouteSearchResults(query,...groups){
   const score=p=>Math.max(koreanSearchScore(term,p.name),koreanSearchScore(term,p.address||''))+(p.kind==='subway'&&normalizeKoreanSearch(p.name).replace(/역$/,'')===term.replace(/역$/,'')?12:0);
   return rows.sort((a,b)=>Number(a.kind==='bus')-Number(b.kind==='bus')||score(b)-score(a)).slice(0,40);
 }
-export function routeResultSubtitle(place){
+export function routeResultSubtitle(place,options){
   if(typeOf(place)==='bus'){
-    return ['버스정류장',busDirectionLabel(place)].join(' · ');
+    return ['버스정류장',busDirectionLabel(place,options)].join(' · ');
   }
   const address=String(place.address||'').replace(/(?:^|\s*·\s*)ARS\s*\d+/gi,'').trim();
   return [...new Set([place.category||'장소',...(place.lines||[]),address].filter(Boolean))].join(' · ');

@@ -1653,7 +1653,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
   map.addSource('transport-rail-tracks',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   map.addSource('transport-rail-platforms',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   const localRailGeometry=withMappedLine4(fixedRailCollection(boundaryGeometry));
-  let displayedLocalRail=displayRailCollection(localRailGeometry,alignNamseongDisplayRail);
+  let displayedLocalRail=displayRailCollection(localRailGeometry,alignNamseongDisplayRail,{mobile:globalThis.matchMedia?.('(max-width:699px)')?.matches===true});
   let renderedRailPaths=indexRenderedMetroRail(displayedLocalRail);
   let lastMetroMarkerItems=[];
   map.addSource('transport-schematic-connections',{type:'geojson',data:displayedLocalRail,tolerance:0,buffer:128,maxzoom:19});
@@ -1669,7 +1669,7 @@ export function initTransportMap({map,maplibregl,isDongjak,isNearBoundary=()=>fa
       if(!result.lines.length)return;
       const source=map.getSource('transport-schematic-connections');
       if(!source)return;
-      displayedLocalRail=displayRailCollection(result.collection,alignNamseongDisplayRail);
+      displayedLocalRail=displayRailCollection(result.collection,alignNamseongDisplayRail,{mobile:globalThis.matchMedia?.('(max-width:699px)')?.matches===true});
       source.setData(displayedLocalRail);cityRail.sync();
       // Keep station badges anchored to the actual displayed official curves.
       renderedRailPaths=indexRenderedMetroRail(displayedLocalRail);

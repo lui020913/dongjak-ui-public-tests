@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.354",
+  "application_version": "9.2.355",
   "public_work_branch": "main",
-  "purpose": "Mobile-only v9.2.354 random startup routes. Direct Production; preserve PC.",
-  "attempt": 608,
+  "purpose": "Mobile-only v9.2.355 integrated startup, transit, PRI, search and onboarding fixes. Preserve PC.",
+  "attempt": 609,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,

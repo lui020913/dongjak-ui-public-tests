@@ -278,3 +278,6 @@ html body #app#app#app .dj860-onboarding .dj860-actions {
     border-top-color:var(--dj800-border,#d5e1d9)!important;
   }
 }
+
+/* Phone onboarding heading receives programmatic focus for screen readers. */
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) body #app .dj860-onboarding #dj860-title:focus {outline:none!important;box-shadow:none!important;}

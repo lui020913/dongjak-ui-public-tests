@@ -162,11 +162,8 @@ function addObservedBusPrediction(m,prior,at,previousAt,learning=null){
 // It is a common fallback, not a measured speed for this individual vehicle.
 export const DEFAULT_BUS_SPEED_KMH=17.1;
 const DEFAULT_BUS_SPEED_MPS=DEFAULT_BUS_SPEED_KMH/3.6, DEFAULT_BUS_PREDICTION_MAX_AGE_MS=90000;
-export function addBusPrediction(m,prior,at,previousAt,learning=null){
- const preferred=addObservedBusPrediction(m,prior,at,previousAt,learning);
- // Keep valid provider ETA, learned section or measured velocity predictions.
- // A confirmed stop / elapsed ETA must never be converted into movement.
- if(preferred!==m||m.prediction||m.roadPrediction||m.holdMeters!=null||m.atStop||m.nextStopEtaSeconds===0)return preferred;
+function averageBusPrediction(m,at){
+ if(m.prediction||m.roadPrediction||m.holdMeters!=null||m.atStop||m.nextStopEtaSeconds===0)return m;
  const match=m.match;
  if(!match?.sign||!Number.isFinite(match.meters)||!Number.isFinite(at)||at>m.started+10000)return m;
  const end=Number.isFinite(match.sectionEnd)?match.sectionEnd:match.sign>0?match.data.length:0;
@@ -178,6 +175,18 @@ export function addBusPrediction(m,prior,at,previousAt,learning=null){
  const distance=Math.min(remaining,DEFAULT_BUS_SPEED_MPS*seconds);
  if(!Number.isFinite(distance)||distance<=.1)return m;
  return {...m,prediction:{fromMeters:match.meters,meters:match.meters+match.sign*distance,duration:distance/DEFAULT_BUS_SPEED_MPS*1000,source:'city-average'}};
+}
+export function addBusPrediction(m,prior,at,previousAt,learning=null,{startupAverage=false}={}){
+ // An old cached ETA can be misleading during the first live request. Apply
+ // city-average motion first only in a confirmed section, never at a stop.
+ if(startupAverage&&m.match?.confirmedSection&&Number.isFinite(m.match.sectionEnd)){
+  const elapsed=Number.isFinite(m.nextStopEtaSeconds)&&m.nextStopEtaSeconds>0&&m.started-at>=m.nextStopEtaSeconds*1000;
+  if(!elapsed){const estimated=averageBusPrediction(m,at);if(estimated!==m)return estimated;}
+ }
+ const preferred=addObservedBusPrediction(m,prior,at,previousAt,learning);
+ // A fresh provider ETA, learned section or measured velocity has precedence.
+ if(preferred!==m)return preferred;
+ return averageBusPrediction(m,at);
 }
 export function busMotionActive(m,now){return !!m&&now<m.started+m.duration+(m.prediction?.duration||m.roadPrediction?.duration||0);}
 export function sampleBusMotion(m,now){
@@ -217,8 +226,8 @@ export function createBusRouteCache(fetcher=globalThis.fetch,endpoint='/api/tran
  return {seed,all:()=>[...routes.values()],get:id=>routes.get(String(id)),load(id){id=String(id);if(closed||!/^\d{5,15}$/.test(id)||typeof fetcher!=='function')return Promise.resolve(null);if(routes.has(id))return Promise.resolve(routes.get(id));if(pending.has(id))return pending.get(id);if(Date.now()-(failed.get(id)||0)<120000)return Promise.resolve(null);const p=new Promise(done=>queue.push({id,done}));pending.set(id,p);pump();return p;},retain,destroy(){closed=true;retain([]);routes.clear();failed.clear();}};
 }
 
-export function learnAndPredictBus(m,prior,at,previousAt,vehicleId,sourceAt,model=segmentLearning){
+export function learnAndPredictBus(m,prior,at,previousAt,vehicleId,sourceAt,model=segmentLearning,options={}){
  const genuine=Date.parse(sourceAt||'');
  if(Number.isFinite(genuine))observeBusSegment(model,vehicleId,m.match,genuine,m.atStop);
- return addBusPrediction(m,prior,at,previousAt,model);
+ return addBusPrediction(m,prior,at,previousAt,model,options);
 }

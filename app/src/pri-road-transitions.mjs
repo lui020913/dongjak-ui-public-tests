@@ -42,7 +42,7 @@ function continuation(entry,k,list){
 // A source-way ID and adjacent sample indices establish the continuation.
 // Larger gaps, boundary-cut segments, duplicate indices and separate roads are
 // deliberately left as genuine missing geometry. No nearest-neighbour search.
-export function bridgeSampleGaps(collection){
+export function bridgeSampleGaps(collection,{smoothPalette=false}={}){
  const byWay=new Map(),connectors=[];
  for(const feature of collection.features||[]){
   const p=feature.properties||{},m=/^(\d+)_(\d+)$/.exec(String(p.segmentId||''));
@@ -57,7 +57,7 @@ export function bridgeSampleGaps(collection){
   const start=a.geometry.coordinates.at(-1),end=b.geometry.coordinates[0];
   const gap=meters(start,end);if(!(gap>0&&gap<=MAX_SAMPLE_GAP_M))continue;
   // Short sampling interval on the same original way, not a new surveyed road.
-  const ca=color(a.properties,false,true),cb=color(b.properties,false,true);
+  const ca=color(a.properties,smoothPalette,true),cb=color(b.properties,smoothPalette,true);
   const opacity=p=>p.evaluated?ASSESSED_OPACITY:UNKNOWN_OPACITY;
   connectors.push({type:'Feature',geometry:{type:'LineString',coordinates:[start,end]},properties:{
    renderConnector:true,segmentId:`display:${a.properties.segmentId}:${b.properties.segmentId}`,
@@ -67,12 +67,17 @@ export function bridgeSampleGaps(collection){
  }
  return {...collection,features:[...collection.features,...connectors]};
 }
-export function roadEndpointTransitions(collection,{policy=false,speed=false,continuousSix=false}={}){
+export const PRI_DETAIL_ZOOM=17;
+export function mobilePriRenderGeometry(collection,zoom,{policy=false,speed=false,continuousSix=false,smoothPalette=false}={}){
+ if(continuousSix&&!policy&&!speed&&Number.isFinite(zoom)&&zoom<PRI_DETAIL_ZOOM)return bridgeSampleGaps(collection,{smoothPalette});
+ return roadEndpointTransitions(collection,{policy,speed,continuousSix,smoothPalette});
+}
+export function roadEndpointTransitions(collection,{policy=false,speed=false,continuousSix=false,smoothPalette=false}={}){
  const enhanced=continuousSix&&!policy&&!speed;
- if(enhanced)collection=bridgeSampleGaps(collection);
+ if(enhanced)collection=bridgeSampleGaps(collection,{smoothPalette});
  const ends=new Map(),entries=[];
  for(const feature of collection.features||[]){
-  const p=feature.properties||{},c=color(p,policy,enhanced);
+  const p=feature.properties||{},c=color(p,policy||smoothPalette,enhanced);
   // The reference road and official speed-link network must not mix.
   if(!c||p.sharedCandidate||(speed&&p.speedSource!=='observed-link'))continue;
   const g=feature.geometry,parts=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];

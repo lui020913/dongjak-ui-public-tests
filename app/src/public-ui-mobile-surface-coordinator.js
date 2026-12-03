@@ -202,7 +202,7 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
       const occupied=[scale,tip,nav].filter(visible).map(node=>node.getBoundingClientRect().top).filter(y=>y>0&&y<h);
       set('--dj-pri-legend-bottom',occupied.length?Math.max(8,Math.ceil(h-Math.min(...occupied)+8))+'px':null);
     }
-    if(tip&&app.dataset.djUserTipDismissed!=='true'&&app.dataset.dj910SheetOpen!=='true'&&visible(tip)&&dock!==null){
+    if(tip&&app.dataset.djUserTipDismissed!=='true'&&app.dataset.dj910SheetOpen!=='true'&&app.dataset.djLiveVehicleDockOpen!=='true'&&visible(tip)&&dock!==null){
       const tipRect=tip.getBoundingClientRect();
       if(tipRect.height>0){
         // Native scale docking owns both rows. This module only positions the
@@ -250,7 +250,7 @@ export function installMobileSurfaceCoordinator(doc=document,win=window){
     observer=new win.MutationObserver(mutations=>{
       if(mutations.some(m=>!rendererOnlyMutation(m)&&(m.type==='childList'||m.attributeName==='hidden'||(m.target===app&&m.attributeName==='data-tab'))))schedule();
     });
-    observer.observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-tab']});
+    observer.observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-tab','data-dj-live-vehicle-dock-open']});
   }
   schedule();
   const cleanup=()=>{disposed=true;observer?.disconnect();moreObserver?.disconnect();tipObserver?.disconnect();scaleObserver?.disconnect();resize?.disconnect();if(lastScale){lastScale.style.removeProperty('translate');delete lastScale.dataset.djUserHudOffset;}tipClose?.remove();mapOptionsButton?.remove();mapOptionsButton=null;for(const remove of removers)remove();if(queued)win.cancelAnimationFrame(queued);if(delayed)win.clearTimeout(delayed);for(const p of ['--dj-user-dock-bottom','--dj-user-editor-top','--dj-user-editor-bottom','--dj-user-tip-left','--dj-user-tip-bottom'])set(p,null);flag('data-dj-user-editor-keyboard',false);delete app.dataset.djUserTipDismissed;delete app.dataset.djUserSurfaceReady;};
