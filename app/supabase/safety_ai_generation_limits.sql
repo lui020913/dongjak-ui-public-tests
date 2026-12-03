@@ -29,10 +29,10 @@ BEGIN
   IF p_user IS NULL THEN RETURN false; END IF;
   INSERT INTO dj_safety_ai_internal.generation_budget(day,subject) VALUES(v_day,'global') ON CONFLICT DO NOTHING;
   SELECT requests INTO v_total FROM dj_safety_ai_internal.generation_budget WHERE day=v_day AND subject='global' FOR UPDATE;
-  IF v_total >= 500 THEN RETURN false; END IF;
+  IF v_total >= 1000 THEN RETURN false; END IF;
   INSERT INTO dj_safety_ai_internal.generation_budget(day,subject) VALUES(v_day,v_subject) ON CONFLICT DO NOTHING;
   SELECT requests,minute_at,minute_requests INTO v_user,v_last,v_minute_count FROM dj_safety_ai_internal.generation_budget WHERE day=v_day AND subject=v_subject FOR UPDATE;
-  IF v_user >= 30 OR (v_last=v_minute AND v_minute_count>=4) THEN RETURN false; END IF;
+  IF v_user >= 100 OR (v_last=v_minute AND v_minute_count>=10) THEN RETURN false; END IF;
   UPDATE dj_safety_ai_internal.generation_budget SET requests=requests+1 WHERE day=v_day AND subject='global';
   UPDATE dj_safety_ai_internal.generation_budget SET requests=requests+1,minute_at=v_minute,minute_requests=CASE WHEN v_last=v_minute THEN v_minute_count+1 ELSE 1 END WHERE day=v_day AND subject=v_subject;
   DELETE FROM dj_safety_ai_internal.generation_budget WHERE day<v_day-7;

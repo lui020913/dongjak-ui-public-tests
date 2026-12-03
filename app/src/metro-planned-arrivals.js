@@ -54,7 +54,7 @@ export function plannedArrivalsFromTimetable(rows,line,clock=seoulServiceClock()
       message:`약 ${Math.max(1,Math.ceil(remainingSeconds/60))}분 후 도착`,
       isPlanned:true,
       sourceLabel:'시간표 기준 · 실시간 지연 미반영',
-      serviceType:row.express===true?'급행':'일반'
+      serviceType:row.express===true?'급행':row.express===false?'일반':'종별 미확인'
     });
   }
   const counts={'1':0,'2':0};

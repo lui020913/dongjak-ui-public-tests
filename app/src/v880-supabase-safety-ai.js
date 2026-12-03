@@ -87,7 +87,7 @@ export function installSupabaseSafetyAi({map,maplibregl,app}={}){
   const newChat=el('button','dj-ai-chat-action','새 대화');newChat.type='button';newChat.setAttribute('aria-label','새 대화');newChat.title='새 대화';newChat.replaceChildren(el('span','dj-ai-new-chat-label','새 대화'));newChat.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M18 14v8m-4-4h8"/></svg>');
   chatActions.append(aiConsent,newChat);
   let generationConsent=false,consentQuery='';
-  const privacy=el('p','dj-ai-chat-privacy','질문과 최근 대화 최대 4회가 답변 생성을 위해 Gemini에 전달됩니다. 개인정보는 입력하지 마세요.');
+  const privacy=el('p','dj-ai-chat-privacy','질문과 최근 대화 최대 20회 (길이에 따라 일부 생략)가 답변 생성을 위해 Gemini에 전달됩니다. 개인정보는 입력하지 마세요.');
   // Retain the desktop layout. Move the existing controls only on the app's
   // explicit iOS/Android platforms (not a narrow desktop window).
   const consentPanel=el('section','dj-ai-consent-panel');consentPanel.hidden=true;
@@ -100,15 +100,15 @@ export function installSupabaseSafetyAi({map,maplibregl,app}={}){
   function applyConversationLayout(){
     const mobile=mobileChat();modal.classList.toggle('dj-ai-mobile-chat',mobile);
     if(mobile){
-      aiConsent.hidden=true;chatActions.prepend(profileButton);header.append(chatActions,consentPanel);
+      aiConsent.hidden=true;foot.hidden=true;input.placeholder='궁금한 내용을 물어보세요';chatActions.prepend(profileButton);header.append(chatActions,consentPanel);
       consentPanel.prepend(privacy);aiConsent.setAttribute('aria-expanded',String(!consentPanel.hidden));
     }else{
-      aiConsent.hidden=false;header.insertBefore(profileButton,close);composer.append(chatActions,privacy);consentPanel.remove();hideConsent();aiConsent.removeAttribute('aria-expanded');
+      aiConsent.hidden=false;foot.hidden=false;input.placeholder='보행안전정보를 질문해 주세요';header.insertBefore(profileButton,close);composer.append(chatActions,privacy);consentPanel.remove();hideConsent();aiConsent.removeAttribute('aria-expanded');
     }
   }
   const authNotice=el('p','dj-ai-status');authNotice.hidden=true;authNotice.setAttribute('role','status');
   const transcript=el('div','dj-ai-transcript');transcript.setAttribute('role','log');transcript.setAttribute('aria-label','AI 대화');
-  const welcome=el('div','dj-ai-welcome');welcome.append(el('p','dj-ai-welcome-text','안녕하세요. 공식 보행안전 자료에서 궁금한 정보를 찾아보세요.'),chips);
+  const welcome=el('div','dj-ai-welcome');welcome.append(el('p','dj-ai-welcome-text','안녕하세요! 지도 사용법이나 보행안전, 우리 동네 정보에 대해 질문해 보세요.'),chips);
   welcome.append(authNotice);
   transcript.append(preferences,welcome);
   const composer=el('div','dj-ai-composer');composer.append(form,foot,chatActions,privacy);
@@ -126,7 +126,7 @@ export function installSupabaseSafetyAi({map,maplibregl,app}={}){
     const boundary=delta>0?transcript.scrollTop<=1:transcript.scrollTop+transcript.clientHeight>=transcript.scrollHeight-1;
     if((!inside||boundary)&&event.cancelable)event.preventDefault();
   },{passive:false});
-  const revealQuestion=node=>{const box=transcript.getBoundingClientRect(),r=node.getBoundingClientRect();transcript.scrollTop+=r.top-box.top-8;};
+  const revealQuestion=node=>{const box=transcript.getBoundingClientRect(),r=node.getBoundingClientRect();transcript.scrollTop+=r.top-box.top-16;};
   let pending=false;let marker=null;let previousFocus=null;let abort=null;let closeTimer=0,closeFrame=0,keyboardAdjusted=false;
   // Volatile, per-account conversation. Never write conversation text to storage.
   let history=[],conversationOwner=null,conversationEpoch=0,authSubscription=null,authClient=null;
@@ -317,7 +317,7 @@ export function installSupabaseSafetyAi({map,maplibregl,app}={}){
   }
   async function search(raw){
     const query=String(raw||'').trim();
-    if(query.length<2||query.length>220||pending)return;
+    if(query.length<1||query.length>220||pending)return;
     if(!profile){preferences.hidden=false;return;}
     pending=true;hideConsent();submit.disabled=true;newChat.disabled=true;aiConsent.disabled=true;
     let turnEpoch=null,turnStatus=null;
@@ -334,21 +334,26 @@ export function installSupabaseSafetyAi({map,maplibregl,app}={}){
       login.hidden=true;input.value='';welcome.hidden=true;
       const user=el('div','dj-ai-user-message',query);
       const turn=el('section','dj-ai-assistant-message');turn.append(el('strong','dj-ai-speaker','AI 안전정보'));
-      status=turnStatus=el('p','dj-ai-status','공식 자료를 확인하고 있습니다…');status.setAttribute('role','status');
+      status=turnStatus=el('p','dj-ai-status',mobileChat()?'답변을 준비하고 있습니다…':'공식 자료를 확인하고 있습니다…');status.setAttribute('role','status');
       results=el('div','dj-ai-search-results');
       turn.append(status,results);transcript.append(user,turn);revealQuestion(user);
-      const response=await client.functions.invoke('dongjak-safety-ai',{body:{query,explanation:profile,history:history.slice(-4),generationConsent}});
+      const response=await client.functions.invoke('dongjak-safety-ai',{body:{query,explanation:profile,history:history.slice(-20),generationConsent}});
       if(turnEpoch!==conversationEpoch)return;
       if(response.error){const code=Number(response.error?.context?.status||0);throw new Error(code===401?'로그인 정보가 만료됐습니다. 다시 로그인해 주세요.':'AI 서비스 응답을 확인할 수 없습니다.');}
       const data=response.data;
       if(!data||!Array.isArray(data.results))throw new Error('검색 응답 형식이 올바르지 않습니다.');
       const answer=String(data.answer||'검색 결과가 없습니다.');
       setStatus(answer);
-      if(data.answerMode==='generated')turn.firstChild.textContent='AI 안전정보 · 생성형 답변';
-      if(generationConsent&&data.answerMode!=='generated')turn.append(el('p','dj-ai-location-note',data.answerMode==='quota_fallback'?'대화형 답변 이용 한도에 도달하여 공식 자료로 안내합니다.':'공식 자료 검색 답변입니다.'));
+      if(!mobileChat()&&data.answerMode==='generated')turn.firstChild.textContent='AI 안전정보 · 생성형 답변';
       for(const item of data.results)results.append(put(item));
-      if(!data.results.length)results.append(el('p','dj-ai-empty','근거 자료가 없다고 안전한 지역이라는 뜻은 아닙니다.'));
-      history=[...history,{query,answer:answer.slice(0,600),topic:String(data.topic||query).slice(0,220),resultIds:data.results.slice(0,7).map(item=>String(item.id??'').slice(0,64)).filter(Boolean)}].slice(-4);
+      if(!data.results.length){results.hidden=true;}
+      if(data.scope==='local'&&!data.results.length&&data.answerMode==='evidence')turn.append(el('p','dj-ai-location-note','등록 자료만으로 실제 안전 여부를 판단할 수 없습니다.'));
+      if(data.answerMode==='quota_fallback'||data.answerMode==='unavailable')turn.append(el('p','dj-ai-location-note',data.answerMode==='quota_fallback'?'AI 이용 한도에 도달했습니다.':'현재 생성형 답변을 사용할 수 없습니다.'));
+      if(mobileChat()){
+        const copy=el('button','dj-ai-copy-answer','복사');copy.type='button';copy.setAttribute('aria-label','답변 복사');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(answer);copy.textContent='복사됨';}catch{copy.textContent='복사 실패';}});turn.append(copy);
+      }
+      history=[...history,{query,answer:answer.slice(0,1200),topic:String(data.topic||query).slice(0,220),resultIds:data.results.slice(0,7).map(item=>String(item.id??'').slice(0,64)).filter(Boolean)}].slice(-20);
+      while(history.length>1&&JSON.stringify(history).length>16000)history.shift();
       // Preserve the viewport at the submitted question; never jump to the last result.
     }catch(error){if(turnEpoch===null)notice(error?.message||'검색에 실패했습니다. 다시 시도해 주세요.');else if(turnEpoch===conversationEpoch&&turnStatus)turnStatus.textContent=error?.message||'검색에 실패했습니다. 다시 시도해 주세요.';}
     finally{pending=false;submit.disabled=!profile;newChat.disabled=false;aiConsent.disabled=false;}

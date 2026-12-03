@@ -14,7 +14,7 @@ test('9호선 급행 분리는 명시적으로 확인된 정보만 사용',()=>{
   assert.equal(subwayArrivalDirection({direction:'상행 · 급행'}),'상행');
   assert.equal(groupSubwayArrivals([{line:'9호선',directionType:'상행',serviceType:'급행'}]).get('9호선').get('상행').length,1);
   const js=source('src/transport-map.js');
-  assert.match(js,/line==='9호선'\s*\?\s*\[\['일반'/);
+  assert.match(js,/line==='9호선'&&!compactNine\s*\?\s*\[\['일반'/);assert.match(js,/compactNine\?inlineMetroService/);
   assert.match(js,/metro-nine-service-heading/);
 });
 

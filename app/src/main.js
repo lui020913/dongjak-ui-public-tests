@@ -2826,6 +2826,50 @@ function communityReportContent(post,detail){
   content.append(makeCEl('p','community-post-body',body));
   return content;
 }
+// Independent native photo preview; it never navigates to the post or resets the feed.
+function openCommunityPhotoPreview(src,trigger){
+  if(document.getElementById('community-photo-lightbox')?.open)return;
+  const dialog=makeCEl('dialog','community-photo-lightbox');dialog.id='community-photo-lightbox';dialog.setAttribute('aria-label','첨부 사진 미리보기');
+  const close=communityButton('','community-photo-close',()=>dialog.close());close.setAttribute('aria-label','사진 닫기');
+  const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('aria-hidden','true');glyph.setAttribute('fill','none');glyph.setAttribute('stroke','currentColor');glyph.setAttribute('stroke-width','1.8');glyph.setAttribute('stroke-linecap','round');
+  const cross=document.createElementNS('http://www.w3.org/2000/svg','path');cross.setAttribute('d','M6 6l12 12M18 6 6 18');glyph.append(cross);close.append(glyph);
+  const stage=makeCEl('div','community-photo-stage');const image=document.createElement('img');image.src=src;image.alt='게시물 첨부 사진';image.draggable=false;
+  stage.tabIndex=0;stage.setAttribute('aria-label','사진 · 두 번 탭하거나 두 손가락으로 확대, 키보드 + 또는 -로 확대·축소');
+  let scale=1,x=0,y=0,initial=null,lastTap=null,gesture=false;const pointers=new Map();
+  function draw(){
+    // Fit the original aspect ratio to the stage. Clamp panning to the visible image, not the viewport.
+    const rect=stage.getBoundingClientRect(),ratio=image.naturalWidth/image.naturalHeight;
+    const width=ratio>0?Math.min(rect.width,rect.height*ratio):rect.width;
+    const height=ratio>0?width/ratio:rect.height;
+    const dx=Math.max(0,(width*scale-rect.width)/2),dy=Math.max(0,(height*scale-rect.height)/2);
+    x=Math.max(-dx,Math.min(dx,x));y=Math.max(-dy,Math.min(dy,y));
+    image.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+  }
+  function setZoom(next){scale=Math.max(1,Math.min(4,next));if(scale===1){x=0;y=0;}draw();}
+  const toggleZoom=()=>setZoom(scale>1?1:2);
+  stage.addEventListener('dblclick',e=>{if(e.sourceCapabilities?.firesTouchEvents)return;toggleZoom();});
+  stage.addEventListener('keydown',e=>{if(['+','=','-','0'].includes(e.key)){e.preventDefault();setZoom(e.key==='0'?1:scale*(e.key==='-'?0.8:1.25));}});
+  stage.addEventListener('pointerdown',e=>{
+    if(!pointers.size)gesture=false;
+    stage.setPointerCapture?.(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});
+    if(pointers.size===2){gesture=true;lastTap=null;const [a,b]=pointers.values();initial={distance:Math.hypot(a.x-b.x,a.y-b.y),scale};}
+  });
+  stage.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId);if(!old)return;const next={...old,x:e.clientX,y:e.clientY};pointers.set(e.pointerId,next);if(Math.hypot(next.x-next.startX,next.y-next.startY)>8)gesture=true;
+    if(pointers.size===2&&initial?.distance>0){const [a,b]=pointers.values();setZoom(initial.scale*Math.hypot(a.x-b.x,a.y-b.y)/initial.distance);}else if(pointers.size===1&&scale>1){x+=next.x-old.x;y+=next.y-old.y;draw();}});
+  function end(e){const old=pointers.get(e.pointerId);pointers.delete(e.pointerId);initial=null;
+    if(e.type==='pointerup'&&e.pointerType==='touch'&&old&&!gesture&&!pointers.size){const now=performance.now();if(lastTap&&now-lastTap.time<320&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<28){lastTap=null;toggleZoom();}else lastTap={time:now,x:e.clientX,y:e.clientY};}
+    else if(gesture||e.type==='pointercancel')lastTap=null;
+  }
+  stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('lostpointercapture',end);
+  image.addEventListener('load',draw);const resize=typeof ResizeObserver==='function'?new ResizeObserver(draw):null;resize?.observe(stage);
+  dialog.addEventListener('close',()=>{resize?.disconnect();dialog.remove();if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
+  stage.append(image);dialog.append(stage,close);document.body.append(dialog);dialog.showModal();close.focus({preventScroll:true});draw();
+}
+function communityPhotoTrigger(src,thumbnail){
+  const button=makeCEl('button',thumbnail?'community-photo-trigger community-photo-trigger--thumb':'community-photo-trigger');button.type='button';button.setAttribute('aria-label','첨부 사진 미리보기');
+  const img=document.createElement('img');img.className=thumbnail?'community-feed-thumb':'community-post-image';img.src=src;img.alt='첨부 사진';img.loading='lazy';button.append(img);
+  button.addEventListener('click',event=>{event.stopPropagation();openCommunityPhotoPreview(src,button);});return button;
+}
 function renderCommunity() {
   if(document.getElementById('participation-panel')?.dataset.djTabOutgoing==='true')return;
   const root=document.getElementById('community-list');if(!root)return;
@@ -2891,10 +2935,10 @@ function renderCommunity() {
     const cat=makeCEl('span','community-post-category',post.category);
     const meta=makeCEl('span','community-post-meta',`${post.nickname} · ${formatCommunityDate(post.created)}${post.shared?' · 공개':' · 내 기기'}`);
     const tags=makeCEl('div','community-post-tags');tags.append(cat);if(post.dong)tags.append(makeCEl('span','community-post-dong',post.dong));header.append(tags,meta);
-    card.append(header);if(!detail){const open=communityButton(post.title,'community-post-title community-open-detail',()=>{const sc=document.querySelector('#participation-panel>.dj836-sheet-body');communityListScroll=sc?.scrollTop||0;communityDetail=post.id;communityReplyTo=null;renderCommunity();if(sc)sc.scrollTop=0;});card.append(open,communityReportContent(post,false));if(post.photo){const img=document.createElement('img');img.className='community-feed-thumb';img.src=post.photo;img.alt='첨부 사진';img.loading='lazy';card.append(img);}const mini=makeCEl('p','community-summary-count',`공감 ${post.likes||0} · 댓글 ${post.comments?.length||0}${post.photo?' · 사진':''}${post.location?' · 위치':''}`);card.append(mini);root.append(card);continue;}card.append(makeCEl('h4','community-post-title',post.title),communityReportContent(post,true));
+    card.append(header);if(!detail){const open=communityButton(post.title,'community-post-title community-open-detail',()=>{const sc=document.querySelector('#participation-panel>.dj836-sheet-body');communityListScroll=sc?.scrollTop||0;communityDetail=post.id;communityReplyTo=null;renderCommunity();if(sc)sc.scrollTop=0;});if(['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform)){const content=makeCEl('div','community-feed-content');const text=makeCEl('div','community-feed-text');text.append(open,communityReportContent(post,false));content.append(text);if(post.photo)content.append(communityPhotoTrigger(post.photo,true));card.append(content);}else{card.append(open,communityReportContent(post,false));if(post.photo){const img=document.createElement('img');img.className='community-feed-thumb';img.src=post.photo;img.alt='첨부 사진';img.loading='lazy';card.append(img);}}const mini=makeCEl('p','community-summary-count',`공감 ${post.likes||0} · 댓글 ${post.comments?.length||0}${post.photo?' · 사진':''}${post.location?' · 위치':''}`);card.append(mini);root.append(card);continue;}card.append(makeCEl('h4','community-post-title',post.title),communityReportContent(post,true));
     if(post.photo){
-      const img=document.createElement('img');img.className='community-post-image';
-      img.src=post.photo;img.loading='lazy';img.alt='게시글 첨부 사진';card.append(img);
+      if(['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform))card.append(communityPhotoTrigger(post.photo,false));
+      else {const img=document.createElement('img');img.className='community-post-image';img.src=post.photo;img.loading='lazy';img.alt='게시글 첨부 사진';card.append(img);}
     }
     if(post.location){
       card.append(communityButton('⌖ 지도에서 위치 보기','community-location-link',()=>showCommunityLocation(post)));

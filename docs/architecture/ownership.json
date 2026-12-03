@@ -155,7 +155,7 @@
         "app/src/v864-refinements.css",
         "app/src/v860-onboarding.js"
       ],
-      "rule": "Single guide DOM; mobile-map-controls owns open/close and persistence, v840 supplies the existing TIP list, v864 owns mutually exclusive disclosures without delayed height writes, v860 owns tour launch. Mobile dialog has fixed bounded height and separate scroll body/footer. Older platform CSS remains transitional; no new runtime module."
+      "rule": "Single guide DOM; mobile-map-controls owns open/close and persistence, v840 supplies the existing TIP list with compact mobile feature descriptions, v864 detects installed app environment and owns mutually exclusive disclosures without delayed height writes, v860 owns tour launch. Mobile dialog has fixed bounded height and separate scroll body/footer. Older platform CSS remains transitional; no new runtime module."
     },
     {
       "domain": "route.pri.preferences",

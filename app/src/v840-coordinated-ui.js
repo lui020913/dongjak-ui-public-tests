@@ -27,7 +27,9 @@ export function installCoordinatedShell(doc=document,win=window){
  guideToggle.setAttribute('aria-expanded','false');guideToggle.setAttribute('aria-controls','dj841-guide-tip-list');
  guideToggle.innerHTML='<span class="map-guide-disclosure-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M8 14a7 7 0 1 1 8 0l-1 2H9z"/></svg><span>지도 이용 TIP</span></span><span class="dj852-tip-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
  const guideList=doc.createElement('ul');guideList.id='dj841-guide-tip-list';guideList.hidden=true;tipGuide.classList.add('is-collapsed');
- for(const item of MAP_TIP_MESSAGES){const li=doc.createElement('li');li.textContent=item;guideList.append(li);}
+ const phoneGuide=['ios-pwa','android'].includes(doc.documentElement?.dataset?.djPlatform)||/iPhone|Android/i.test(win.navigator?.userAgent||'');
+ const guideTopics=[['실시간 교통정보','역·정류장을 눌러 도착정보를 확인하세요.'],['장소 검색','병원·약국·공원 등 주변 시설을 찾아보세요.'],['안전정보 레이어','보호구역·사고정보·보행 취약도 등을 선택하세요.'],['현재 위치','위치 버튼으로 내 위치를 확인하세요.'],['맞춤형 길찾기','경유지와 도보 평가 항목을 설정하세요.'],['AI 안전정보','지도 사용법과 보행안전 정보를 질문해 보세요.']];
+ for(const [i,item] of MAP_TIP_MESSAGES.entries()){const li=doc.createElement('li');if(phoneGuide&&guideTopics[i]){const title=doc.createElement('strong'),desc=doc.createElement('span');[title.textContent,desc.textContent]=guideTopics[i];li.append(title,desc);}else li.textContent=item;guideList.append(li);}
  tipGuide.append(guideToggle,guideList);
  if(guide){const body=guide.querySelector('.dj856-guide-body');(body||guide).append(tipGuide);}
  let tip=0,queued=false,tipTransitionToken=0,hideTimer=0,tipFadeTimer=0,searchFocusTimer=0,tipDeadlineTimer=0,tipScheduledDeadline=null,disposed=false;
