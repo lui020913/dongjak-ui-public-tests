@@ -131,7 +131,7 @@
         "app/index.html",
         "app/src/map-startup-loader.js"
       ],
-      "rule": "One status paragraph below the progress bar. First paint and pre-bundle recovery use the same DOM node; once the startup controller mounts it alone writes milestone and timeout messages. Preserve progress and manual recovery. Legacy CSS distribution remains transitional."
+      "rule": "One status paragraph below the progress bar. First paint and pre-bundle recovery use the same DOM node; once the startup controller mounts it alone writes milestone and timeout messages. Preserve progress and manual recovery. The first-paint HTML alone selects a decorative mobile road trace once per document load; the existing loader alone animates that trace. No extra network requests or timers. Legacy CSS distribution remains transitional."
     },
     {
       "domain": "release.build.injection",
