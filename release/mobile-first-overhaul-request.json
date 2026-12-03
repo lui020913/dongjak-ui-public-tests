@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.353",
+  "application_version": "9.2.354",
   "public_work_branch": "main",
-  "purpose": "Mobile-only v9.2.353 broader AI conversation, compact community cards and image preview, map guide, metro service labels. Direct Production; preserve PC. Existing protected build/rollback gates remain.",
-  "attempt": 607,
+  "purpose": "Mobile-only v9.2.354 random startup routes. Direct Production; preserve PC.",
+  "attempt": 608,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
