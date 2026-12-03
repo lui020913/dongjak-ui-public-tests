@@ -29,7 +29,7 @@ test('v7.0.29 official timetable data is presented as HTML tables without invent
 
 test('v7.0.29 facility popup retains direct contact information and offers the same single external link for all ordinary facilities',()=>{
   const src=read('src/place-details.js');
-  assert.match(src,/map\.naver\.com\/p\/search/);
+  assert.match(src,/map\.kakao\.com\/link\/search\//);
   assert.match(src,/show\(addressRow,Boolean\(address\)\);show\(phoneRow,Boolean\(phone\)\);show\(siteRow,Boolean\(p.website\)\)/);
   assert.match(src,/show\(meta,Boolean\(address\|\|phone\|\|p.website\)\);show\(external,true\);show\(infoCard,true\)/);assert.match(src,/dj-place-official-lookup dj-place-map-link/);assert.match(src,/external\.href=url;external\.textContent='카카오맵에서 보기'/);assert.doesNotMatch(src,/카카오맵 시설정보 조회/);
   assert.doesNotMatch(src,/지도에서 시설 주소·연락처 검색/);

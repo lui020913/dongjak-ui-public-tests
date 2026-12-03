@@ -54,19 +54,23 @@ test('nearby map detail keeps result pins and back restores the result map',()=>
 test('guide describes mouse and touch controls on distinct rows',()=>{
   assert.match(html,/<span class="dj807-guide-platform"><b>PC<\/b>/);
   assert.match(html,/<span class="dj807-guide-platform"><b>모바일<\/b>/);
-  const guide=html.match(/<section id="map-gesture-guide"[\s\S]*?<\/dl>/)?.[0];
+  const guide=html.match(/<section id="map-gesture-guide"[\s\S]*?<\/section>/)?.[0];
   assert.ok(guide);
   assert.equal((guide.match(/class="dj807-guide-platform"/g)||[]).length,8);
+  const gestureRows=guide.match(/<div class=\"map-guide-item\">[\s\S]*?<\/div>/g)||[];
   for(const row of ['지도 이동','확대·축소','회전','기울기(3D)']){
-    const pair=guide.split('<dt>'+row+'</dt><dd>')[1]?.split('</dd>')[0];
-    assert.ok(pair,row);
-    assert.match(pair,/<b>PC<\/b>/);
-    assert.match(pair,/<b>모바일<\/b>/);
+    const item=gestureRows.find(markup=>markup.includes(row));
+    assert.ok(item,row);
+    assert.match(item,/<b>PC<\/b>/);
+    assert.match(item,/<b>모바일<\/b>/);
   }
-  for(const [label,desc] of [['북쪽 정렬','나침반을 눌러 북쪽으로 맞춥니다.'],['전체 보기','동작구 전체 지도를 표시합니다.'],['현재 위치','내 위치로 지도 중심을 이동합니다.']]){
-    assert.ok(guide.includes('>'+label+'</dt><dd>'+desc+'</dd>'),label);
+  const toolRows=guide.match(/<dl class="map-guide-tools">([\s\S]*?)<\/dl>/)?.[1]||'';
+  const toolItems=toolRows.match(/<div class="map-guide-item">[\s\S]*?<\/div>/g)||[];
+  for(const [label,desc] of [['북쪽 정렬','지도 방향 초기화'],['전체 보기','동작구 전체 지도'],['현재 위치','내 위치로 이동']]){
+    const item=toolItems.find(markup=>markup.includes(label));
+    assert.ok(item?.includes(desc),label);
   }
-  assert.equal((guide.match(/class="dj-guide-action-label"/g)||[]).length,3);
+  assert.equal((guide.match(/class="dj-guide-action-label"/g)||[]).length,7);
 });
 
 test('desktop bus arrivals use a readable 2-column grid',()=>{

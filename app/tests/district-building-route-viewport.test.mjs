@@ -19,7 +19,7 @@ test('route framing never reduces the real occlusion padding',()=>{
 });
 test('route candidate confirmation suppresses the picker hint and normal-profile building cache is retained',()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
- assert.match(main,/panel.hidden=false;\s*document.getElementById\('route-pick-hint'\).hidden=true/);
+ assert.match(main,/function showTransitRouteConfirmation\(place\) \{[\s\S]*?syncRoutePickHint\(\);[\s\S]*?panel\.hidden=false;\s*return true;/);
  assert.doesNotMatch(main,/building-tile-worker/);
  assert.match(main,/function djTrimOffscreenBuildings\(sheets\)\{\s*if\(\(!djPhone&&!djRenderBudget.isEconomy\(\)\)/);
  const civic=readFileSync(new URL('../src/civic-facility-layer.js',import.meta.url),'utf8');

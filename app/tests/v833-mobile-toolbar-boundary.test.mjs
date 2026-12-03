@@ -63,7 +63,7 @@ test('Dongjak endpoint guard rejects boundary unknown or outside, accepts inside
 });
 test('route input uses mode-specific guard while walking and waypoints remain strictly Dongjak',()=>{
   assert.match(route,/function setRouteLocation\(which,position\) \{\s*if\(!requireRouteEndpoint\(position,which\)\)return false/);
-  assert.match(route,/function showTransitRouteConfirmation\(place\) \{\s*if\(!routePickMode\|\|app\.dataset\.tab!=='map'\|\|!requireRouteEndpoint\(place,routePickMode\)\)return false/);
+  assert.match(route,/function showTransitRouteConfirmation\(place\) \{\s*const panel=document\.getElementById\('route-transit-confirm'\);\s*if\(!routePickMode\|\|app\.dataset\.tab!=='map'\|\|communityPickMode\|\|addMode\|\|!panel\.hidden\|\|!requireRouteEndpoint\(place,routePickMode\)\)return false/);
   assert.match(route,/function chooseSearchResult\(place\)\{[\s\S]*?if\(!requireRouteEndpoint\(place,which\)\)return/);
   assert.match(route,/function requireRouteEndpoint\(position,which\)\{[\s\S]*?if\(transitLocationAllowed\(position,which\)\)return true;[\s\S]*?return false;[\s\S]*?return requireDongjakRouteLocation\(position\);/);
   assert.match(route,/app\.dataset\.djTransitMode==='transit'&&\['start','end'\]\.includes\(which\)&&Boolean\(boundaryGeometry\)&&transitPointInScope\(position\)/);
