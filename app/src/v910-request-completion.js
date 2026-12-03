@@ -8,11 +8,11 @@ export function dockClearance(viewportHeight, navTop, gap=8){
     ?Math.ceil(viewportHeight-navTop+gap):88;
 }
 export const MOBILE_DOCK_PATHS=Object.freeze({
-  route:'<circle cx="6" cy="18" r="2.5"/><path d="M8.5 18h6a4 4 0 0 0 0-8h-5a3 3 0 0 1 0-6H17m-3-3 3 3-3 3"/>',
-  participate:'<path d="M20 11a7.5 7.5 0 0 1-7.5 7.5H7l-4 3v-6A7.5 7.5 0 0 1 10.5 3H13a7 7 0 0 1 7 8Z"/><path d="M7.5 9h8m-8 4h5"/>',
-  map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16"/>',
-  news:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
-  mine:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.3-3.7 3-6.1 7-6.1s6.7 2.4 7 6.1"/>'
+  route:'<circle cx="5.5" cy="18.5" r="2.5"/><path d="M8 18.5H17a4 4 0 0 0 0-8H8a2.75 2.75 0 0 1 0-5.5H20m-3-2L20 5l-3 2"/>',
+  participate:'<path d="M21 11c0 4.4-3.6 8-8 8H8l-5 2v-10c0-4.4 3.6-8 8-8h2c4.4 0 8 3.6 8 8Z"/><path d="M7.5 9h9m-9 4h6"/>',
+  map:'<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16"/>',
+  news:'<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M7.5 8h9M7.5 12h9M7.5 16h6"/>',
+  mine:'<circle cx="12" cy="7.5" r="4.5"/><path d="M3 21c.5-4.8 4.2-7.2 9-7.2s8.5 2.4 9 7.2"/>'
 });
 export function syncMobileDockIcons(doc,win){
   if(!['ios-pwa','android'].includes(currentPlatform(doc,win)))return false;

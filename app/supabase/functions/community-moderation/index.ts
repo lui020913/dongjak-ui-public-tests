@@ -60,6 +60,22 @@ Deno.serve(async(req:Request)=>{
  const {data:active,error:activeError}=await client.rpc("community_moderation_active");
  if(p?.kind==="status")return send({ready:configured&&!activeError&&active===true,configured,enforced:!activeError&&active===true});
  if(!configured||activeError||active!==true)return send({error:"AI 검사 서비스 준비 중입니다. 작성 내용을 보존해주세요."},503);
+ // Edits are separate from new-post publication; never insert a replacement.
+ if(p?.kind==='edit_post'){
+  const title=clip(p.title,70),body=clip(p.body,1200),postId=p.post_id;
+  if(!title||!body||typeof postId!=='string'||!uuid.test(postId))return send({error:'제목과 내용을 확인해주세요.'},400);
+  const {data:claim,error:reserveError}=await client.rpc('community_edit_reserve',{p_user:auth.user.id,p_post:postId,p_title:title,p_body:body});
+  if(reserveError||!claim)return send({error:'수정 서비스를 준비 중입니다. 기존 글은 유지됩니다.'},503);
+  if(claim.state==='forbidden')return send({error:'본인이 작성한 게시물만 수정할 수 있습니다.'},403);
+  if(claim.state==='unchanged')return send({state:'published',target_id:postId});
+  if(claim.state!=='processing')return send({error:'잠시 후 다시 수정해주세요. 기존 글은 유지됩니다.'},429);
+  let decision='review',reason='unavailable';
+  try{const result=await classify(key!,model!,[{text:JSON.stringify({title,body,nickname:claim.nickname,category:claim.category,kind:'post'})}]);decision=result.decision;reason=result.reason;}catch{/* keep original public post */}
+  const {data:done,error:finishError}=await client.rpc('community_edit_finish',{p_id:claim.id,p_user:auth.user.id,p_title:title,p_body:body,p_decision:decision,p_reason:reason});
+  if(finishError||!done||done.state==='conflict')return send({error:'게시물 상태가 변경되었습니다. 다시 불러와 수정해주세요.'},409);
+  if(done.state!=='published')return send({error:'수정 내용의 AI 검수를 통과하지 못했습니다. 기존 글은 유지됩니다.'},422);
+  return send(done);
+ }
  const kind=p?.kind,body=clip(p?.body,kind==="post"?1200:300),nickname=clip(p?.nickname||"익명 주민",20);
  if(!["post","comment"].includes(kind)||!body||!nickname)return send({error:"내용을 확인해주세요."},400);
  const photo=p.photo??null;

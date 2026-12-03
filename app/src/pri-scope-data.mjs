@@ -5,7 +5,7 @@ export function scopedPolicyFeatures(geo){
  return {type:'FeatureCollection',features:geo.features.map(f=>{
   const score=f.properties?.combined_new_score;
   const evaluated=typeof score==='number'&&Number.isFinite(score);
-  return {type:'Feature',geometry:f.geometry,properties:{segmentId:f.properties.segment_id,name:f.properties.road_name,score:evaluated?score:null,displayScore:evaluated?score:0,evaluated,modeled:false,lengthM:Number(f.properties.clipped_length_m)||0}};
+  return {type:'Feature',geometry:f.geometry,properties:{segmentId:f.properties.segment_id,name:f.properties.road_name,boundaryScope:f.properties.boundary_scope,networkKind:f.properties.network_kind,score:evaluated?score:null,displayScore:evaluated?score:0,evaluated,modeled:false,lengthM:Number(f.properties.clipped_length_m)||0}};
  })};
 }
 

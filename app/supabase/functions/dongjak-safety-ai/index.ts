@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {explanationMode,protectionSubtype,matchesProtectionSubtype,evidenceAnswer} from "./answer-policy.mjs";
+import {normalizeHistory,resolveConversation,routeRequest,closestRequest,validModel,generateGroundedAnswer} from "./conversation.mjs";
 
 const headers={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"};
 
@@ -46,8 +47,8 @@ function englishIntent(q:string):string {
 Deno.serve(async(req:Request)=>{
   const origin=req.headers.get("origin");
   const trusted=!!origin&&(
-    /^https:\/\/(?:[a-z0-9-]+\.)?dongjak-walk-safety-preview\.pages\.dev$/i.test(origin)||
-    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)
+    /^https:\/\/(?:[a-z0-9-]+\.)?dongjak-walk-safety(?:-preview)?\.pages\.dev$/i.test(origin)||
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)||origin==="capacitor://localhost"
   );
   const cors=trusted?{"access-control-allow-origin":origin!,"vary":"Origin"}:{};
   const send=(payload:unknown,status=200)=>new Response(JSON.stringify(payload),{status,headers:{...headers,...cors}});
@@ -55,9 +56,9 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return send({message:"POST만 지원합니다."},405);
   if(origin&&!trusted)return send({message:"허용되지 않은 출처입니다."},403);
   if(!/application\/json/i.test(req.headers.get("content-type")||""))return send({message:"JSON만 지원합니다."},415);
-  if(Number(req.headers.get("content-length")||0)>1500)return send({message:"요청이 너무 깁니다."},413);
-  let body:{query?:unknown;explanation?:unknown};
-  try{const raw=await req.text();if(raw.length>1500)return send({message:"요청 크기 초과"},413);body=JSON.parse(raw);}catch{return send({message:"질문 형식을 확인해 주세요."},400);}
+  if(Number(req.headers.get("content-length")||0)>26000)return send({message:"요청이 너무 깁니다."},413);
+  let body:{query?:unknown;explanation?:unknown;history?:unknown;generationConsent?:unknown};
+  try{const raw=await req.text();if(raw.length>8000)return send({message:"요청 크기 초과"},413);body=JSON.parse(raw);}catch{return send({message:"질문 형식을 확인해 주세요."},400);}
   const query=typeof body?.query==="string"?body.query.trim().replace(/[\u0000-\u001f]/g," "):"";
   if(query.length<2||query.length>220)return send({message:"2~220자 질문을 입력해 주세요."},400);
   const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
@@ -66,25 +67,29 @@ Deno.serve(async(req:Request)=>{
   if(!url||!key)return send({message:"Supabase 서버 설정을 확인해야 합니다."},503);
   const client=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token}},auth:{autoRefreshToken:false,persistSession:false}});
   const {data:auth,error:authError}=await client.auth.getUser(token);
-  if(authError||!auth?.user)return send({message:"로그인 정보가 만료됐습니다. 다시 로그인해 주세요."},401);
+  if(authError||!auth?.user||auth.user.is_anonymous)return send({message:"로그인 정보가 만료됐습니다. 다시 로그인해 주세요."},401);
+  const history=normalizeHistory(body.history);
+  const context=resolveConversation(query,history);
+  const lookupQuery=context.lookupQuery;
+  const wantsRoute=routeRequest(query)&&context.followup;
   const disclaimer="공식 자료의 보호구역 지정 기록과 사고다발지역 통계만 조회합니다. 안전등급·실제 도로 경사도·보행 접근성은 추정하지 않습니다.";
-  if(UNSUPPORTED.test(query))return send({query,results:[],limited:true,semanticMode:"not_applicable",disclaimer,
+  if(UNSUPPORTED.test(query)&&(!wantsRoute||UNSUPPORTED.test(query.replace(/길찾기/g,""))))return send({query,topic:context.topic,results:[],limited:true,semanticMode:"not_applicable",answerMode:"evidence",disclaimer,
     answer:"현재 자료로는 안전한 도보 경로·경사도·휠체어 접근성·결빙 위험을 검증할 수 없습니다. 실제 보행면 조사 자료가 필요합니다."});
   const mode=explanationMode(body.explanation);
-  const category=intent(query),subtype=category==='protection_zone'?protectionSubtype(query):null;
-  const terms=subtype?[subtype,...extract(query).filter(t=>t!=='보호구역'&&t!==subtype)]:extract(query);
-  if(!terms.length)return send({query,results:[],limited:true,semanticMode:"no_matches",disclaimer,
+  const category=intent(lookupQuery),subtype=category==='protection_zone'?protectionSubtype(lookupQuery):null;
+  const terms=subtype?[subtype,...extract(lookupQuery).filter(t=>t!=='보호구역'&&t!==subtype)]:extract(lookupQuery);
+  if(!terms.length)return send({query,topic:context.topic,results:[],limited:true,semanticMode:"no_matches",answerMode:"evidence",disclaimer,
     answer:"보호구역·사고다발지역 관련 시설명이나 장소를 포함해 질문해 주세요."});
   const {data,error}=await client.rpc("dj_safety_ai_find",{p_terms:terms,p_limit:10});
   if(error){console.warn("[dj-safety-ai] lookup failed",error.code);return send({message:"검색 자료를 불러오지 못했습니다."},503);}
-  const candidates=(Array.isArray(data)?data:[]).filter((r:any)=>(!category||r.category===category)&&matchesProtectionSubtype(r,subtype));
+  const candidates=(Array.isArray(data)?data:[]).filter((r:any)=>(!category||r.category===category)&&matchesProtectionSubtype(r,subtype)&&(!context.previousIds.length||context.previousIds.includes(String(r.id))));
   let semanticMode="verified_korean_keyword_search",sim:Record<string,number>={};
   // gte-small only supports English. Use it only on *fixed English category
   // descriptions*, not Korean strings; keyword matching remains authoritative.
   if(candidates.length>1){
     try{
       const session=new Supabase.ai.Session("gte-small");
-      const sentences=[englishIntent(query),...new Set(candidates.map((r:any)=>CONCEPT[r.category]).filter(Boolean))];
+      const sentences=[englishIntent(lookupQuery),...new Set(candidates.map((r:any)=>CONCEPT[r.category]).filter(Boolean))];
       const vectors:number[][]=[];
       for(const sentence of sentences){
         const output=await session.run(sentence,{mean_pool:true,normalize:true});
@@ -101,6 +106,24 @@ Deno.serve(async(req:Request)=>{
     limitations:r.limitations,longitude:r.longitude,latitude:r.latitude,
     keywordScore:r.score,semanticScore:sim[CONCEPT[r.category]]??null
   })).sort((a:any,b:any)=>b.keywordScore-a.keywordScore||(b.semanticScore??0)-(a.semanticScore??0)).slice(0,7);
-  const answer=evidenceAnswer(results,mode,category,subtype);
-  return send({query,answer,results,explanation:mode,sourceCount:18,limited:true,semanticMode,disclaimer});
+  if(context.previousIds.length)results.sort((a:any,b:any)=>context.previousIds.indexOf(String(a.id))-context.previousIds.indexOf(String(b.id)));
+  const fallback=evidenceAnswer(results,mode,category,subtype);
+  let answer=fallback,answerMode="evidence",selected=results;
+  // Distance requires a verified origin and a distance metric. Never let the model guess.
+  if(closestRequest(query))answer="가까운 지점을 판단하려면 기준 위치와 검증된 거리 계산이 필요합니다. 아래 지도에서 확인할 수 있는 등록 위치를 비교해 주세요. "+fallback;
+  else if(wantsRoute&&results.length)answer="아래 자료의 ‘목적지로 설정’ 버튼을 눌러 기존 길찾기를 이용해 주세요. 대표 위치이며 안전한 경로 또는 정확한 출입문을 보장하지 않습니다.";
+  else if(results.length&&body.generationConsent===true){
+    const geminiKey=Deno.env.get("GEMINI_API_KEY"),model=Deno.env.get("SAFETY_AI_MODEL")||Deno.env.get("COMMUNITY_MODERATION_MODEL"),serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if(geminiKey&&model&&validModel(model)&&serviceKey){
+      try{
+        const budgetClient=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
+        const {data:allowed,error:budgetError}=await budgetClient.rpc("dj_safety_ai_reserve_generation",{p_user:auth.user.id});
+        if(!budgetError&&allowed===true){
+          const generated=await generateGroundedAnswer({key:geminiKey,model,query,history,results,mode});
+          if(generated){answer=generated.answer;selected=generated.results;answerMode="generated";}
+        }else if(!budgetError&&allowed===false)answerMode="quota_fallback";
+      }catch{/* Fail closed: no provider call without a successful quota reservation. */}
+    }
+  }
+  return send({query,topic:context.topic,answer,results:selected,explanation:mode,sourceCount:18,limited:true,semanticMode,answerMode,disclaimer});
 });
