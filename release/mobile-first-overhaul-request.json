@@ -1,13 +1,13 @@
 {
   "source": "public-app",
-  "application_version": "9.2.350",
+  "application_version": "9.2.351",
   "public_work_branch": "main",
-  "purpose": "Mobile-only v9.2.350 release. Unify four My Info settings screens, replace separate PRI dialog with inline expandable six-factor selector, remove PRI button from route comparison, align risk legend. Preserve PC production and existing APIs.",
-  "attempt": 603,
+  "purpose": "Mobile-only v9.2.351 release. Unify mobile cards, close controls, dock glyphs and selection feedback; use shared mobile motion timings; compact full-width PRI factors with fixed controls; radial fade on startup map art only; preserve PC, route/PRI and APIs; protected Production after QA.",
+  "attempt": 604,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,
   "gemini_repair_count": 0,
-  "release_mode": "direct_visual",
-  "skip_pre_release_qa": true
+  "release_mode": "protected",
+  "skip_pre_release_qa": false
 }

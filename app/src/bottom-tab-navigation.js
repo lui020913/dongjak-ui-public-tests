@@ -1,4 +1,4 @@
-import {TAB_SURFACE_MOTION,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
+import {TAB_SURFACE_MOTION,mobileDesignDuration,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
 import {communityNews,createPrimarySurfaceTransition} from './primary-surface-transition.js';
 /**
  * The tab bar updates the real destination synchronously. A browser-level
@@ -65,7 +65,7 @@ export function installBottomTabNavigation({doc=document,win=window,app=doc.getE
    if(!started){started=true;if(enterTimer)win.clearTimeout(enterTimer);enterTimer=win.setTimeout(clearEntrance,4500);}
    if(last!==null)elapsed+=tabSurfaceFrameDelta(now-last);
    last=now;
-   const p=tabSurfaceProgress(elapsed);
+   const p=tabSurfaceProgress(elapsed,mobileDesignDuration(doc,'tab',TAB_SURFACE_MOTION.dissolve));
    paint(tabSurfaceAlpha(p));
    if(p<1)enterFrame=win.requestAnimationFrame(step);else clearEntrance();
   };
@@ -114,7 +114,7 @@ export function installBottomTabNavigation({doc=document,win=window,app=doc.getE
     if(departing!==previous)return;
     if(last!==null)elapsed+=tabSurfaceFrameDelta(now-last);
     last=now;
-    const p=tabSurfaceProgress(elapsed,TAB_TRANSITION.mapReturn);
+    const p=tabSurfaceProgress(elapsed,mobileDesignDuration(doc,'tab',TAB_TRANSITION.mapReturn));
     previous.style.setProperty('opacity',String(1-tabSurfaceAlpha(p)),'important');
     if(p<1)departingFrame=win.requestAnimationFrame(fade);
     else clearEntrance();
@@ -135,7 +135,7 @@ export function installBottomTabNavigation({doc=document,win=window,app=doc.getE
    if(revealContent(panel,app.dataset.tab)){enterTimer=win.setTimeout(clearEntrance,4500);return;}
   }
   if(reduced()){clearEntrance();return;}
-  enterTimer=win.setTimeout(clearEntrance,(toMap?TAB_TRANSITION.mapReturn:TAB_TRANSITION.contentReveal)+30);
+  enterTimer=win.setTimeout(clearEntrance,mobileDesignDuration(doc,'tab',toMap?TAB_TRANSITION.mapReturn:TAB_TRANSITION.contentReveal)+30);
  }
  function select(event){
   if(!phone()||replaying)return;

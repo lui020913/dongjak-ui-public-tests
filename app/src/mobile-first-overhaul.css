@@ -18,7 +18,7 @@
   --mf-shadow: 0 8px 26px rgba(20, 61, 44, .11);
   --mf-shadow-raised: 0 14px 38px rgba(20, 61, 44, .15);
   --mf-radius-control: 14px;
-  --mf-radius-card: 20px;
+  --mf-radius-card: 18px;
   --mf-radius-sheet: 24px;
   --mf-touch: 44px;
   --mf-space-1: 4px;
@@ -29,6 +29,8 @@
   --mf-space-6: 24px;
   color-scheme: light;
 }
+:where(html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) #app#app#app#app#app {--mf-radius-card: 20px;}
+
 
 
 

@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 /** v807: presentation-only changes. Does not create new transit sources or map state. */
 export function installV807Refinement(doc=document,win=window){
   const app=doc.getElementById('app');if(!app)return ()=>{};
@@ -15,6 +16,7 @@ export function installV807Refinement(doc=document,win=window){
   };
   const replaced=new Map();
   const syncIcons=()=>{
+    if(['ios-pwa','android'].includes(currentPlatform(doc,win)))return;
     for(const [tab,markup] of Object.entries(iconMarkup)){
       const icon=doc.querySelector(`#bottom-nav .nav-tab[data-tab="${tab}"] .nav-icon`);
       if(!icon)continue;

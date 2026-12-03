@@ -37,6 +37,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
     </header>
     <section class="route-panel" aria-label="출발지, 경유지와 도착지">
       <div class="transit-mode-toggle" role="group" aria-label="이동 수단"><button type="button" data-transit-mode="walk" aria-pressed="true">도보</button><button type="button" data-transit-mode="transit" aria-pressed="false">대중교통</button></div>
+      <div class="route-content">
       <div class="fields">
         <span class="track" aria-hidden="true"></span>
         <button type="button" class="field first" data-v3="start" aria-label="출발지 검색">
@@ -53,6 +54,8 @@ export function mountRouteScreenV3(doc=document, win=window) {
       </div>
       <div data-pri-slot></div>
       <section class="recent" id="v3-recent" hidden><div class="recent-head"><strong>최근 검색 장소</strong><button type="button" data-v3="clear-recent">기록 삭제</button></div><div class="recent-list"></div></section>
+      </div>
+      <div class="dj-route-pri-footer" data-pri-footer hidden></div>
     </section>
     <div class="tools" aria-label="지도 조작">
       <button type="button" data-v3="locate" aria-label="내 위치로 지도 이동">
@@ -279,7 +282,7 @@ export function mountRouteScreenV3(doc=document, win=window) {
       // The tab controller can retain only the real V3 overlay for a map-return fade.
       // Do not resurrect the legacy route sheet while it is being dismissed.
       host.hidden=!next&&host.dataset.djTabOutgoing!=='true';
-      if(next){priPreferences.mount(q('[data-pri-slot]'));app.dataset.djRouteScreenV3='1';concealOld();hideOldMapTools();}
+      if(next){priPreferences.mount(q('[data-pri-slot]'), ['ios-pwa','android'].includes(host.dataset.djPlatform)?q('[data-pri-footer]'):null);app.dataset.djRouteScreenV3='1';concealOld();hideOldMapTools();}
       else{
         priPreferences.mount(legacyPriParent);
         restoreOld();restoreOldMapTools();

@@ -1,3 +1,4 @@
+import {mobileDesignDuration} from './mobile-window-motion.js';
 import {readMyCommunityPosts,deleteSharedCommunityPost} from './community-cloud.js';
 import {readMyPlaceReviews,installPlaceReviews} from './v834-place-reviews.js';
 /** v8.2.15: My Info settings hub; existing account controller remains authoritative. */
@@ -262,7 +263,7 @@ export function installMyInfo(doc=document){
    if(!target||reducedMotion()||typeof target.animate!=='function')return;
    const x=direction==='back'?-44:44;
    try{target.animate([{opacity:1,transform:`translateX(${x}px)`},{opacity:1,transform:'translateX(0)'}],{
-     duration:360,easing:'cubic-bezier(.18,.72,.24,1)'
+     duration:mobileDesignDuration(doc,'settings',360),easing:'cubic-bezier(.18,.72,.24,1)'
    });}catch{/* Appearance must never block navigation. */}
  }
  function showDetail(view){

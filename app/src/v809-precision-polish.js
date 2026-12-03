@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 /** v809 — presentation-only menu/icon patch; no new map instance or network calls. */
 export function installV809Polish(doc=document,win=window){
   const app=doc.getElementById('app');
@@ -20,6 +21,7 @@ export function installV809Polish(doc=document,win=window){
   const original=new Map();
   const media=win.matchMedia?.('(min-width:1080px)');
   const sync=()=>{
+    if(['ios-pwa','android'].includes(currentPlatform(doc,win)))return;
     const desktop=!!media?.matches;
     for(const [tab,markup] of Object.entries(icons)){
       const icon=doc.querySelector(`#bottom-nav .nav-tab[data-tab="${tab}"] .nav-icon`);

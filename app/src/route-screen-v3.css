@@ -58,6 +58,20 @@ input:focus{border-color:#596368}
   overflow-y:auto;overscroll-behavior:contain;
   pointer-events:auto;
 }
+/* The route card owns one scroll area; the mode bar and PRI actions stay outside it. */
+.route-content{display:contents}
+:host(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) .route-panel{
+  display:flex;flex-direction:column;overflow:hidden;
+}
+:host(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) .route-panel > .transit-mode-toggle{flex:0 0 auto}
+:host(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) .route-content{
+  display:block;flex:0 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+:host(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) .route-content::-webkit-scrollbar{display:none}
+:host(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) .route-panel > .dj-route-pri-footer{
+  flex:0 0 auto;margin:0;padding-top:4px;
+}
 .mode {
   display:inline-flex;justify-content:center;align-items:center;gap:7px;
   height:29px;padding:0 11px;border-radius:18px;background:#147257;

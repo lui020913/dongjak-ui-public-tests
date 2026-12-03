@@ -132,13 +132,20 @@
   html body #app .map-safety-controls .map-safety-head>div{flex:1;min-width:0;gap:7px!important;}
   html body #app .map-safety-controls .map-safety-head strong{font-size:20px!important;line-height:1.3!important;}
   html body #app .map-safety-controls .map-safety-head span{font-size:11.5px!important;line-height:1.55!important;word-break:keep-all;}
-  html body #app .map-safety-controls #map-safety-close{
+  html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app .map-safety-controls #map-safety-close{
+    flex:0 0 42px!important;width:42px!important;min-width:42px!important;
+    height:42px!important;min-height:42px!important;max-width:42px!important;
+    border-radius:13px!important;align-self:flex-start;
+  }
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app .map-safety-controls #map-safety-close{
     flex:0 0 var(--dj-ui-close-size,44px)!important;width:var(--dj-ui-close-size,44px)!important;
     min-width:var(--dj-ui-close-size,44px)!important;
     height:var(--dj-ui-close-size,44px)!important;min-height:var(--dj-ui-close-size,44px)!important;
     max-width:var(--dj-ui-close-size,44px)!important;
     border-radius:var(--dj-ui-close-radius,50%)!important;align-self:center;
   }
+
   html body #app.map-controls-open #map-advanced-controls{
     padding:16px 15px 20px!important;border-radius:24px!important;
   }

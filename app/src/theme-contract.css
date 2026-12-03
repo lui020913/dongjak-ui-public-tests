@@ -9,7 +9,9 @@
     --dj-theme-line:#d3e0d8;
     --dj-theme-selected:#e1ecec;
     --dj-theme-accent:#0d8875;
+}
 
+:root[data-theme="light"]:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) {
     /* Shared component geometry: one close control, card, inset and field. */
     --dj-ui-close-size:44px;
     --dj-ui-close-radius:50%;
@@ -27,6 +29,13 @@
     --dj-ui-card-border:var(--dj-theme-line);
     --dj-ui-card-shadow:0 2px 10px rgba(18,48,38,.045);
     --dj-ui-inset-bg:var(--dj-theme-raised);
+    --dj-ui-nav-icon-size:24px;
+    --dj-ui-nav-stroke:1.8;
+    --dj-ui-nav-label-size:11px;
+    --dj-ui-nav-selected:#e1ecec;
+    --dj-ui-nav-press:120ms;
+    --dj-ui-nav-select:200ms;
+    --dj-ui-motion-ease:cubic-bezier(.25,.20,.40,1);
 }
 
 /* Theme contract 2026-11-22: visual surfaces only. Do NOT recolor safety
@@ -206,13 +215,47 @@
    These are visual-only contracts; click handlers, panel geometry and map
    rendering remain owned by their existing feature modules. */
 @layer request-completion {
-  html body #app :is(.dj817-close-button,#map-safety-close),
-  html body #dj-community-editor-portal #community-compose-close,
-  html body #dj-ai-search-modal .dj-ai-close,
-  html body #dj832-dongjak-boundary .dj832-boundary-x,
-  html body #dj-transit-signin-prompt .dj-transit-signin-x,
-  html body #dj-gps-safety-popup .dj-gps-close,
-  html body #app #djNext-layer-panel .djNext-close {
+  @media (max-width:699px) {
+    html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app#app :is(
+      #dj854-weather-sheet .dj854-weather-close,
+      .page-panel .dj-sheet-chrome-close,
+      #djNext-layer-panel .djNext-close
+    ),
+html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body > #dj-ai-search-modal .dj-ai-close{
+      display:inline-flex!important;
+      align-items:center!important;
+      justify-content:center!important;
+      flex:0 0 auto!important;
+      min-width:44px!important;
+      min-height:44px!important;
+      border-radius:999px!important;
+      background-color:#f1f6f2!important;
+      color:#20312e!important;
+      border:1px solid #d3e0d8!important;
+      box-shadow:0 2px 9px rgba(12,30,27,.10)!important;
+      -webkit-backdrop-filter:none!important;
+      backdrop-filter:none!important;
+      touch-action:manipulation;
+    }
+
+    html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body :is(
+      #dj854-weather-sheet .dj854-weather-close,
+      .page-panel .dj-sheet-chrome-close,
+      #djNext-layer-panel .djNext-close,
+      #dj-ai-search-modal .dj-ai-close
+    ):focus-visible{
+      outline:2px solid var(--dj-theme-accent,#285b50)!important;
+      outline-offset:2px!important;
+    }
+
+  }
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(.dj817-close-button,#map-safety-close),
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal #community-compose-close,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-ai-search-modal .dj-ai-close,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj832-dongjak-boundary .dj832-boundary-x,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-transit-signin-prompt .dj-transit-signin-x,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-gps-safety-popup .dj-gps-close,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app #djNext-layer-panel .djNext-close{
     appearance:none!important;
     box-sizing:border-box!important;
     display:grid!important;place-items:center!important;
@@ -234,13 +277,14 @@
     touch-action:manipulation!important;
     -webkit-tap-highlight-color:transparent!important;
   }
-  html body #app :is(.dj817-close-button,#map-safety-close) :is(svg,.dj817-x-svg),
-  html body #dj-community-editor-portal #community-compose-close .dj817-x-svg,
-  html body #dj-ai-search-modal .dj-ai-close svg,
-  html body #dj832-dongjak-boundary .dj832-boundary-x .dj817-x-svg,
-  html body #dj-transit-signin-prompt .dj-transit-signin-x .dj817-x-svg,
-  html body #dj-gps-safety-popup .dj-gps-close .dj817-x-svg,
-  html body #app #djNext-layer-panel .djNext-close svg {
+
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(.dj817-close-button,#map-safety-close) :is(svg,.dj817-x-svg),
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal #community-compose-close .dj817-x-svg,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-ai-search-modal .dj-ai-close svg,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj832-dongjak-boundary .dj832-boundary-x .dj817-x-svg,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-transit-signin-prompt .dj-transit-signin-x .dj817-x-svg,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-gps-safety-popup .dj-gps-close .dj817-x-svg,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app #djNext-layer-panel .djNext-close svg{
     display:block!important;
     width:var(--dj-ui-close-icon-size,22px)!important;
     height:var(--dj-ui-close-icon-size,22px)!important;
@@ -251,27 +295,30 @@
     stroke-width:2.4!important;stroke-linecap:round!important;stroke-linejoin:round!important;
     transform:none!important;opacity:1!important;
   }
-  html body #app :is(.dj817-close-button,#map-safety-close):focus-visible,
-  html body #dj-community-editor-portal #community-compose-close:focus-visible,
-  html body #dj-ai-search-modal .dj-ai-close:focus-visible,
-  html body #dj832-dongjak-boundary .dj832-boundary-x:focus-visible,
-  html body #dj-transit-signin-prompt .dj-transit-signin-x:focus-visible,
-  html body #dj-gps-safety-popup .dj-gps-close:focus-visible,
-  html body #app #djNext-layer-panel .djNext-close:focus-visible {
+
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(.dj817-close-button,#map-safety-close):focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal #community-compose-close:focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-ai-search-modal .dj-ai-close:focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj832-dongjak-boundary .dj832-boundary-x:focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-transit-signin-prompt .dj-transit-signin-x:focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-gps-safety-popup .dj-gps-close:focus-visible,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app #djNext-layer-panel .djNext-close:focus-visible{
     outline:2px solid var(--dj-theme-accent,#0d8875)!important;outline-offset:2px!important;
   }
 
+
   /* Floating sheets share one outer radius; full-screen pages stay square. */
-  html body #app :is(
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(
     #overview-sheet,#transport-sheet,#map-safety-controls,#map-advanced-controls,
     #road-width-legend,#ped-tools-panel,#dj854-weather-sheet,#dj833-weather-sheet,
     #detail-sheet,#entry-sheet,#pza-road-sheet,#night-visibility-float
-  ):not([hidden]) {
+  ):not([hidden]){
     border-radius:var(--dj-ui-sheet-radius,24px)!important;
   }
 
+
   /* Content cards across My Info, community, news and saved places. */
-  html body #app :is(
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(
     #news-panel .dongjak-news-item,#news-panel .news-empty,
     #mine-panel .dj815-my-places,#mine-panel .dj824-account,
     #mine-panel .dj877-pref-group,#mine-panel .record-item,
@@ -279,40 +326,44 @@
     #participation-panel .community-post,#participation-panel .community-note,
     #participation-panel .community-form,#participation-panel .feature-card,
     #participation-panel .dj-community-empty-state
-  ) {
+  ){
     box-sizing:border-box!important;
     background:var(--dj-ui-card-bg,#fff)!important;
     border:1px solid var(--dj-ui-card-border,#d3e0d8)!important;
     border-radius:var(--dj-ui-card-radius,20px)!important;
     box-shadow:var(--dj-ui-card-shadow,0 2px 10px rgba(18,48,38,.045))!important;
   }
+
   /* Nested explanatory groups use the same inset surface, not a new card type. */
-  html body #app :is(
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(
     #map-safety-controls .dj-safety-overview,
     #dj854-weather-sheet .dj9274-weather-day
   ),
-  html body #dj-community-editor-portal #community-issue-details:not([hidden]) {
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal #community-issue-details:not([hidden]){
     background:var(--dj-ui-inset-bg,#e9f2ed)!important;
     border:1px solid var(--dj-ui-card-border,#d3e0d8)!important;
     border-radius:var(--dj-ui-inset-radius,16px)!important;
     box-shadow:none!important;
   }
 
+
   /* Repeated action buttons use the same pill; fields retain a 14px control radius. */
-  html body #app :is(
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app :is(
     #news-panel .dongjak-news-open,
     #mine-panel .dj824-account-toggle,#mine-panel .dj824-group-add,
     #dj854-weather-sheet .dj854-weather-actions button,
     #ped-tools-panel .dj-nearby-map-center,
     #dj833-weather-sheet .dj833-weather-refresh
   ),
-  html body #dj-community-editor-portal .dj-compose-footer button[type="submit"] {
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal .dj-compose-footer button[type="submit"]{
     border-radius:var(--dj-ui-action-radius,999px)!important;
   }
-  html body #dj-community-editor-portal .dj-compose-scroll :is(input,select,textarea),
-  html body #app #mine-panel :is(.dj824-group-input,.dj824-folder-select) {
+
+  html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #dj-community-editor-portal .dj-compose-scroll :is(input,select,textarea),
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app #mine-panel :is(.dj824-group-input,.dj824-folder-select){
     border-radius:var(--dj-ui-control-radius,14px)!important;
   }
+
 }
 
 /* One uninterrupted iOS Home Screen color plane for all full-screen pages.
@@ -351,4 +402,56 @@
       color-scheme:light!important;
     }
   }
+}
+
+/* Mobile-only dock material. The existing grid, safe-area and navigation owner
+   remain authoritative; the active fill belongs to the icon, not the dock. */
+@layer dj-mobile-design {
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav:not([hidden]) {
+   background:var(--dj-theme-surface)!important;
+   border:1px solid var(--dj-theme-line)!important;
+   box-shadow:0 7px 24px rgba(25,55,43,.10)!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab {
+   flex:1 1 0!important;min-width:0!important;min-height:44px!important;
+   gap:3px!important;background:transparent!important;background-image:none!important;
+   color:var(--dj-theme-muted)!important;box-shadow:none!important;
+   -webkit-text-fill-color:currentColor!important;
+   transition:color var(--dj-ui-nav-select) var(--dj-ui-motion-ease)!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:is(.active,[aria-current="page"]) {
+   background:transparent!important;color:var(--dj-theme-accent)!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab .nav-icon {
+   width:46px!important;min-width:46px!important;max-width:46px!important;
+   height:32px!important;min-height:32px!important;max-height:32px!important;
+   display:grid!important;place-items:center!important;margin:0!important;padding:0!important;
+   border:0!important;border-radius:16px!important;background:transparent!important;
+   color:inherit!important;box-shadow:none!important;transform:none!important;
+   transition:background-color var(--dj-ui-nav-select) var(--dj-ui-motion-ease),scale var(--dj-ui-nav-press) var(--dj-ui-motion-ease)!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:is(.active,[aria-current="page"]) .nav-icon {background:var(--dj-ui-nav-selected)!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:active .nav-icon {scale:.94!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav .nav-icon svg {
+   width:var(--dj-ui-nav-icon-size)!important;height:var(--dj-ui-nav-icon-size)!important;
+   min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+   fill:none!important;stroke:currentColor!important;stroke-width:var(--dj-ui-nav-stroke)!important;
+   stroke-linecap:round!important;stroke-linejoin:round!important;opacity:1!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab > span:last-child {
+   color:inherit!important;font-size:var(--dj-ui-nav-label-size)!important;font-weight:600!important;line-height:1.15!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:is(.active,[aria-current="page"]) > span:last-child {font-weight:700!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app[data-dj-language="en"] #bottom-nav > .nav-tab > span:last-child {font-size:9px!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:focus-visible {outline:2px solid var(--dj-theme-accent)!important;outline-offset:-2px!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .dj-motion-indicator {display:none!important;visibility:hidden!important;pointer-events:none!important;}
+ /* Force the same measured size for actual shared dismiss controls only. */
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) body :is(.dj817-close-button,#map-safety-close,#community-compose-close,.dj-ai-close,.dj832-boundary-x,.dj-transit-signin-x,.dj-gps-close,#djNext-layer-panel .djNext-close) {
+   box-sizing:border-box!important;flex:0 0 44px!important;width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;max-height:44px!important;
+   border-radius:50%!important;
+ }
+ @media(prefers-reduced-motion:reduce){
+   html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav :is(.nav-tab,.nav-icon){transition:none!important;animation:none!important;scale:1!important;}
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app.dj-reduced-animation #bottom-nav :is(.nav-tab,.nav-icon){transition:none!important;animation:none!important;scale:1!important;}
 }

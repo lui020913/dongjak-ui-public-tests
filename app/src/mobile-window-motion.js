@@ -69,3 +69,8 @@ export function scheduleWindowMotionStart(win,begin,delay=80){
  if(!settled)timer=win.setTimeout(start,delay);
  return ()=>{settled=true;clear();};
 }
+
+/** Public mobile timings; desktop and unclassified test fixtures keep legacy policy. */
+export const MOBILE_DESIGN_MOTION=Object.freeze({press:120,selection:200,tab:250,popup:250,sheet:300,settings:250});
+export function usesMobileDesign(doc){return ['ios-pwa','android'].includes(doc?.documentElement?.dataset?.djPlatform);}
+export function mobileDesignDuration(doc,role,fallback){return usesMobileDesign(doc)?(MOBILE_DESIGN_MOTION[role]??fallback):fallback;}

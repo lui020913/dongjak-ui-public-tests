@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 import {makeCloseGlyph} from './v817-dialog-search-safety.js';
 
 /** v8.3.2: presentation-only coordination for location boundary, mobile panels
@@ -23,7 +24,9 @@ export function installMobile832(doc=document,win=window){
   // Route V3 is mounted directly under body, above the app stacking context.
   // The modal must be its sibling, not a high-z child trapped under that context.
   const boundaryClose=modal.querySelector('.dj832-boundary-x');
-  if(boundaryClose){boundaryClose.replaceChildren(makeCloseGlyph(doc));boundaryClose.classList.add('dj817-close-button');}
+  if(boundaryClose&&currentPlatform(doc)!=='pc-chromium'){
+    boundaryClose.replaceChildren(makeCloseGlyph(doc));boundaryClose.classList.add('dj817-close-button');
+  }
   doc.body.append(modal);
   const close=()=>{if(modal.hidden)return;const finish=()=>{modal.hidden=true;};if(win.DongjakWindowMotion)win.DongjakWindowMotion.close(modal,finish);else finish();};
   const onDenied=e=>{

@@ -1,3 +1,4 @@
+import {mobileDesignDuration} from './mobile-window-motion.js';
 /** Short, local motion for explicit window actions without a motion owner.
  * Never animate the map, body, keyboard dialog, or navigation dock. No DOM
  * clones, style writes to root, or animation-dependent native state changes.
@@ -14,7 +15,7 @@ function canAnimate(node,win){
  !node.closest?.('.dj-reduced-animation')&&
  !node.classList?.contains('dj889-sheet-transitioning')&&!node.classList?.contains('dj-sheet-dragging'));
 }
-function run(node,opening,done,{duration=opening?SURFACE_MOTION.open:SURFACE_MOTION.close,win=globalThis.window}={}){
+function run(node,opening,done,{duration=mobileDesignDuration(node?.ownerDocument,'popup',opening?SURFACE_MOTION.open:SURFACE_MOTION.close),win=globalThis.window}={}){
  if(!opening&&active.get(node)?.closing)return false;
  cancelSurfaceMotion(node);
  if(!canAnimate(node,win)){done?.();return false;}

@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 import {makeCloseGlyph} from './v817-dialog-search-safety.js';
 
 /**
@@ -137,9 +138,13 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     if(!header||!save)throw new Error('Community composer header or save action missing');
     const closeButton=header.querySelector('#community-compose-close');
     if(closeButton){
-      if(!closeButton.querySelector('.dj817-x-svg'))closeButton.replaceChildren(makeCloseGlyph(doc));
-      closeButton.classList.add('dj817-close-button');
-      closeButton.dataset.dj817Close='on';
+      const pc=currentPlatform(doc)==='pc-chromium';
+      if(pc)closeButton.replaceChildren(doc.createTextNode('×'));
+      else {
+        if(!closeButton.querySelector('.dj817-x-svg'))closeButton.replaceChildren(makeCloseGlyph(doc));
+        closeButton.classList.add('dj817-close-button');
+        closeButton.dataset.dj817Close='on';
+      }
     }
     header.querySelector('strong')?.setAttribute('id','dj-compose-title');
 
@@ -249,9 +254,12 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     header.querySelector('strong').removeAttribute('id');
     const closeButton=header.querySelector('#community-compose-close');
     if(closeButton){
-      closeButton.replaceChildren(makeCloseGlyph(doc));
-      closeButton.classList.add('dj817-close-button');
-      closeButton.dataset.dj817Close='on';
+      if(currentPlatform(doc)==='pc-chromium')closeButton.replaceChildren();
+      else {
+        closeButton.replaceChildren(makeCloseGlyph(doc));
+        closeButton.classList.add('dj817-close-button');
+        closeButton.dataset.dj817Close='on';
+      }
     }
     if(initialNext?.parentNode===initialParent)initialParent.insertBefore(form,initialNext);
     else initialParent.append(form);

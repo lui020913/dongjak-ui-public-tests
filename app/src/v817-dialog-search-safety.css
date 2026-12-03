@@ -1,6 +1,19 @@
 /* v817 — definitive close icon, one-button search, exclusive result surface. */
-html body #app#app .dj817-close-button,
-html body #app#app :is(#version-history-close,#road-width-legend-close,#map-quick-search-close,
+html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app .dj817-close-button,
+html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app :is(#version-history-close,#road-width-legend-close,#map-quick-search-close,
+  #map-safety-close,#admin-dong-close,#transport-close,#dj-settings-close){
+  appearance:none!important;box-sizing:border-box!important;
+  width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+  flex:0 0 44px!important;display:inline-grid!important;place-items:center!important;
+  padding:0!important;border-radius:13px!important;
+  border:1px solid var(--dj800-border,#ceded6)!important;
+  background:var(--dj800-secondary,#eff7f2)!important;color:var(--dj800-text,#183b31)!important;
+  font-size:0!important;line-height:1!important;box-shadow:none!important;
+  background-image:none!important;
+}
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app .dj817-close-button,
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app :is(#version-history-close,#road-width-legend-close,#map-quick-search-close,
   #map-safety-close,#admin-dong-close,#transport-close,#dj-settings-close){
   appearance:none!important;box-sizing:border-box!important;
   width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
@@ -12,6 +25,7 @@ html body #app#app :is(#version-history-close,#road-width-legend-close,#map-quic
   font-size:0!important;line-height:0!important;
   background-image:none!important;
 }
+
 html body #app#app .dj817-close-button::before,
 html body #app#app .dj817-close-button::after,
 html body #app#app :is(#version-history-close,#road-width-legend-close,#map-quick-search-close,
@@ -21,16 +35,30 @@ html body #app#app :is(#version-history-close,#road-width-legend-close,#map-quic
   content:none!important;display:none!important;visibility:hidden!important;
   width:0!important;height:0!important;
 }
-html body #app#app .dj817-close-button .dj817-x-svg{
+html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app .dj817-close-button .dj817-x-svg{
+  display:block!important;width:24px!important;height:24px!important;
+  min-width:24px!important;min-height:24px!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:2.75!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+  opacity:1!important;transform:none!important;flex:none!important;
+}
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app .dj817-close-button .dj817-x-svg{
   display:block!important;width:var(--dj-ui-close-icon-size,22px)!important;height:var(--dj-ui-close-icon-size,22px)!important;
   min-width:var(--dj-ui-close-icon-size,22px)!important;min-height:var(--dj-ui-close-icon-size,22px)!important;
   fill:none!important;stroke:currentColor!important;stroke-width:2.4!important;
   stroke-linecap:round!important;stroke-linejoin:round!important;
   opacity:1!important;transform:none!important;flex:none!important;
 }
-html body #app#app .dj817-close-button .dj817-x-svg path{
+
+html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app .dj817-close-button .dj817-x-svg path{
+  fill:none!important;stroke:currentColor!important;stroke-width:2.75!important;
+}
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app .dj817-close-button .dj817-x-svg path{
   fill:none!important;stroke:currentColor!important;stroke-width:2.4!important;
 }
+
 html body #app#app #map-quick-search-dropdown[hidden]{display:none!important;}
 html body #app#app #map-quick-search-dropdown .map-quick-search-dropdown-head{
   display:flex!important;align-items:center!important;justify-content:space-between!important;

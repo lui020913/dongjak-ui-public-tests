@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
+const MOBILE='html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))';
+const DESKTOP='html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])))';
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 
 test('shared theme contract defines one app-wide component scale',()=>{
@@ -24,11 +26,11 @@ test('all major map, page, weather and composer dismissers share the same close 
     '.dj-transit-signin-x','.dj-map-settings-close','#dj-user-tip-close',
     '.maplibregl-popup-close-button','#community-compose-close'
   ]) assert.ok(js.includes(selector),`close selector not registered: ${selector}`);
-  assert.ok(css.includes('html body #app :is(.dj817-close-button,#map-safety-close)'));
-  assert.ok(css.includes('html body #dj-community-editor-portal #community-compose-close'));
-  assert.ok(css.includes('html body #dj832-dongjak-boundary .dj832-boundary-x'));
-  assert.ok(css.includes('html body #dj-transit-signin-prompt .dj-transit-signin-x'));
-  assert.ok(css.includes('html body #dj-gps-safety-popup .dj-gps-close'));
+  assert.ok(css.includes(MOBILE+' body #app :is(.dj817-close-button,#map-safety-close)'));
+  assert.ok(css.includes(MOBILE+' body #dj-community-editor-portal #community-compose-close'));
+  assert.ok(css.includes(MOBILE+' body #dj832-dongjak-boundary .dj832-boundary-x'));
+  assert.ok(css.includes(MOBILE+' body #dj-transit-signin-prompt .dj-transit-signin-x'));
+  assert.ok(css.includes(MOBILE+' body #dj-gps-safety-popup .dj-gps-close'));
   assert.ok(css.includes('border-radius:var(--dj-ui-close-radius,50%)!important'));
 });
 
@@ -36,7 +38,8 @@ test('community composer preserves the vector close glyph across portal moves',(
   const js=read('src/community-composer-portal.js');
   const css=read('src/community-composer-portal.css');
   assert.ok(js.includes("import {makeCloseGlyph} from './v817-dialog-search-safety.js'"));
-  assert.equal(js.includes("replaceChildren(doc.createTextNode('×'))"),false);
+  assert.match(js,/if\(pc\)closeButton\.replaceChildren\(doc\.createTextNode\('×'\)\);\s*else\s*\{/);
+  assert.match(js,/if\(currentPlatform\(doc\)==='pc-chromium'\)closeButton\.replaceChildren\(\);\s*else/);
   assert.ok(js.includes('closeButton.replaceChildren(makeCloseGlyph(doc))'));
   assert.ok(read('src/v832-mobile-interaction.js').includes('makeCloseGlyph(doc)'));
   assert.ok(read('src/v8215-transit-auth-bus-sheet.js').includes('makeCloseGlyph(doc)'));
@@ -53,8 +56,8 @@ test('news and My Info cards use the same neutral content-card surface',()=>{
   assert.ok(css.includes('#news-panel .dongjak-news-item'));
   assert.ok(css.includes('#mine-panel .dj815-my-places'));
   assert.ok(css.includes('--dj-ui-card-radius,20px'));
-  assert.equal(/dongjak-news-item:nth-child\(3n\+2\)/.test(news),false);
-  assert.equal(/dongjak-news-item:nth-child\(3n\+3\)/.test(news),false);
+  for(const line of news.split('\n').filter(line=>/dongjak-news-item:nth-child\(3n\+[23]\)/.test(line))) assert.ok(line.includes(DESKTOP),'legacy news alternation must be desktop-only');
+  assert.ok(news.includes(MOBILE+' body #app#app#app#app #news-panel .dongjak-news-item'));
   assert.ok(favorites.includes('--dj-ui-card-radius,20px'));
 });
 

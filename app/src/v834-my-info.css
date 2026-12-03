@@ -2,7 +2,10 @@
 #app #mine-panel .dj834-my-home,#app #mine-panel .dj834-my-detail{min-width:0;box-sizing:border-box}
 #app #mine-panel .dj834-my-home[hidden],#app #mine-panel .dj834-my-detail[hidden]{display:none!important}
 #app #mine-panel .dj834-my-home{display:flex;flex-direction:column;gap:0;padding:6px 1px 18px}
-#app #mine-panel .dj834-profile-card{display:flex;width:100%;gap:14px;align-items:center;min-height:91px;padding:17px;background:var(--dj-ui-card-bg,#fff);color:var(--dj800-text,#213f34);border:1px solid var(--dj-ui-card-border,#d3e0d8);border-radius:var(--dj-ui-card-radius,20px);text-align:left;box-sizing:border-box}
+:where(html:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) #app #mine-panel .dj834-profile-card{display:flex;width:100%;gap:14px;align-items:center;min-height:91px;padding:17px;background:var(--dj800-surface,#fff);color:var(--dj800-text,#213f34);border:1px solid var(--dj800-border,#e1eae4);border-radius:22px;text-align:left;box-sizing:border-box}
+
+:where(html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) #app #mine-panel .dj834-profile-card{display:flex;width:100%;gap:14px;align-items:center;min-height:91px;padding:17px;background:var(--dj-ui-card-bg,#fff);color:var(--dj800-text,#213f34);border:1px solid var(--dj-ui-card-border,#d3e0d8);border-radius:var(--dj-ui-card-radius,20px);text-align:left;box-sizing:border-box}
+
 #app #mine-panel .dj834-user-avatar{flex:0 0 52px;width:52px;height:52px;border-radius:50%;background:var(--dj800-elevated,#dcefe5);color:var(--dj800-accent,#12816d);display:grid;place-items:center}
 #app #mine-panel .dj834-user-avatar svg{width:29px;height:29px}
 #app #mine-panel .dj834-profile-meta{display:grid;gap:5px;min-width:0;flex:1}

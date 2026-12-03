@@ -1,14 +1,18 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 /** v8.0.3 follow-up — close affordance, safety drawer and search coordination.
  * The native map, transport and GIS ownership remains in its original modules.
  */
-export const CLOSE_BUTTON_SELECTORS=Object.freeze([
+const BASE_CLOSE_BUTTON_SELECTORS=Object.freeze([
   '#map-options-mobile-close','#map-options-desktop-close','#map-safety-close',
   '#road-width-legend-close','#version-history-close','#map-quick-search-close',
   '#transport-close','#admin-dong-close','#map-gesture-guide-close',
   '#dj-settings-close','.dj-about-close','#overview-sheet-close','#close-detail',
   '#route-search-close','#community-compose-close','#ped-tools-close',
   '#pza-road-close','#cancel-add','#route-transit-confirm-close',
-  '#dj800-type-panel .dj800-type-close','.page-dismiss',
+  '#dj800-type-panel .dj800-type-close','.page-dismiss'
+]);
+export const CLOSE_BUTTON_SELECTORS=Object.freeze([
+  ...BASE_CLOSE_BUTTON_SELECTORS,
   '.dj-sheet-chrome-close','.dj-place-header-close','#dj-mobile-utilities-close',
   '.dj833-weather-close','.dj854-weather-close','.dj832-sheet-close',
   '.dj-live-dock-close','.dj-gps-close','.djNext-close',
@@ -26,7 +30,10 @@ export function makeCloseGlyph(doc){
   svg.append(path);return svg;
 }
 export function installUnifiedCloseGlyphs(doc=document){
-  const selector=CLOSE_BUTTON_SELECTORS.join(',');
+  // The shared vector set is a mobile-only design change. Keep the original
+  // desktop selector set and glyph lifecycle untouched on PC Chromium.
+  const isPc=currentPlatform(doc)==='pc-chromium';
+  const selector=(isPc?BASE_CLOSE_BUTTON_SELECTORS:CLOSE_BUTTON_SELECTORS).join(',');
   const update=()=>{
     for(const button of doc.querySelectorAll(selector)){
       if(button.dataset.dj817Close==='on')continue;

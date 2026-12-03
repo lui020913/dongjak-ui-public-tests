@@ -1,7 +1,7 @@
 import {dispatchLocalClick} from './v865-close-dispatch.js';
 import {createWindowLifecycle} from './window-lifecycle-state.js';
 import {closeClassControlledSurface} from './window-surface-cleanup.js';
-import {WINDOW_MOTION,windowMotionFrame,sheetFadeOpacity,CONFIRM_MOTION,TAB_MOTION,tabMotionFrameDelta,confirmMotionOpacity,continuationOffset} from './mobile-window-motion.js';
+import {WINDOW_MOTION,mobileDesignDuration,windowMotionFrame,sheetFadeOpacity,CONFIRM_MOTION,TAB_MOTION,tabMotionFrameDelta,confirmMotionOpacity,continuationOffset} from './mobile-window-motion.js';
 /** One coordinated motion/visibility owner, added after v8.0.3 UI modules.
  * Retains the original map, route, station and dialog click handlers.
  * CSS entrance animations and earlier JS coordinators opt out while enabled.
@@ -92,7 +92,8 @@ export function installUnifiedUI(doc=document, win=window){
     const scrim=target.matches?.('.dj-ai-search-modal')?target:target.parentElement?.matches?.('.djNext-modal,#dj-app-about,#version-history-modal')?target.parentElement:null;
     const guideFrom=fade&&Number.isFinite(fadeFrom)?Math.max(0,Math.min(1,fadeFrom)):(opening?0:1);
     const slideFrom=Number.isFinite(fadeFrom)?Math.max(0,Math.min(1,fadeFrom)):(opening?.12:1);
-    const duration=tabFade?(opening?TAB_MOTION.open:TAB_MOTION.close):fade&&!stationary?(opening?CONFIRM_MOTION.open:CONFIRM_MOTION.close):slideDuration;
+    const legacyDuration=tabFade?(opening?TAB_MOTION.open:TAB_MOTION.close):fade&&!stationary?(opening?CONFIRM_MOTION.open:CONFIRM_MOTION.close):slideDuration;
+    const duration=mobileDesignDuration(doc,tabFade?'tab':fade?'popup':'sheet',legacyDuration);
     const beforeOpacity=target.style.getPropertyValue('opacity');
     const beforeOpacityPriority=target.style.getPropertyPriority('opacity');
     const beforeTranslate=target.style.getPropertyValue('translate');
