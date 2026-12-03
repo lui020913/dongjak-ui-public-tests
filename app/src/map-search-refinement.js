@@ -43,10 +43,10 @@ export function searchResultKey(p){
   if(kind==='bus'&&p.arsId)return 'bus:'+String(p.arsId);
   return kind+':'+name+':'+Number(p.lng).toFixed(4)+':'+Number(p.lat).toFixed(4);
 }
-export function searchResultSubtitle(p){
+export function searchResultSubtitle(p,options){
   const kind=kindOf(p);let parts;
   if(kind==='bus'){
-    parts=['버스정류장',busDirectionLabel(p)];
+    parts=['버스정류장',busDirectionLabel(p,options)];
   }else{
     const address=userAddress(p.address);
     const lines=Array.isArray(p.lines)?p.lines:[];

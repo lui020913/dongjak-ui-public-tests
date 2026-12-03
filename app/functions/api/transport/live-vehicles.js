@@ -305,7 +305,7 @@ export async function onRequestGet({request,env={}}){
       const observations={bus:Object.fromEntries(busScopes.map(x=>[x.scope,x.stamp])),metro:Object.fromEntries(metroScopes.map(x=>[x.scope,x.stamp]))};
       const now=Date.now(),tomorrow=(Math.floor((now+9*3600000)/86400000)+1)*86400000-9*3600000,retryAfterSeconds=Math.max(1,Math.ceil((tomorrow-now)/1000));
       const busLimited=Boolean(sharedDb&&wantBus&&await liveBudgetExhausted(sharedDb,'bus',limits.bus)),metroLimited=Boolean(wantMetro&&(sharedDb&&await liveBudgetExhausted(sharedDb,'metro',limits.metro)||await metroQuotaUntil(request,metroKey)));
-      const routePlans=busLimited?await readBusPlanRoutes(sharedDb,selectedRoute?[selectedRoute]:contextRoutes.length?contextRoutes:manual):[];
+      const routePlans=sharedDb&&wantBus&&(busLimited||query.get('startupPlan')==='1')?await readBusPlanRoutes(sharedDb,selectedRoute?[selectedRoute]:contextRoutes.length?contextRoutes:manual):[];
       const profiles=sharedDb?await readSharedProfiles(sharedDb,[...busScopes.map(x=>'bus:'+x.scope),...routePlans.map(x=>'bus:'+x.routeId),...(wantMetro?lines.map(x=>'metro:'+x):[])]):[];
       return new Response(JSON.stringify({ok:true,cacheOnly:true,bus:busScopes.flatMap(x=>x.rows),metro:metroScopes.flatMap(x=>x.rows),observations,routePlans,...(busLimited?{busQuota:{retryAfterSeconds}}:{}),...(metroLimited?{metroQuota:{code:'ERROR-337',retryAfterSeconds}}:{}),learning:{mode:sharedDb?'server':'local-fallback',profiles}}),{headers:{...headers,'Cache-Control':'no-store'}});
     }catch{return new Response(JSON.stringify({ok:false,cacheOnly:true,bus:[],metro:[]}),{status:503,headers:{...headers,'Cache-Control':'no-store'}});}

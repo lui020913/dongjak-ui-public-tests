@@ -92,6 +92,7 @@ export function initMapQuickSearch({map,maplibregl,app,onPick=()=>{},getPosition
   const gpsButton=document.createElement('button');gpsButton.type='button';gpsButton.id='dj-search-gps-nearby';gpsButton.textContent='내 주변 검색';
   nearbyButton.id='dj-search-nearby';actions.append(nearbyButton,gpsButton,historyButton);app.append(actions);
   const phoneSearch=()=>window.matchMedia?.('(max-width:699px)')?.matches===true;
+  const compactDirection=()=>({representativeOnly:['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform)});
   const crossfadeEntry=createSearchToolbarCrossfade(app,actions,window);
   const syncEntry=()=>{
     const visible=phoneSearch()&&app.dataset.tab==='map'&&(document.activeElement===query||app.dataset.searchOpen==='true');
@@ -206,11 +207,11 @@ export function initMapQuickSearch({map,maplibregl,app,onPick=()=>{},getPosition
   const makeResultButton=place=>{
     const button=document.createElement('button');button.type='button';button.className='map-quick-search-result';
     const strong=document.createElement('strong');strong.textContent=place.name||'검색 장소';
-    const info=document.createElement('small');info.textContent=searchResultSubtitle({...place,address:'',distanceMeters:undefined});
+    const info=document.createElement('small');info.textContent=searchResultSubtitle({...place,address:'',distanceMeters:undefined},compactDirection());
     const address=document.createElement('small');address.className='dj-search-road-address';
     const road=facilityRoadAddress(place);address.textContent=road||'도로명 주소 미확인';
     button.append(strong,info,address);
-    if(place.arsId)enhanceBusDirection(place,p=>{if(button.isConnected)info.textContent=searchResultSubtitle({...p,address:'',distanceMeters:undefined});},{apiBase:globalThis.location?.protocol==='https:'&&globalThis.location?.hostname!=='localhost'?'/api/transport':'https://dongjak-walk-safety-preview.pages.dev/api/transport'});
+    if(place.arsId)enhanceBusDirection(place,p=>{if(button.isConnected)info.textContent=searchResultSubtitle({...p,address:'',distanceMeters:undefined},compactDirection());},{apiBase:globalThis.location?.protocol==='https:'&&globalThis.location?.hostname!=='localhost'?'/api/transport':'https://dongjak-walk-safety-preview.pages.dev/api/transport'});
     if(Number.isFinite(place.distanceMeters)){
       const distance=document.createElement('span');distance.className='dj-search-distance';distance.textContent=formatFacilityDistance(place.distanceMeters);button.append(distance);
     }
@@ -477,6 +478,7 @@ export function initMapQuickSearch({map,maplibregl,app,onPick=()=>{},getPosition
   query.addEventListener('blur',()=>window.setTimeout(syncEntry,0));
   const tabWatch=new MutationObserver(()=>{if(app.dataset.tab!=='map'){close();clearMapResults();}syncEntry();});tabWatch.observe(app,{attributes:true,attributeFilter:['data-tab']});
   query.addEventListener('focus',()=>{
+    window.dispatchEvent(new Event('dongjak:map-search-focused'));
     const term=query.value.trim();filters.hidden=phoneSearch()||term.length>0;syncEntry();
     if(phoneSearch()&&term.length<2){close();return;}
     dropdown.dataset.searchMode=term.length>=2?'results':'history';setTitle(term.length>=2?'검색 결과':'최근 검색');show();

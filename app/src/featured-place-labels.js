@@ -86,11 +86,15 @@ export function makeCircularFeaturedLogo(image,{size=112,fit='cover',scaleFactor
   return {width:size,height:size,data:ctx.getImageData(0,0,size,size).data};
 }
 
-export function featuredPlaceCollection(){
-  return {type:'FeatureCollection',features:IMPORTANT_PLACES.map((place,index)=>({
+// Market official address: https://www.susansijang.co.kr/nsis/miw/ko/mrkt/miw1330
+// Representative point: https://www.theseoulguide.com/noryangjin-fisheries-wholesale-market/
+export const NORYANGJIN_MARKET=Object.freeze({name:'노량진수산시장',type:'시장',address:'서울특별시 동작구 노들로 674',lng:126.941373,lat:37.515236,phone:'02-2254-8000',website:'https://www.susansijang.co.kr/',source:'공식 시장 위치안내 · 지도 대표 좌표 (출입구 아님)'});
+export function featuredPlaceCollection({includeMarket=false}={}){
+  const places=includeMarket?[...IMPORTANT_PLACES,NORYANGJIN_MARKET]:IMPORTANT_PLACES;
+  return {type:'FeatureCollection',features:places.map((place,index)=>({
     type:'Feature',id:index+1,
     geometry:{type:'Point',coordinates:place.name==='숭실대학교'?[place.lng+0.00045,place.lat]:[place.lng,place.lat]},
-    properties:{name:place.name,type:place.type,address:place.address,priority:index,logo:logoIdForPlace(place.name)}
+    properties:{name:place.name,type:place.type,address:place.address,priority:index,logo:place===NORYANGJIN_MARKET?'':logoIdForPlace(place.name)}
   }))};
 }
 
@@ -101,10 +105,11 @@ export function featuredPlaceStyle(){
 export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
   if(!map?.addSource||!map?.addLayer)return ()=>{};
   const sourceId=FEATURED_PLACES_SOURCE;
+  const includeMarket=currentFeaturedLogoMode()==='mobile';
   const dotId=FEATURED_PLACES_DOTS;
   const nameId=FEATURED_PLACES_LABELS;
   try{
-    if(!map.getSource?.(sourceId))map.addSource(sourceId,{type:'geojson',data:featuredPlaceCollection()});
+    if(!map.getSource?.(sourceId))map.addSource(sourceId,{type:'geojson',data:featuredPlaceCollection({includeMarket})});
     const palette=featuredPlaceStyle();
     if(!map.getLayer?.(dotId))map.addLayer({
       id:dotId,type:'circle',source:sourceId,minzoom:13.5,
@@ -140,10 +145,10 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
   function openFeature(evt){
     if(hasTransportPoiHit(map,evt))return;
     const properties=evt.features?.[0]?.properties||{};
-    const place=IMPORTANT_PLACES.find(p=>p.name===properties.name);
+    const place=(includeMarket?[...IMPORTANT_PLACES,NORYANGJIN_MARKET]:IMPORTANT_PLACES).find(p=>p.name===properties.name);
     if(!place)return;
     evt.originalEvent?.stopPropagation?.();
-    openPlaceDetails({map,maplibregl,place:{...place,source:'대표 좌표 · 지도 내 위치 (시설 출입구는 아님)'}});
+    openPlaceDetails({map,maplibregl,place:{...place,source:place.source||'대표 좌표 · 지도 내 위치 (시설 출입구는 아님)'}});
   }
   const hover=()=>{const canvas=map.getCanvas?.();if(canvas)canvas.style.cursor='pointer';};
   const leave=()=>{const canvas=map.getCanvas?.();if(canvas)canvas.style.cursor='';};
@@ -186,6 +191,7 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
           loaded++;
           if(loaded===imgNames.length&&!failed&&!logoLayerInstalled){
             map.addLayer({id:FEATURED_PLACES_LOGOS,type:'symbol',source:sourceId,minzoom:13.5,
+              ...(includeMarket?{filter:['!=',['get','name'],NORYANGJIN_MARKET.name]}:{}),
               layout:{'icon-image':['get','logo'],'icon-size':featuredLogoSizeExpression(currentFeaturedLogoMode()),
                 'icon-allow-overlap':true,'icon-ignore-placement':true,
                 // Image and name share the same feature/anchor. Never use a pixel
@@ -207,7 +213,7 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
             logoLayerInstalled=true;
             lastLogoMode=null;
             applyResponsiveLogoSizing();
-            if(map.getLayer?.(dotId))map.setLayoutProperty?.(dotId,'visibility','none');
+            if(map.getLayer?.(dotId)){if(includeMarket)map.setFilter?.(dotId,['==',['get','name'],NORYANGJIN_MARKET.name]);else map.setLayoutProperty?.(dotId,'visibility','none');}
             map.on?.('click',FEATURED_PLACES_LOGOS,openFeature);
             map.on?.('mouseenter',FEATURED_PLACES_LOGOS,hover);
             map.on?.('mouseleave',FEATURED_PLACES_LOGOS,leave);

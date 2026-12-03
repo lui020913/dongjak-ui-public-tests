@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {createMapStartupLoader} from '../src/map-startup-loader.js';
-function fixture({reduced=false,noRaf=false,noMap=false,noOverlay=false,timeout=8500,withRoute=false}={}){
+function fixture({reduced=false,noRaf=false,noMap=false,noOverlay=false,timeout=8500,withRoute=false,requireSettledMap=false}={}){
  let now=0,seq=0;const jobs=new Map();const callbacks=new Set();
  function schedule(fn,delay){const id=++seq;jobs.set(id,{at:now+delay,fn});return id;}
  function tick(ms){const until=now+ms;for(;;){const next=[...jobs.entries()].sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next||next[1].at>until)break;const [id,job]=next; jobs.delete(id);now=job.at;job.fn(now);}now=until;}
@@ -12,8 +12,10 @@ function fixture({reduced=false,noRaf=false,noMap=false,noOverlay=false,timeout=
  const pane=node(),message=node(),button=node(true),els={'map-startup-overlay':pane,'map-startup-message':message,'map-startup-continue':button};
  const route=node(),dot=node(),pin=node();
  if(withRoute){Object.assign(route,{getTotalLength:()=>100,getPointAtLength:x=>({x:x+20,y:40})});Object.assign(els,{'map-startup-route-fill':route,'map-startup-route-dot':dot,'map-startup-pin-shape':pin});}
- const map={on:(n,f)=>callbacks.add(f),off:(n,f)=>callbacks.delete(f)};const loader=createMapStartupLoader({map:noMap?undefined:map,documentRef:{defaultView:win,getElementById:id=>noOverlay?null:els[id]},timeoutMs:timeout});
- return {loader,pane,message,button,tick,progress:()=>Number(pane.props.get('--start-progress')||0),idle:()=>[...callbacks].forEach(f=>f()),callbacks,jobs,route,dot,pin};
+  const events=new Map();let settled=false,repaints=0;
+ const map={on:(n,f)=>{callbacks.add(f);events.set(n,f);},off:(n,f)=>{callbacks.delete(f);events.delete(n);},triggerRepaint:()=>{repaints++;}};
+ const loader=createMapStartupLoader({map:noMap?undefined:map,documentRef:{defaultView:win,getElementById:id=>noOverlay?null:els[id]},timeoutMs:timeout,requireSettledMap,isMapSettled:()=>settled});
+ return {loader,pane,message,button,tick,progress:()=>Number(pane.props.get('--start-progress')||0),idle:()=>events.get('idle')?.(),render:()=>events.get('render')?.(),settle:value=>{settled=value;},repaints:()=>repaints,callbacks,jobs,route,dot,pin};
 }
 test('normal milestone progression, fill hold, fade and cleanup',()=>{let f=fixture();assert.equal(f.progress(),.12);f.loader.baseReady();assert.equal(f.progress(),.58);f.loader.boundaryReady();assert.equal(f.progress(),.87);f.tick(31);assert.equal(f.progress(),.87);f.tick(1);assert.equal(f.progress(),1);f.tick(419);assert.equal(f.pane.classes.has('is-hidden'),false);f.tick(1);assert.equal(f.pane.classes.has('is-hidden'),true);assert.equal(f.pane.props.get('aria-busy'),'false');f.tick(350);assert.equal(f.pane.hidden,true);assert.equal(f.callbacks.size,0);assert.equal(f.jobs.size,0);});
 test('duplicate milestones and map idle cannot queue repeated finish',()=>{let f=fixture();for(let i=0;i<10;i++){f.loader.baseReady();f.loader.boundaryReady();f.idle();}assert.equal(f.jobs.size,2);f.tick(32);assert.equal(f.jobs.size,1);f.tick(770);assert.equal(f.jobs.size,0);assert.equal(f.pane.hidden,true);});
@@ -65,4 +67,28 @@ test('reduced motion and manual recovery do not leave route animation running',(
 });
 test('route has a valid static start coordinate and fixed public version',()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(html,/id="map-startup-route-dot"[^>]*transform="translate\(96\.68 274\.31\)"[^>]*visibility="hidden"/);assert.match(html,/id="map-startup-version" aria-label="앱 버전">버전 1\.0/);assert.match(html,/href="\/icons\/startup-road-map.webp"/);
+});
+
+// Mobile only: the existing PC completion/recovery tests above remain unchanged.
+test('mobile waits for a genuine settled render after final district readiness',()=>{
+ const f=fixture({requireSettledMap:true});f.loader.baseReady();f.settle(true);f.render();
+ f.loader.boundaryReady();assert.equal(f.repaints(),1);f.idle();f.tick(500);assert.equal(f.progress(),.87);
+ f.settle(false);f.render();f.tick(1000);assert.equal(f.progress(),.87);assert.equal(f.loader.isCovering(),true);
+ f.settle(true);f.render();f.tick(32);assert.equal(f.progress(),1);f.tick(770);assert.equal(f.pane.hidden,true);assert.equal(f.callbacks.size,0);
+});
+test('mobile rejects a render if camera or sources become unsettled before completion',()=>{
+ const f=fixture({requireSettledMap:true});f.loader.baseReady();f.loader.boundaryReady();f.settle(true);f.render();
+ f.tick(16);f.settle(false);f.tick(16);assert.equal(f.progress(),.87);assert.equal(f.repaints(),2);
+ f.settle(true);f.render();f.tick(802);assert.equal(f.pane.hidden,true);
+});
+test('mobile timeout offers manual recovery without a false completion or forced reveal',()=>{
+ const f=fixture({requireSettledMap:true,timeout:50});f.loader.baseReady();f.loader.boundaryReady();f.tick(50);
+ assert.equal(f.progress(),.87);assert.equal(f.button.hidden,false);assert.equal(f.loader.isCovering(),true);
+ f.button.click();assert.equal(f.loader.isCovering(),false);f.settle(true);f.render();f.tick(1000);
+ assert.equal(f.pane.hidden,true);assert.equal(f.progress(),.87);assert.equal(f.callbacks.size,0);
+});
+test('mobile can finish normally after the recovery button appeared',()=>{
+ const f=fixture({requireSettledMap:true,timeout:50});f.loader.baseReady();f.tick(50);assert.equal(f.button.hidden,false);
+ f.loader.boundaryReady();f.settle(true);f.render();f.tick(32);assert.equal(f.progress(),1);assert.equal(f.button.hidden,true);
+ f.tick(770);assert.equal(f.pane.hidden,true);assert.equal(f.callbacks.size,0);
 });

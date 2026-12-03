@@ -15,7 +15,7 @@ export function installTipMarquee(doc=document,win=window){
     raf=0;const node=tip();if(!node||disposed)return;
     const copy=node.querySelector('.dj840-tip-copy'),viewport=node.querySelector('.dj840-tip-copy-viewport');
     if(!copy||!viewport||!node.querySelector('strong'))return;
-    if(doc.hidden||node.hidden||!node.classList.contains('is-visible')||!media.matches||!node.getClientRects().length||win.getComputedStyle(node).visibility==='hidden'){
+    if(doc.hidden||node.hidden||app.dataset.djLiveVehicleDockOpen==='true'||!node.classList.contains('is-visible')||!media.matches||!node.getClientRects().length||win.getComputedStyle(node).visibility==='hidden'){
       stop();setClassIfChanged(node,'dj854-tip-marquee',false);lastKey='';if(node.dataset.djTipReadUntil!==undefined)delete node.dataset.djTipReadUntil;return;
     }
     const close=doc.getElementById('dj-user-tip-close');
@@ -58,7 +58,7 @@ export function installTipMarquee(doc=document,win=window){
     // animation transforms. Only the text itself moves, never the TIP/X/lane.
     const frame=now=>{
       motion=0;
-      if(disposed||doc.hidden||node.hidden||!node.classList.contains('is-visible')||tracked!==copy){stop();lastKey='';return;}
+      if(disposed||doc.hidden||node.hidden||app.dataset.djLiveVehicleDockOpen==='true'||!node.classList.contains('is-visible')||tracked!==copy){stop();lastKey='';return;}
       const t=(now-start)/1000;
       let progress=0;
       if(t>=1&&t<1+travelSeconds)progress=(t-1)/travelSeconds;
@@ -82,7 +82,7 @@ export function installTipMarquee(doc=document,win=window){
   const rootObserver=new win.MutationObserver(records=>{const node=tip();if(observer&&node&&!node.closest?.('.maplibregl-canvas-container')&&Array.isArray(records)&&!hasUiMutation(records))return;attach();schedule();});
   rootObserver.observe(app,{childList:true,subtree:true});
   const stateObserver=new win.MutationObserver(schedule);
-  stateObserver.observe(app,{attributes:true,attributeFilter:['data-tab','data-search-open','data-dj-pri-visible','class']});
+  stateObserver.observe(app,{attributes:true,attributeFilter:['data-tab','data-search-open','data-dj-pri-visible','data-dj-live-vehicle-dock-open','class']});
   media.addEventListener?.('change',schedule);reduced.addEventListener?.('change',schedule);
   doc.addEventListener('visibilitychange',schedule);win.addEventListener('resize',schedule,{passive:true});
   doc.fonts?.ready?.then(schedule);attach();

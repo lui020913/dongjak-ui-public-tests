@@ -93,6 +93,8 @@ export function installLandmarks({map,maplibregl,isDongjak}) {
       for(const item of body.elements||[]){
         const name=String(item.tags?.['name:ko']||item.tags?.name||'').trim();
         if(!EXTRA_LANDMARKS.includes(name))continue;
+        // The mobile native featured layer owns the market, avoiding duplicate labels.
+        if(name==='노량진수산시장'&&(globalThis.window?.innerWidth<=700||(globalThis.window?.matchMedia?.('(pointer: coarse)')?.matches&&globalThis.window?.innerWidth<=1100)))continue;
         const lng=Number(item.center?.lon??item.lon),lat=Number(item.center?.lat??item.lat);
         if(!Number.isFinite(lng)||!Number.isFinite(lat))continue;
         add({id:`osm-landmark-${name}`,name,lng,lat,icon:iconFor(name),address:'동작구 대표 장소',source:'© OpenStreetMap 기여자'});

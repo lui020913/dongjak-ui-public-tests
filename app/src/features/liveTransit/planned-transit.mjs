@@ -4,6 +4,7 @@ import {verifiedKorailLine1Timetable} from '../../metro-korail-line1.js';
 import {loadTimetable,saveTimetable} from '../../transport-timetable-cache.js';
 import {busSegmentKey,metroSegmentKey} from '../../transit-segment-learning.mjs';
 import {projectOnLine,linePointAtMeters} from './geometry.js';
+import {DEFAULT_BUS_SPEED_KMH} from '../../live-bus-motion.js';
 import {busArtColor,busArtCategory} from '../../live-bus-art.js';
 export const PLAN_NOTICE='시간표·학습 기반 예상 운행 · 실제 차량 위치 아님';
 export const serviceDate=now=>new Date(now+5*3600000).toISOString().slice(0,10);
@@ -29,13 +30,13 @@ function sections(route){
 }
 // Only published service windows and headways with learned or published segment durations.
 // Synthetic slot IDs never represent a particular live vehicle.
-export function plannedBusFeatures(routes,learning,now=Date.now()){
+export function plannedBusFeatures(routes,learning,now=Date.now(),{startupAverage=false}={}){
  const clock=seoulServiceClock(new Date(now)),second=clock.minute*60+clock.second,date=serviceDate(now),slots=new Map();
  for(const route of routes.slice(0,8)){
   const schedule=route.schedule,headway=Number(schedule?.headwayMinutes)*60;
   if(schedule?.serviceDate!==date||!Number.isFinite(headway)||headway<60||headway>7200)continue;
   for(const segment of sections(route)){
-   const {a,b,from,to,first,last,scheduledSeconds}=segment,learned=learning?.estimate(busSegmentKey(route.routeId,a.seq,b.seq)),duration=learned?.seconds??scheduledSeconds;
+   const {a,b,from,to,first,last,scheduledSeconds}=segment,learned=learning?.estimate(busSegmentKey(route.routeId,a.seq,b.seq)),duration=startupAverage?Math.max(8,(to-from)/(DEFAULT_BUS_SPEED_KMH/3.6)):learned?.seconds??scheduledSeconds;
    if(!Number.isFinite(duration)||duration<8||duration>900||(to-from)/duration>22||second<first)continue;
    const latest=Math.floor((second-first)/headway);
    for(let n=latest;n>=Math.max(0,latest-3);n--){
@@ -45,7 +46,7 @@ export function plannedBusFeatures(routes,learning,now=Date.now()){
     if(!point||!ahead||!behind)continue;
     const heading=(Math.atan2((ahead[0]-behind[0])*Math.cos(point[1]*Math.PI/180),ahead[1]-behind[1])*180/Math.PI+360)%360;
     const routeName=schedule.routeName||route.routeId,routeType=schedule.routeType||'';
-    slots.set(id,{departure,feature:{type:'Feature',id,geometry:{type:'Point',coordinates:point},properties:{id,mode:'bus',routeId:route.routeId,name:routeName,routeType,heading,headingKnown:true,color:busArtColor(busArtCategory(routeName,routeType)),planned:true,accuracy:'estimated',accuracyText:PLAN_NOTICE,nextStation:b.name||'',etaMinutes:etaMinuteBucket(duration-elapsed),planSource:learned?'학습 소요시간·공식 배차간격':'공식 첫차 간격·배차간격'}}});
+    slots.set(id,{departure,feature:{type:'Feature',id,geometry:{type:'Point',coordinates:point},properties:{id,mode:'bus',routeId:route.routeId,name:routeName,routeType,heading,headingKnown:true,color:busArtColor(busArtCategory(routeName,routeType)),planned:true,accuracy:'estimated',accuracyText:PLAN_NOTICE,nextStation:b.name||'',etaMinutes:etaMinuteBucket(duration-elapsed),planSource:startupAverage?'서울 시내버스 표정속도·공식 배차간격':learned?'학습 소요시간·공식 배차간격':'공식 첫차 간격·배차간격'}}});
    }
   }
  }

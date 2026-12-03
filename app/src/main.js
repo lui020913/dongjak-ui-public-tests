@@ -86,7 +86,8 @@ import {fetchOfficialRailPaths} from './rail-official-shapes.js';
 import {transitRailSegments} from './transit-rail-geometry.mjs';
 import {getDisplayedRailPaths,getDisplayedRailQuality,pathBetweenDisplayedStations} from './features/liveTransit/geometry.js';
 import {installRoadWidthLayer} from './road-width-layer.js';
-import {installAdminDongLayer} from './admin-dong-layer.js';
+import {installAdminDongLayer,getDongjakDistrictFeature} from './admin-dong-layer.js';
+import {chooseStartupDistrict,startupMapSources,startupMapSettled} from './startup-map-stability.mjs';
 import {installBaseLayerControls} from './base-layer-controls.js';
 import {loadBuildingTileFeatures} from './building-assets.js';
 import {createBuildingCoverage,uniqueHighRiseFootprints,buildingModeVisibility,nextBuildingPitchMode} from './building-coverage.js';
@@ -695,9 +696,11 @@ installPriMap({map,maplibregl,app,restoreMode:themeReloadState?.priMode});
 installMapResumeRecovery({map,app});
 installViewportSafeMapPopups({map});
 installMobileLayoutCoordinator({app,map});
-// Initial loading screen waits for real map, boundary and transport setup.
+// Initial loading screen waits for the real base map and district geometry.
 // Timetable/news servers are deliberately not required for map readiness.
-const startupLoader=createMapStartupLoader({map});
+let initialMapSourceIds=[];
+const startupLoader=djPhone?createMapStartupLoader({map,requireSettledMap:true,
+  isMapSettled:()=>startupMapSettled(map,initialMapSourceIds)}):createMapStartupLoader({map});
 // Always keep the scale physically above the visible overview card.
 installScaleDocking({map,app,overview});
 // If the remote Bright style cannot load, keep a usable map rather than a blank screen.
@@ -1305,8 +1308,7 @@ function computeBounds(geometry){
   }
   return [[left,bottom],[right,top]];
 }
-async function loadDongjakBoundary(){
-  try{
+async function loadDistrictReference(){
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),12000);
     let response;
@@ -1326,6 +1328,16 @@ async function loadDongjakBoundary(){
     const features=(await response.json()).features;
     const feature=features.find(f=>f?.properties?.SIG_KOR_NM==='동작구' || f?.properties?.FULL_NM==='서울특별시 동작구');
     if(!feature?.geometry)throw new Error('동작구 행정경계가 없습니다.');
+    return {feature,features};
+}
+async function loadDongjakBoundary(){
+  try{
+    // Mobile chooses the SGIS polygon (previously installed after reveal) or
+    // the existing reference once, before creating any outline or mask.
+    const reference=loadDistrictReference();
+    const selected=djPhone?await chooseStartupDistrict(reference,getDongjakDistrictFeature()):await reference;
+    const {feature,features}=selected;
+    if(djPhone)app.dataset.djStartupDistrictSource=selected.source;
     boundaryGeometry=feature.geometry;
     app.dataset.djBoundaryReady='true';
     boundaryBounds=computeBounds(boundaryGeometry);
@@ -1373,14 +1385,22 @@ async function loadDongjakBoundary(){
     syncTiltWithBuildings();
     // 첫 화면에서 동작구의 전체 윤곽이 잘 보이도록 자동 줌합니다.
     if(!sessionStorage.getItem('dongjak_integrated_seen')) {
-      gotoDongjak();
+      if(!djPhone)gotoDongjak();
+      else if(startupLoader.isCovering()&&!themeReloadState?.camera){
+        // The first camera is committed under the opaque splash. Keep the
+        // existing animated home button for deliberate user navigation.
+        map.resize();
+        map.fitBounds(boundaryBounds,{padding:{top:160,bottom:255,left:26,right:26},maxZoom:13,duration:0,animate:false,pitch:0,bearing:0});
+      }
       sessionStorage.setItem('dongjak_integrated_seen','1');
     }
+    return true;
   }catch(error){
     app.dataset.djBoundaryReady='error';
     console.warn('경계 로드 실패:',error);
     status('지도 사용 가능 · 동작구 경계 연결 실패');
     toast('행정경계를 받지 못했습니다. 인터넷 연결을 확인해 주세요.');
+    return false;
   }
 }
 
@@ -1862,6 +1882,7 @@ installPhonePermissions({app,getPosition:getDevicePosition});
 installPhoneRouteComparison({app});
 installV9272PhoneExperience({app});
 map.on('load',()=>{
+  if(djPhone)initialMapSourceIds=startupMapSources(map);
   // Start network I/O while boundary and static transport layers initialize.
   prefetchDongjakLiveBus(app);
   // Camera-distance haze is active only in the oblique perspective view.
@@ -2023,7 +2044,8 @@ map.on('load',()=>{
   // The administrative-district picker uses the same shared bottom-sheet shell on every viewport.
   const adminInit=()=>installAdminDongLayer({map,openButton:document.getElementById('open-admin-dongs'),
     picker:document.getElementById('admin-dong-picker'),
-    onDistrictBoundary:(feature)=>{
+    // Mobile already chose the polygon at startup; never swap it after reveal.
+    onDistrictBoundary:djPhone?null:(feature)=>{
       if(!feature.geometry)return;
       const changed=JSON.stringify(boundaryGeometry)!==JSON.stringify(feature.geometry);
       boundaryGeometry=feature.geometry;
@@ -2043,7 +2065,7 @@ map.on('load',()=>{
     canOpen:()=>!navMode&&!addMode&&!routePickMode&&!communityPickMode});
   const boundaryReady = loadDongjakBoundary();
   boundaryReady.then(adminInit).catch(error=>console.warn('행정동 설치 실패:',error));
-  boundaryReady.then(()=>startupLoader.boundaryReady()).catch(()=>startupLoader.error());
+  boundaryReady.then(result=>{if(djPhone&&result===false)startupLoader.error();else startupLoader.boundaryReady();}).catch(()=>startupLoader.error());
   boundaryReady.then(()=>{if(map.getLayer('dj-nearby-place-names'))map.moveLayer('dj-nearby-place-names');requestAnimationFrame(()=>visualTheme.refresh());}).catch(()=>{});
   // 안전시설/횡단보도는 사용자가 버튼을 눌렀을 때 공개 OSM 자료를 조회합니다.
   boundaryReady.then(()=>{
@@ -3566,11 +3588,11 @@ function paintRouteSearchResults(matches,message){
   for(const place of allowed){
     const button=document.createElement('button');button.type='button';button.className='route-search-item';
     const head=document.createElement('strong');head.textContent=place.name;
-    const hint=document.createElement('small');hint.textContent=routeResultSubtitle(place);
+    const hint=document.createElement('small');hint.textContent=routeResultSubtitle(place,{representativeOnly:['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform)});
     button.append(head,hint);
     button.addEventListener('click',()=>chooseSearchResult(place));
     results.append(button);
-    if(place.arsId)enhanceBusDirection(place,p=>{if(button.isConnected)hint.textContent=routeResultSubtitle(p);},{apiBase:Capacitor.isNativePlatform()?'https://dongjak-walk-safety-preview.pages.dev/api/transport':'/api/transport'});
+    if(place.arsId)enhanceBusDirection(place,p=>{if(button.isConnected)hint.textContent=routeResultSubtitle(p,{representativeOnly:['ios-pwa','android'].includes(document.documentElement.dataset.djPlatform)});},{apiBase:Capacitor.isNativePlatform()?'https://dongjak-walk-safety-preview.pages.dev/api/transport':'/api/transport'});
   }
 }
 document.getElementById('route-search-query').addEventListener('input',()=>{

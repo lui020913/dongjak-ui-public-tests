@@ -3,7 +3,7 @@ const cache=new Map(),queue=[];let running=0;
 export function busDirectionNames(values){
  return [...new Set(values.flatMap(v=>String(v||'').split(/[,·/]/)).map(v=>v.trim().replace(/\s*방면$/,'')).filter(v=>v&&!/^\d+$|^ARS\b|^(미확인|정보 없음|방면 정보 없음|unknown|undefined|null|-)$/i.test(v)))];
 }
-export function busDirectionLabel(place){const names=busDirectionNames([place.direction,...(place.directions||[])]);return names.length?names.join(', ')+' 방면':'방면 정보 업데이트 예정';}
+export function busDirectionLabel(place,{representativeOnly=false}={}){const all=busDirectionNames([place.direction,...(place.directions||[])]);const names=representativeOnly?all.filter(n=>n!==place.name):all;return names.length?(representativeOnly?names[0]:names.join(', '))+' 방면':'방면 정보 업데이트 예정';}
 function drain(){while(running<2&&queue.length){const job=queue.shift();running++;job().finally(()=>{running--;drain();});}}
 export function lookupBusDirections(place,{fetcher=fetch,apiBase='/api/transport'}={}){
  const id=String(place.arsId||'');if(!/^\d{5}$/.test(id))return Promise.resolve([]);

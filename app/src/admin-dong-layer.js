@@ -24,6 +24,22 @@ export function getDongjakAdminFeatures(){
   }
   return districtAdminPromise;
 }
+// Shared by the initial mobile boundary choice and the existing desktop picker.
+let districtFeaturePromise=null;
+export function getDongjakDistrictFeature(){
+  if(!districtFeaturePromise){
+    districtFeaturePromise=import('admdongkor').then(pkg=>pkg.get('20261001','sgg')).then(sgg=>{
+      const matching=(sgg?.features||[]).filter(x=>{
+        const pr=x.properties||{};
+        return String(pr.sggcd||'')===ADMIN_SGG_CODE ||
+          (String(pr.sggnm||'').includes('동작구')&&String(pr.sidonm||'').includes('서울'));
+      });
+      if(matching.length!==1||!geometryBounds(matching[0].geometry))throw new Error('같은 기준연도의 동작구 외곽 경계를 확인하지 못했습니다.');
+      return matching[0];
+    }).catch(error=>{districtFeaturePromise=null;throw error;});
+  }
+  return districtFeaturePromise;
+}
 export async function getSangdo1Boundary(){
   const features=await getDongjakAdminFeatures();
   const match=features.find(f=>f.properties?.dong_name==='상도1동');
@@ -123,15 +139,7 @@ export async function installAdminDongLayer({map, openButton, picker, onError=co
     // 과거 외곽선(다른 출처)과 행정동 선이 엇갈리던 문제를 해소합니다.
     if(typeof onDistrictBoundary==='function'){
       try{
-        const sgg=await (await import('admdongkor')).get('20261001','sgg');
-        const matching=(sgg?.features||[]).filter(x=>{
-          const pr=x.properties||{};
-          return String(pr.sggcd||'')===ADMIN_SGG_CODE ||
-            (String(pr.sggnm||'').includes('동작구')&&String(pr.sidonm||'').includes('서울'));
-        });
-        if(matching.length===1&&matching[0].geometry)
-          onDistrictBoundary(matching[0]);
-        else onError(new Error('같은 기준연도의 동작구 외곽 경계를 확인하지 못해 기존 경계를 유지합니다.'));
+        onDistrictBoundary(await getDongjakDistrictFeature());
       }catch(error){onError(error);}
     }
 

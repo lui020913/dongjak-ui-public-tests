@@ -107,7 +107,7 @@ export function createVehiclePopupTracker(map,maplibregl,doc=globalThis.document
 }
 export function prefetchDongjakLiveBus(app){
  if(!app||app.dataset.tab!=='map'||globalThis.document?.hidden)return;
- try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');const state=normalizeLiveVehicleSelection(saved);if(state.bus&&app.dataset.baseBus!=='off'){void startupSnapshotFeed.prefetch(transitSnapshotUrl('bus'));void startupBusFeed.prefetch(busStartupUrl());}if(state.metro&&app.dataset.baseMetro!=='off')void startupSnapshotFeed.prefetch(transitSnapshotUrl('metro'));}catch{}
+ try{const saved=JSON.parse(localStorage.getItem(LIVE_PREF_KEY)||'null');const state=normalizeLiveVehicleSelection(saved);if(state.bus&&app.dataset.baseBus!=='off'){void startupSnapshotFeed.prefetch(transitSnapshotUrl('bus',undefined,[],globalThis.window?.matchMedia?.('(max-width:699px)')?.matches===true));void startupBusFeed.prefetch(busStartupUrl());}if(state.metro&&app.dataset.baseMetro!=='off')void startupSnapshotFeed.prefetch(transitSnapshotUrl('metro'));}catch{}
 }
 const installedLiveTransit=new WeakMap();
 export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBoundary,onNotice=()=>{},renderLab={}}){
@@ -168,7 +168,7 @@ export function installDongjakLiveTransit({map,maplibregl,app,isDongjak,isNearBo
     // Rebuilding a live GeoJSON source every 8ms can keep iPhone GPU/CPU awake.
     // 64ms on phones retains interpolated train motion while reducing work ~8x.
     renderIntervalMs:window.matchMedia?.('(max-width:699px)')?.matches?64:32,
-    streamBuses:true,cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,getTrackedBusRoute:popupTracker.getTrackedBusRoute,getTrackedMetroLine:popupTracker.getTrackedMetroLine,
+    streamBuses:true,startupBusPlanning:window.matchMedia?.('(max-width:699px)')?.matches===true,cullViewport:true,getSelectedVehicleId:popupTracker.getSelectedVehicleId,getTrackedBusRoute:popupTracker.getTrackedBusRoute,getTrackedMetroLine:popupTracker.getTrackedMetroLine,
     withinDistrict:(coord,prop)=>liveBusWithinScope(coord,prop,isDongjak,isNearBoundary,popupTracker.getSelectedVehicleId()),
     onVehicleClick:info=>popupTracker.open(info),
     onVehiclesRendered:collection=>popupTracker.render(collection),
