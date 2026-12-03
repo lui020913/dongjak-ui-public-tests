@@ -33,6 +33,13 @@ for(const engine of [chromium,webkit]){
   await page.evaluate(()=>document.querySelector('#focus-test').focus());
   const keyboard=await page.locator('#focus-test').evaluate(props);
   assert.equal(keyboard.outline,'solid');assert.equal(keyboard.color,'rgb(89, 99, 104)');
+  // Opening a modal must announce its heading without a visible focus outline on the heading or dialog.
+  await page.setContent(`<html data-dj-platform="ios-pwa"><head>${policy}<style>${style}\n${production}\n${read('../src/v860-onboarding.css')}</style></head><body><div id="app"><section id="dj860-onboarding" class="dj860-onboarding" role="dialog" tabindex="-1" aria-labelledby="dj860-title"><div class="dj860-card"><div class="dj860-copy"><h1 id="dj860-title">동작구의 길을 더 안전하게</h1></div><div class="dj860-actions"><button id="next">다음</button></div></div></section></div></body></html>`);
+  await page.locator('#dj860-onboarding').focus();
+  assert.equal(await page.locator('#dj860-onboarding').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+  assert.equal(await page.locator('#dj860-title').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+  await page.keyboard.press('Tab');await page.locator('#next').focus();
+  assert.equal(await page.locator('#next').evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
   console.log(engine.name()+' interaction focus cascade passed');
  }finally{await browser.close()}
 }

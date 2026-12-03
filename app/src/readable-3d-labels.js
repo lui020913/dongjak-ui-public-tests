@@ -37,6 +37,7 @@ export const FRONT_LABEL_ORDER = Object.freeze([
   'transport-bus-names-close',
   'dongjak-zoom-busstop-names',
   'dongjak-featured-place-dots',
+  'dongjak-featured-market-icon',
   'dongjak-featured-place-logos',
   'dongjak-featured-place-names',
   // Exit badges remain above ordinary facilities; bridges retain their final slots.
