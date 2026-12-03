@@ -1,3 +1,5 @@
+import {makeCloseGlyph} from './v817-dialog-search-safety.js';
+
 /**
  * Independent phone composer. The community feed remains a normal map tab.
  * The report editor is mounted directly under body so legacy page-panel
@@ -133,7 +135,12 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     header=form.querySelector(':scope > .community-form-top');
     const save=form.querySelector(':scope > button[type="submit"]');
     if(!header||!save)throw new Error('Community composer header or save action missing');
-    header.querySelector('#community-compose-close')?.replaceChildren(doc.createTextNode('×'));
+    const closeButton=header.querySelector('#community-compose-close');
+    if(closeButton){
+      if(!closeButton.querySelector('.dj817-x-svg'))closeButton.replaceChildren(makeCloseGlyph(doc));
+      closeButton.classList.add('dj817-close-button');
+      closeButton.dataset.dj817Close='on';
+    }
     header.querySelector('strong')?.setAttribute('id','dj-compose-title');
 
     scroll=doc.createElement('div');
@@ -240,7 +247,12 @@ export function createCommunityComposerPortal(form,{doc=document,win=window}={})
     form.replaceChildren(header,...nodes,...(save?[save]:[]));
     header.querySelector('strong').textContent=originalTitle;
     header.querySelector('strong').removeAttribute('id');
-    header.querySelector('#community-compose-close')?.replaceChildren();
+    const closeButton=header.querySelector('#community-compose-close');
+    if(closeButton){
+      closeButton.replaceChildren(makeCloseGlyph(doc));
+      closeButton.classList.add('dj817-close-button');
+      closeButton.dataset.dj817Close='on';
+    }
     if(initialNext?.parentNode===initialParent)initialParent.insertBefore(form,initialNext);
     else initialParent.append(form);
     for(const [target,type] of listeners)target?.removeEventListener?.(type,schedule);

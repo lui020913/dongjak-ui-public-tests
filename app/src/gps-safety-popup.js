@@ -1,6 +1,7 @@
 /** GPS-triggered safety snapshot, integrated with v8.2.5 navigation without editing its tracking code. */
 import {Capacitor} from '@capacitor/core';
 import {Geolocation} from '@capacitor/geolocation';
+import {makeCloseGlyph} from './v817-dialog-search-safety.js';
 import {analyzeGpsSafety,DATASET_PATHS,direction8,metersLabel,validCoord} from './gps-safety-model.js';
 import './gps-safety-popup.css';
 
@@ -48,6 +49,8 @@ function ensurePopup(){
     <button class="dj-gps-close" type="button" aria-label="보행안전 정보 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5 19 19M19 5 5 19"/></svg></button></header>
     <div class="dj-gps-content" id="dj-gps-content" aria-live="polite"></div>
     <footer class="dj-gps-footer"><button type="button" class="dj-gps-refresh">위치 다시 조회</button><span>위치는 서버에 별도로 전송·저장하지 않습니다.</span></footer>`;
+  const gpsClose=popup.querySelector('.dj-gps-close');
+  if(gpsClose){gpsClose.replaceChildren(makeCloseGlyph(document));gpsClose.classList.add('dj817-close-button');}
   document.body.append(popup);
   popup.querySelector('.dj-gps-close').addEventListener('click',closePopup);
   popup.querySelector('.dj-gps-refresh').addEventListener('click',()=>void openSnapshot(false));

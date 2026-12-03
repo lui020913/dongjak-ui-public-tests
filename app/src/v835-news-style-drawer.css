@@ -193,10 +193,11 @@
     min-width:44px!important;min-height:44px!important;
     max-width:44px!important;max-height:44px!important;
     margin:0!important;padding:0!important;
-    border-radius:13px!important;
-    background:var(--dj800-elevated,#eef5f1)!important;
-    color:var(--dj800-text,#1f3f35)!important;
-    border:1px solid var(--dj800-border,#dbe7df)!important;
+    border-radius:var(--dj-ui-close-radius,50%)!important;
+    background:var(--dj-ui-close-bg,#f1f6f2)!important;
+    color:var(--dj-ui-close-ink,#20312e)!important;
+    border:1px solid var(--dj-ui-close-border,#d3e0d8)!important;
+    box-shadow:var(--dj-ui-close-shadow,0 2px 9px rgba(12,30,27,.10))!important;
     transform:none!important;translate:none!important;
     z-index:2!important;
   }

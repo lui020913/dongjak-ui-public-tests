@@ -8,7 +8,12 @@ export const CLOSE_BUTTON_SELECTORS=Object.freeze([
   '#dj-settings-close','.dj-about-close','#overview-sheet-close','#close-detail',
   '#route-search-close','#community-compose-close','#ped-tools-close',
   '#pza-road-close','#cancel-add','#route-transit-confirm-close',
-  '#dj800-type-panel .dj800-type-close','.page-dismiss'
+  '#dj800-type-panel .dj800-type-close','.page-dismiss',
+  '.dj-sheet-chrome-close','.dj-place-header-close','#dj-mobile-utilities-close',
+  '.dj833-weather-close','.dj854-weather-close','.dj832-sheet-close',
+  '.dj-live-dock-close','.dj-gps-close','.djNext-close',
+  '.dj832-boundary-x','.dj-transit-signin-x','.dj-map-settings-close',
+  '#dj-user-tip-close','.maplibregl-popup-close-button'
 ]);
 
 /** Vector close glyph: CSS pseudo crosses are disabled by the final stylesheet. */

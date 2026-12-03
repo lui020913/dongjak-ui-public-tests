@@ -1,4 +1,5 @@
 import {getActiveCloudClient} from './v824-favorites-cloud.js';
+import {makeCloseGlyph} from './v817-dialog-search-safety.js';
 /** Scoped transport information UI: sign-in prompt, and input-safe pointer handle.
  * Actual authentication and favorite persistence remain in the existing modules. */
 import {classifyBusRoute,BUS_CATEGORY_LABEL,paintBusBadge} from './bus-route-colors.mjs';
@@ -78,6 +79,8 @@ export function installTransitAuthBusSheet(doc=document,win=window){
         <button type="button" class="dj-transit-signin-account">로그인 · 회원가입</button>
       </div>
     </div>`;
+  const signinClose=modal.querySelector('.dj-transit-signin-x');
+  if(signinClose){signinClose.replaceChildren(makeCloseGlyph(doc));signinClose.classList.add('dj817-close-button');}
   root.append(modal);
   const open=()=>{if(!modal.hidden)return;modal.hidden=false;modal.classList.remove('closing');win.DongjakWindowMotion?.open(modal);modal.querySelector('.dj-transit-signin-account')?.focus({preventScroll:true});};
   const dismiss=(immediate=false)=>{if(modal.hidden)return;const finish=()=>{modal.hidden=true;};if(immediate===true){win.DongjakWindowMotion?.cancel(modal);finish();return;}if(win.DongjakWindowMotion)win.DongjakWindowMotion.close(modal,finish);else finish();};

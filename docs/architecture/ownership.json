@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "scope": "Repository runtime and release; statuses are evidence of identified owners, not claims of full migration.",
   "domains": [
     {
@@ -17,9 +17,26 @@
         "app/src/runtime-linked-before-pretendard.css",
         "app/src/runtime-linked-after-pretendard-before-local-font.css",
         "app/src/runtime-linked-after-local-font.css",
-        "app/src/runtime-style-manifest.json"
+        "app/src/runtime-style-manifest.json",
+        "app/src/community-composer-portal.js",
+        "app/src/community-composer-portal.css",
+        "app/src/v817-dialog-search-safety.js",
+        "app/src/v817-dialog-search-safety.css",
+        "app/src/v815-map-product.css",
+        "app/src/v824-favorites.css",
+        "app/src/v833-toolbar-personalization.css",
+        "app/src/v854-integrated-ui.css",
+        "app/src/phone-six-issues.css",
+        "app/src/v832-mobile-interaction.js",
+        "app/src/v832-mobile-interaction.css",
+        "app/src/v8215-transit-auth-bus-sheet.js",
+        "app/src/v8215-transit-auth-bus-sheet.css",
+        "app/src/gps-safety-popup.js",
+        "app/src/gps-safety-popup.css",
+        "app/src/transit-route-comparison.css",
+        "app/src/v880-supabase-safety-ai.css"
       ],
-      "rule": "Canonical theme-contract CSS remains the semantic token owner. The 69 HTML-linked local stylesheets are represented by runtime-style-manifest.json: five platform first-paint sheets and the local font remain direct links; the remaining 63 source sheets are loaded through three order-preserving Vite CSS aggregates split around the external Pretendard and local-font boundaries. Source declarations are retained until behavior-level CSS ownership migration proves a safe replacement; no style rules are deleted by this bundling change."
+      "rule": "theme-contract.css is the semantic design-token and shared component contract owner: 44px circular close controls with one 22px SVG glyph, 24px floating sheets, 20px content cards, 16px inset groups, 14px form controls and pill actions. Feature CSS/JS files keep their own behavior and consume the shared tokens; body-portaled report, GPS, transit-sign-in and boundary dialogs use the same close glyph; the shadow-DOM transit comparison consumes the same geometry through its local stylesheet. News cards use one neutral surface instead of row-index color variants. Legacy styles must not introduce a competing token owner."
     },
     {
       "domain": "navigation.tabs.sheets.input.motion",

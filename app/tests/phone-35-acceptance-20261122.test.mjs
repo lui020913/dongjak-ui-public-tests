@@ -72,13 +72,16 @@ const checks=[
    contains(src('src/mobile-next.css'),'#route-panel #route-calc:disabled{opacity:.52!important;cursor:not-allowed!important;box-shadow:none!important}');
    contains(src('src/pri-map.css'),'.dj-pri-button:disabled{opacity:.5;box-shadow:none}');
  }],
- ['B04','icon-only close controls receive full-size 44px touch and focus targets',()=>{
-   const s=src('src/theme-contract.css').split('Shared accessible glass-like icon controls')[1]||'';
-   contains(s,'min-width:44px!important','min-height:44px!important',':focus-visible','touch-action:manipulation');
+ ['B04','icon-only close controls receive one 44px circular touch target and focus ring',()=>{
+   const s=src('src/theme-contract.css').split('Shared component system: one close control')[1]||'';
+   contains(src('src/theme-contract.css'),'--dj-ui-close-size:44px','--dj-ui-close-radius:50%');
+   contains(s,'min-width:var(--dj-ui-close-size,44px)!important','min-height:var(--dj-ui-close-size,44px)!important',':focus-visible','touch-action:manipulation!important');
  }],
- ['B05','consistent close buttons have soft material elevation without blur',()=>{
-   const s=src('src/theme-contract.css').split('Shared accessible glass-like icon controls')[1]||'';
-   contains(s,'.dj854-weather-close','.dj-sheet-chrome-close','.djNext-close','.dj-ai-close','border-radius:999px!important','box-shadow:0 2px 9px','backdrop-filter:none!important');
+ ['B05','all close buttons use the same soft material elevation without blur',()=>{
+   const s=src('src/theme-contract.css').split('Shared component system: one close control')[1]||'';
+   contains(s,'.dj817-close-button','#map-safety-close','#dj-community-editor-portal #community-compose-close','.djNext-close','border-radius:var(--dj-ui-close-radius,50%)!important','box-shadow:var(--dj-ui-close-shadow','backdrop-filter:none!important');
+   contains(src('src/theme-contract.css'),'--dj-ui-close-shadow:0 2px 9px');
+   contains(src('src/v817-dialog-search-safety.js'),'.dj854-weather-close','.dj-sheet-chrome-close');
  }],
  ['B06','native and DOM window backdrops remain undimmed while body transitions stay local',()=>{
    contains(src('src/theme-contract.css'),'User-facing window policy: no native browser dialog backdrop dimming','background-color:transparent!important','opacity:0!important');

@@ -1,7 +1,8 @@
 /* Map product extensions: scoped and light-weight, matching v8.0.3 panel tokens. */
 #app .dj815-my-places,#app .dj815-route-section,#app .dj815-route-share{
-  box-sizing:border-box;min-width:0;margin:12px 0;padding:12px;border-radius:14px;
-  background:var(--panel,#f9fbfa);border:1px solid rgba(97,134,132,.25);color:var(--text,inherit);
+  box-sizing:border-box;min-width:0;margin:12px 0;padding:16px;border-radius:var(--dj-ui-card-radius,20px);
+  background:var(--dj-ui-card-bg,#fff);border:1px solid var(--dj-ui-card-border,#d3e0d8);
+  box-shadow:var(--dj-ui-card-shadow,0 2px 10px rgba(18,48,38,.045));color:var(--text,inherit);
 }
 #app .dj815-my-places h3,#app .dj815-route-section h3{font-size:14px;font-weight:800;line-height:1.4;margin:0 0 7px}
 #app .dj815-helper{font-size:11px;line-height:1.55;opacity:.76;margin:5px 0;overflow-wrap:anywhere}

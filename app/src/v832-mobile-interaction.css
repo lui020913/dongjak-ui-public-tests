@@ -145,7 +145,7 @@ html body #app#app#app #transport-sheet[data-kind="bus"] #transport-arrivals .tr
   box-shadow:0 20px 46px rgba(19,49,42,.2);
   animation:dj832-enter .26s cubic-bezier(.18,.84,.24,1) both;
 }
-#dj832-dongjak-boundary .dj832-boundary-x{position:absolute;top:12px;right:14px;width:40px;height:40px;border-radius:12px;border:1px solid #d6e8de;background:#edf6f2;color:#24483b;font-size:28px;display:grid;place-items:center}
+#dj832-dongjak-boundary .dj832-boundary-x{position:absolute;top:12px;right:14px;width:var(--dj-ui-close-size,44px);height:var(--dj-ui-close-size,44px);border-radius:var(--dj-ui-close-radius,50%);border:1px solid var(--dj-ui-close-border,#d3e0d8);background:var(--dj-ui-close-bg,#f1f6f2);color:var(--dj-ui-close-ink,#20312e);font-size:0;display:grid;place-items:center;box-shadow:var(--dj-ui-close-shadow,0 2px 9px rgba(12,30,27,.10))}
 #dj832-dongjak-boundary .dj832-boundary-icon{font-size:24px;color:#17876e;margin-bottom:8px}
 #dj832-dongjak-boundary h3{font-size:18px;margin:0 40px 9px 0;line-height:1.32;word-break:keep-all}
 #dj832-dongjak-boundary p{font-size:14px;line-height:1.5;color:#617970;margin:0 0 15px}
