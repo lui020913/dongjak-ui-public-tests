@@ -1,3 +1,4 @@
+import {mountCommunityPostEditor} from './community-post-edit.js';
 import {registerLocalTerrainProtocol,LOCAL_TERRAIN_URL} from './local-terrain-surface.mjs';
 import {registerNativeBuildingProtocol,isolateNativeBuildingTiles} from './native-building-stream.mjs';
 import {BUS_GROUP_EXPAND_ZOOM} from './bus-display-grouping.mjs';
@@ -52,7 +53,7 @@ import {makeCommunityPost,updateCommunityLike,appendCommunityComment,formatCommu
 import {createCommunityComposerPortal} from './community-composer-portal.js';
 import {installCommunityPushControl} from './community-push-client.js';
 import {getActiveCloudClient} from './v824-favorites-cloud.js';
-import {readSharedCommunity,publishCommunityPost,deleteSharedCommunityPost,setSharedCommunityLike,addSharedCommunityComment,isCommunitySignedIn,readCommunityNotifications,markCommunityNoticeRead,appealCommunityNotice,setSharedCommunityBookmark,reportSharedCommunity,readCommunityModerationStatus} from './community-cloud.js';
+import {readSharedCommunity,publishCommunityPost,editSharedCommunityPost,deleteSharedCommunityPost,setSharedCommunityLike,addSharedCommunityComment,isCommunitySignedIn,readCommunityNotifications,markCommunityNoticeRead,appealCommunityNotice,setSharedCommunityBookmark,reportSharedCommunity,readCommunityModerationStatus} from './community-cloud.js';
 import {initPedestrianTools} from './pedestrian-tools.js';
 import {fetchDongjakPedestrianVariants} from './dongjak-local-routing.js';
 import {fetchDistrictOsmWalk} from './district-osm-walk-client.mjs';
@@ -2099,6 +2100,7 @@ const navButtons = [...document.querySelectorAll('.nav-tab')];
 const pagePanels = [...document.querySelectorAll('.page-panel')];
 const communityStorageKey = 'dongjak_safety_community_v15_posts';
 let communityPosts = readCommunityPosts(localStorage.getItem(communityStorageKey));
+let communityEditingId=null,communityOpenEditId=null;
 let sharedCommunityPosts=[],communityCloudStatus='공유 게시글 조회 전',communityRefreshSequence=0;
 async function refreshSharedCommunity(){
   const seq=++communityRefreshSequence;
@@ -2124,7 +2126,7 @@ async function refreshSharedCommunity(){
   }
   if(app.dataset.tab==='participate'){renderCommunity();void refreshCommunityNotices();void refreshCommunityModerationStatus();}
 }
-window.addEventListener('dongjak:auth-state',()=>{resetCommunityNotices();communitySavedOnly=false;communityReplyTo=null;communityModerationStatus=null;const status=document.getElementById('community-moderation-status');if(status)status.hidden=true;document.getElementById('community-saved-toggle')?.setAttribute('aria-pressed','false');if(app.dataset.tab==='participate')void refreshSharedCommunity();});
+window.addEventListener('dongjak:auth-state',()=>{communityEditingId=null;communityOpenEditId=null;sharedCommunityPosts=sharedCommunityPosts.map(p=>({...p,mine:false}));resetCommunityNotices();communitySavedOnly=false;communityReplyTo=null;communityModerationStatus=null;const status=document.getElementById('community-moderation-status');if(status)status.hidden=true;document.getElementById('community-saved-toggle')?.setAttribute('aria-pressed','false');if(app.dataset.tab==='participate')void refreshSharedCommunity();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshCommunityNotices();});
 const dongjakNews=initDongjakNews({app,onToast:toast});
 // Warm both headline feeds on map startup; opening 동작 소식 reads their cache.
@@ -2826,7 +2828,10 @@ function communityReportContent(post,detail){
 }
 function renderCommunity() {
   if(document.getElementById('participation-panel')?.dataset.djTabOutgoing==='true')return;
-  const root=document.getElementById('community-list');if(!root)return;root.replaceChildren();
+  const root=document.getElementById('community-list');if(!root)return;
+  // Refreshes must not destroy an in-progress editor. Account changes clear it.
+  if(communityEditingId&&communityDetail===communityEditingId&&root.querySelector('.dj-community-edit-form')&&sharedCommunityPosts.some(p=>p.id===communityEditingId&&p.mine))return;
+  root.replaceChildren();
   // Refreshes may arrive during the notification view; never mount feed cards there.
   if(!document.getElementById('community-notifications').hidden)return;
   // The always-present feed status was redundant with the controls and empty
@@ -2838,7 +2843,7 @@ function renderCommunity() {
   const all=[...sharedCommunityPosts,...communityPosts];
   if(communityDetail&&!all.some(p=>p.id===communityDetail))communityDetail=null;
   const detail=Boolean(communityDetail);const panel=document.getElementById('participation-panel');if(panel)panel.dataset.communityDetail=String(detail);if(detail){
-    const back=communityButton('목록으로','community-back',()=>{communityDetail=null;communityReplyTo=null;renderCommunity();const scroll=panel?.querySelector('.dj836-sheet-body');if(scroll)scroll.scrollTop=communityListScroll;});
+    const back=communityButton('목록으로','community-back',()=>{communityEditingId=null;communityDetail=null;communityReplyTo=null;renderCommunity();const scroll=panel?.querySelector('.dj836-sheet-body');if(scroll)scroll.scrollTop=communityListScroll;});
     const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
     arrow.setAttribute('viewBox','0 0 24 24');arrow.setAttribute('aria-hidden','true');arrow.classList.add('community-back-arrow');
     const stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -2902,6 +2907,14 @@ function renderCommunity() {
     });
     actions.append(commentButton);
     if(post.shared){actions.append(communityButton(post.bookmarked?'저장 해제':'저장','community-bookmark',async()=>{if(!await isCommunitySignedIn()){showCommunityLoginRequired(actions,'게시글을 저장하려면 로그인해 주세요.');return;}try{await setSharedCommunityBookmark(post.id,!post.bookmarked);await refreshSharedCommunity();toast(post.bookmarked?'저장한 글에서 제외했습니다.':'게시글을 저장했습니다.');}catch(e){toast(e.message);}}));actions.append(communityButton('신고','community-report',()=>showCommunityReport(post.id,null,card)));actions.append(communityButton('공유','community-share',async()=>{const target=new URL(location.href);target.hash='community='+post.id;try{if(navigator.share){await navigator.share({title:post.title,url:target.href});}else{await navigator.clipboard.writeText(target.href);toast('게시글 링크를 복사했습니다.');}}catch(e){if(e?.name!=='AbortError')toast('공유하지 못했습니다.');}}));}
+    if(post.shared&&post.mine)actions.append(communityButton('수정','community-post-edit',()=>{
+      if(communityEditingId===post.id)return;
+      communityEditingId=post.id;
+      const close=()=>{communityEditingId=null;renderCommunity();};
+      const form=mountCommunityPostEditor(card,post,{save:editSharedCommunityPost,onClose:close,onSaved:()=>{if(communityEditingId!==post.id)return;communityEditingId=null;void refreshSharedCommunity();toast('게시물을 수정했습니다.');}});
+      if(!form){communityEditingId=null;return;}
+      card.insertBefore(form,actions);actions.hidden=true;commentsArea.hidden=true;
+    }));
     if(!post.shared||post.mine)actions.append(communityButton('삭제','community-post-delete',async()=>{
       if(!window.confirm(post.shared?'공개 게시글과 댓글을 삭제하시겠습니까?':'이 기기에 저장된 게시글과 댓글을 삭제하시겠습니까?'))return;
       if(post.shared){try{await deleteSharedCommunityPost(post.id);await refreshSharedCommunity();toast('게시글을 삭제했습니다.');}catch(error){toast(error.message||'삭제 실패');}return;}
@@ -2923,6 +2936,7 @@ function renderCommunity() {
     commentForm.append(input,send);if(post.shared){const file=document.createElement('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.hidden=true;const attach=commentActionShape(communityButton('사진','community-comment-photo',()=>file.click()));file.addEventListener('change',async()=>{try{if(file.files?.[0]){commentForm.communityPhoto=await compressPhoto(file.files[0]);attach.textContent='사진';attach.setAttribute('aria-label','사진 첨부됨');attach.setAttribute('aria-pressed','true');}}catch{toast('사진을 첨부하지 못했습니다.');}finally{file.value='';}});commentForm.append(attach,file);}
     commentForm.addEventListener('submit',e=>{e.preventDefault();submitCommunityComment(post.id,commentForm);});
     if(post.shared)commentsArea.append(makeCEl('small','community-form-note','공개 댓글은 텍스트와 첨부 사진을 AI로 검사합니다.'));commentsArea.append(commentForm);card.append(commentsArea);root.append(card);
+    if(communityOpenEditId===post.id){communityOpenEditId=null;if(post.shared&&post.mine)actions.querySelector('.community-post-edit')?.click();}
   }
 }
 const bookmarkButton = document.getElementById('bookmark-point');
@@ -2936,8 +2950,8 @@ bookmarkButton.addEventListener('click',() => {
 });
 navigate('map');
 if(['route','participate','news','mine'].includes(themeReloadState?.tab))map.once('load',()=>requestAnimationFrame(()=>navigate(themeReloadState.tab)));
-function openActivityPost(id){if(navMode==='gps')return;setCommunityNoticeView(false);communityDeepLink=id;navigate('participate');}
-window.addEventListener('dongjak:open-community-post',e=>{if(e.detail?.id)openActivityPost(e.detail.id);});
+function openActivityPost(id,edit=false){if(navMode==='gps')return;communityEditingId=null;communityOpenEditId=edit?id:null;setCommunityNoticeView(false);communityDeepLink=id;navigate('participate');}
+window.addEventListener('dongjak:open-community-post',e=>{if(e.detail?.id)openActivityPost(e.detail.id,e.detail.edit===true);});
 installCommunityActivity({openPost:openActivityPost});
 const sharedCommunityId=location.hash.match(/^#community=([0-9a-f-]{36})$/i)?.[1];if(sharedCommunityId){communityDeepLink=sharedCommunityId;navigate('participate');}
 function openCommunityNoticesFromPush(){navigate('participate');setCommunityNoticeView(true);void refreshCommunityNotices();}

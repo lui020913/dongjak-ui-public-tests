@@ -1,12 +1,16 @@
-// Visual-only transition at truly coincident evaluated road endpoints.
-// Source scores, segment identity, unknown roads and the assessed geometry
-// are not changed. No nearest-neighbour snapping or invented connections.
+// Visual-only transitions. The mobile six-factor layer can bridge short gaps
+// between consecutive pieces of the same sampled source way. Neither the
+// source geometry nor scores/route calculations are changed.
 const RISK=['#4C948B','#E0A04A','#CF4248'];
 const POLICY=['#4C948B','#82AB94','#DBC576','#DDA263','#CB6563'];
+const UNKNOWN='#B9C3C2',UNKNOWN_OPACITY=.58,ASSESSED_OPACITY=.88;
+export const MAX_SAMPLE_GAP_M=3.25;
 const rgb=hex=>hex.match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));
 const hex=values=>'#'+values.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('').toUpperCase();
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
-const color=(p,policy)=>{
+const color=(p,policy,includeUnknown=false)=>{
+ if(p.renderConnector&&includeUnknown)return rgb(p.renderColor);
+ if(includeUnknown&&!p.evaluated)return rgb(UNKNOWN);
  const s=Number(p.displayScore);
  if(!p.evaluated||!Number.isFinite(s)||s<0||s>100)return null;
  if(!policy)return rgb(RISK[s<40?0:s<70?1:2]);
@@ -35,10 +39,40 @@ function continuation(entry,k,list){
  }).filter(x=>x.dot<-.92).sort((a,b)=>a.dot-b.dot);
  return candidates.length===1?candidates[0].x:null;
 }
-export function roadEndpointTransitions(collection,{policy=false,speed=false}={}){
+// A source-way ID and adjacent sample indices establish the continuation.
+// Larger gaps, boundary-cut segments, duplicate indices and separate roads are
+// deliberately left as genuine missing geometry. No nearest-neighbour search.
+export function bridgeSampleGaps(collection){
+ const byWay=new Map(),connectors=[];
+ for(const feature of collection.features||[]){
+  const p=feature.properties||{},m=/^(\d+)_(\d+)$/.exec(String(p.segmentId||''));
+  if(!m||p.boundaryScope!=='fully_inside'||p.sharedCandidate||feature.geometry?.type!=='LineString')continue;
+  const points=feature.geometry.coordinates;
+  if(points.length<2||points.some(pt=>!Array.isArray(pt)||!pt.slice(0,2).every(Number.isFinite)))continue;
+  const index=Number(m[2]);if(!byWay.has(m[1]))byWay.set(m[1],new Map());
+  const rows=byWay.get(m[1]);rows.set(index,rows.has(index)?null:feature);
+ }
+ for(const rows of byWay.values())for(const [i,a] of rows){
+  const b=rows.get(i+1);if(!a||!b||a.properties.networkKind!==b.properties.networkKind)continue;
+  const start=a.geometry.coordinates.at(-1),end=b.geometry.coordinates[0];
+  const gap=meters(start,end);if(!(gap>0&&gap<=MAX_SAMPLE_GAP_M))continue;
+  // Short sampling interval on the same original way, not a new surveyed road.
+  const ca=color(a.properties,false,true),cb=color(b.properties,false,true);
+  const opacity=p=>p.evaluated?ASSESSED_OPACITY:UNKNOWN_OPACITY;
+  connectors.push({type:'Feature',geometry:{type:'LineString',coordinates:[start,end]},properties:{
+   renderConnector:true,segmentId:`display:${a.properties.segmentId}:${b.properties.segmentId}`,
+   name:a.properties.name||b.properties.name||'',evaluated:false,score:null,displayScore:0,
+   lengthM:0,renderColor:hex(mix(ca,cb,.5)),renderOpacity:(opacity(a.properties)+opacity(b.properties))/2
+  }});
+ }
+ return {...collection,features:[...collection.features,...connectors]};
+}
+export function roadEndpointTransitions(collection,{policy=false,speed=false,continuousSix=false}={}){
+ const enhanced=continuousSix&&!policy&&!speed;
+ if(enhanced)collection=bridgeSampleGaps(collection);
  const ends=new Map(),entries=[];
  for(const feature of collection.features||[]){
-  const p=feature.properties||{},c=color(p,policy);
+  const p=feature.properties||{},c=color(p,policy,enhanced);
   // The reference road and official speed-link network must not mix.
   if(!c||p.sharedCandidate||(speed&&p.speedSource!=='observed-link'))continue;
   const g=feature.geometry,parts=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
@@ -46,7 +80,7 @@ export function roadEndpointTransitions(collection,{policy=false,speed=false}={}
    if(coordinates.length<2||coordinates.some(pt=>!Array.isArray(pt)||!pt.slice(0,2).every(Number.isFinite)))continue;
    const a=key(coordinates[0]),b=key(coordinates.at(-1));
    if(a===b)continue;
-   const entry={feature,coordinates,c,a,b};
+   const entry={feature,coordinates,c,a,b,opacity:p.renderConnector?p.renderOpacity:p.evaluated?ASSESSED_OPACITY:UNKNOWN_OPACITY};
    entries.push(entry);
    for(const k of [a,b]){if(!ends.has(k))ends.set(k,[]);ends.get(k).push(entry);}
   }
@@ -58,7 +92,7 @@ export function roadEndpointTransitions(collection,{policy=false,speed=false}={}
    if(!list||list.length<2)return null;
    const other=continuation(e,k,list);
    if(!other||continuation(other,k,list)!==e)return null;
-   return other&&hex(other.c)!==hex(e.c)?mix(e.c,other.c,.5):null;
+   return other&&(hex(other.c)!==hex(e.c)||(enhanced&&other.opacity!==e.opacity))?{c:mix(e.c,other.c,.5),opacity:(e.opacity+other.opacity)/2}:null;
   };
   const left=junction(e.a),right=junction(e.b);
   if(!left&&!right)continue;
@@ -66,7 +100,7 @@ export function roadEndpointTransitions(collection,{policy=false,speed=false}={}
   for(let i=1;i<points.length;i++)dist.push(dist.at(-1)+meters(points[i-1],points[i]));
   const length=dist.at(-1);
   if(length<=0)continue;
-  const span=Math.min(5,length/4),steps=16;
+  const span=Math.min(5,length/4),steps=enhanced?Math.max(3,Math.ceil(span*1.2)):16;
   const at=d=>{
    if(d<=0)return points[0];if(d>=length)return points.at(-1);
    let i=1;while(i<dist.length-1&&dist[i]<d)i++;
@@ -80,9 +114,10 @@ export function roadEndpointTransitions(collection,{policy=false,speed=false}={}
    const a=sorted[i-1],b=sorted[i];if(b-a<1e-7)continue;
    const mid=(a+b)/2;
    const ease=t=>t*t*(3-2*t);
-   const c=left&&mid<span?mix(left,e.c,ease(mid/span)):right&&mid>length-span?mix(e.c,right,ease((mid-length+span)/span)):e.c;
+   const c=left&&mid<span?mix(left.c,e.c,ease(mid/span)):right&&mid>length-span?mix(e.c,right.c,ease((mid-length+span)/span)):e.c;
    const coordinates=[at(a),...points.filter((_,i)=>dist[i]>a&&dist[i]<b),at(b)];
-   pieces.push({type:'Feature',geometry:{type:'LineString',coordinates},properties:{...e.feature.properties,renderColor:hex(c)}});
+   const opacity=left&&mid<span?left.opacity+(e.opacity-left.opacity)*ease(mid/span):right&&mid>length-span?e.opacity+(right.opacity-e.opacity)*ease((mid-length+span)/span):e.opacity;
+   pieces.push({type:'Feature',geometry:{type:'LineString',coordinates},properties:{...e.feature.properties,renderColor:hex(c),...(enhanced?{renderOpacity:opacity}:{})}});
   }
   if(!output.has(e.feature))output.set(e.feature,new Map());
   output.get(e.feature).set(points,pieces);

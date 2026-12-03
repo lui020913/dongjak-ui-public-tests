@@ -203,7 +203,8 @@ export function installMyInfo(doc=document){
       const meta=doc.createElement('small');meta.textContent=[post.category,post.dong,new Date(post.created_at).toLocaleDateString()].filter(Boolean).join(' · ');
       const open=doc.createElement('button');open.type='button';open.textContent='게시물 보기';open.addEventListener('click',()=>doc.defaultView.dispatchEvent(new CustomEvent('dongjak:open-community-post',{detail:{id:post.id}})));
       const del=doc.createElement('button');del.type='button';del.textContent='삭제';del.addEventListener('click',async()=>{if(!doc.defaultView.confirm('이 게시물을 삭제하시겠습니까?'))return;del.disabled=true;try{await deleteSharedCommunityPost(post.id);await refreshOwnPosts();}catch{del.disabled=false;del.textContent='삭제 실패 · 다시 시도';}});
-      card.append(title,meta,body,open,del);postList.append(card);
+      const edit=doc.createElement('button');edit.type='button';edit.textContent='수정';edit.addEventListener('click',()=>doc.defaultView.dispatchEvent(new CustomEvent('dongjak:open-community-post',{detail:{id:post.id,edit:true}})));
+      card.append(title,meta,body,open,edit,del);postList.append(card);
     }
    }catch{if(seq===postSeq)postList.textContent='로그인 또는 서버 연결을 확인해 주세요.';}
  }

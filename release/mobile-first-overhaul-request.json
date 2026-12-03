@@ -1,9 +1,9 @@
 {
   "source": "public-app",
-  "application_version": "9.2.351",
+  "application_version": "9.2.352",
   "public_work_branch": "main",
-  "purpose": "Mobile-only v9.2.351 direct Production. Preserve PC. Skip Preview and pre-release QA.",
-  "attempt": 605,
+  "purpose": "Mobile-only v9.2.352 unified dock and tabs, continuous PRI, own-post editing and conversational safety AI. Direct Production; preserve PC. Existing protected build/rollback gates remain.",
+  "attempt": 606,
   "release_status": "MOBILE_ONLY_PREVIEW_THEN_PROTECTED_PRODUCTION",
   "release_kind": "patch",
   "beta_number": 1,

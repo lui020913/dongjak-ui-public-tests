@@ -33,6 +33,10 @@
     --dj-ui-nav-stroke:1.8;
     --dj-ui-nav-label-size:11px;
     --dj-ui-nav-selected:#e1ecec;
+    --dj-ui-segment-height:44px;
+    --dj-ui-segment-gap:4px;
+    --dj-ui-segment-padding:4px;
+    --dj-ui-segment-font:clamp(11px,3.2vw,13px);
     --dj-ui-nav-press:120ms;
     --dj-ui-nav-select:200ms;
     --dj-ui-motion-ease:cubic-bezier(.25,.20,.40,1);
@@ -431,12 +435,37 @@ html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body 
    transition:background-color var(--dj-ui-nav-select) var(--dj-ui-motion-ease),scale var(--dj-ui-nav-press) var(--dj-ui-motion-ease)!important;
  }
  html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:is(.active,[aria-current="page"]) .nav-icon {background:var(--dj-ui-nav-selected)!important;}
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:not(.active):not([aria-current="page"]) .nav-icon {background:transparent!important;}
  html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab:active .nav-icon {scale:.94!important;}
  html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav .nav-icon svg {
    width:var(--dj-ui-nav-icon-size)!important;height:var(--dj-ui-nav-icon-size)!important;
    min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
    fill:none!important;stroke:currentColor!important;stroke-width:var(--dj-ui-nav-stroke)!important;
    stroke-linecap:round!important;stroke-linejoin:round!important;opacity:1!important;
+ }
+ /* Older path/circle rules used 2.4px while rect inherited 1.8px. Enforce
+    one stroke on all actual primitives in the canonical dock contract. */
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav .nav-icon svg[data-dj-dock-glyph] :is(path,rect,circle,line,polyline,polygon){
+   stroke-width:var(--dj-ui-nav-stroke)!important;stroke:currentColor!important;
+   fill:none!important;stroke-linecap:round!important;stroke-linejoin:round!important;
+ }
+ /* One segmented material for news and saved records; native selection
+    handlers and the independent refresh action remain the existing owners. */
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app :is(.dongjak-news-tabs,.dj-record-tabs){
+   display:grid!important;grid-auto-flow:column!important;grid-template-columns:none!important;grid-auto-columns:minmax(0,1fr)!important;
+   min-width:0!important;gap:var(--dj-ui-segment-gap)!important;padding:var(--dj-ui-segment-padding)!important;
+   border:1px solid var(--dj-theme-line)!important;border-radius:var(--dj-ui-action-radius)!important;
+   background:var(--dj-theme-raised)!important;background-image:none!important;box-shadow:none!important;overflow:hidden!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app :is(.dongjak-news-tabs,.dj-record-tabs)>button{
+   box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:var(--dj-ui-segment-height)!important;
+   margin:0!important;padding:4px 2px!important;border:1px solid transparent!important;border-radius:var(--dj-ui-action-radius)!important;
+   background:transparent!important;background-image:none!important;box-shadow:none!important;color:var(--dj-theme-muted)!important;
+   -webkit-text-fill-color:currentColor!important;font-family:var(--dj-ui-font,"Pretendard Variable",Pretendard,system-ui,sans-serif)!important;font-size:var(--dj-ui-segment-font)!important;font-weight:650!important;line-height:1.2!important;
+   white-space:nowrap!important;transition:color var(--dj-ui-nav-select) var(--dj-ui-motion-ease),background-color var(--dj-ui-nav-select) var(--dj-ui-motion-ease)!important;
+ }
+ html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app :is(.dongjak-news-tabs,.dj-record-tabs)>button:is(.active,[aria-pressed="true"]){
+   background:var(--dj-theme-accent)!important;border-color:var(--dj-theme-accent)!important;color:#fff!important;font-weight:750!important;
  }
  html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav > .nav-tab > span:last-child {
    color:inherit!important;font-size:var(--dj-ui-nav-label-size)!important;font-weight:600!important;line-height:1.15!important;
@@ -452,6 +481,15 @@ html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body 
  }
  @media(prefers-reduced-motion:reduce){
    html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app #bottom-nav :is(.nav-tab,.nav-icon){transition:none!important;animation:none!important;scale:1!important;}
+   html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app :is(.dongjak-news-tabs,.dj-record-tabs)>button{transition:none!important;}
  }
  html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app.dj-reduced-animation #bottom-nav :is(.nav-tab,.nav-icon){transition:none!important;animation:none!important;scale:1!important;}
 }
+
+/* Text-only edit surface uses the existing community detail card. */
+.dj-community-edit-form{display:grid;gap:12px;margin:12px 0;padding:14px;border:1px solid var(--dj-theme-line);border-radius:20px;background:var(--dj-theme-surface);color:var(--dj-theme-ink)}
+.dj-community-edit-form h3{font-size:16px;margin:0;font-weight:750}.dj-community-edit-field{display:grid;gap:6px;font-size:13px;font-weight:650;min-width:0}
+.dj-community-edit-field :is(input,textarea){font:inherit;box-sizing:border-box;width:100%;min-width:0;padding:12px;border:1px solid var(--dj-theme-line);border-radius:14px;background:var(--dj-theme-surface);color:var(--dj-theme-ink);line-height:1.45;resize:vertical}
+.dj-community-edit-note,.dj-community-edit-status{margin:0;font-size:12px;line-height:1.5;word-break:keep-all;color:var(--dj-theme-muted)}.dj-community-edit-status:empty{display:none}
+.dj-community-edit-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dj-community-edit-actions button{min-height:44px;border-radius:999px;border:1px solid var(--dj-theme-line);background:var(--dj-theme-raised);color:var(--dj-theme-ink);font:inherit;font-weight:700}.dj-community-edit-actions button[type=submit]{background:var(--dj-theme-accent);color:#fff;border-color:transparent}
+html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) #app .community-post-actions{flex-wrap:wrap;gap:6px 10px}

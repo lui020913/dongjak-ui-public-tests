@@ -27,6 +27,13 @@ async function mutate(table,action,values,id){
  const {error}=await q;if(error)throw error;
 }
 export async function publishCommunityPost(p){if(p.photo&&p.photo.length>600000)throw new Error('사진 크기가 큽니다. 사진을 다시 선택해 주세요.');return submitModerated({kind:'post',title:p.title,body:p.body,nickname:p.nickname,category:p.category,dong:p.dong||null,photo:p.photo,lng:p.location?.lng??null,lat:p.location?.lat??null});}
+export async function editSharedCommunityPost(id,{title,body}){
+ const client=getActiveCloudClient(),u=await user();if(!client||!u)throw new Error('로그인 후 수정해 주세요.');
+ const {data,error}=await client.functions.invoke('community-moderation',{body:{kind:'edit_post',post_id:id,title,body}});
+ if(error){let message;try{message=(await error.context?.json())?.error;}catch{}throw new Error(message||'수정하지 못했습니다. 기존 글은 유지됩니다.');}
+ if(data?.state!=='published'||data.target_id!==id)throw new Error('수정 내용을 확인하지 못했습니다. 기존 글을 다시 확인해 주세요.');
+ return data;
+}
 export const deleteSharedCommunityPost=id=>mutate('community_posts','delete',null,id);
 export const setSharedCommunityLike=(id,liked)=>mutate('community_likes',liked?'insert':'delete',{post_id:id},id);
 export const addSharedCommunityComment=(id,body,photo=null,parentId=null)=>submitModerated({kind:'comment',post_id:id,body,photo,parent_id:parentId,nickname:'익명 주민'});
