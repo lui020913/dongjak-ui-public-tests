@@ -57,7 +57,7 @@ test('My Info subviews animate by direction without blank-fading the page root',
   // Visible directional motion, without fading content or the page root.
   assert.match(js,/direction==='back'\?-44:44/);
   assert.match(js,/opacity:1,transform/);
-  assert.match(js,/duration:360,easing/);
+  assert.match(js,/duration:mobileDesignDuration\(doc,'settings',360\),easing/);
   assert.match(js,/heading\.insertBefore\(detailNav,heading\.querySelector\('\.dj-sheet-chrome-close'\)\)/);
   assert.match(js,/syncSubpageHeader\(\);/);
   assert.doesNotMatch(js,/opacity:\.88,transform/);

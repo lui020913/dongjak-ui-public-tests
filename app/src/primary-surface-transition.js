@@ -1,4 +1,4 @@
-import {TAB_SURFACE_MOTION,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
+import {TAB_SURFACE_MOTION,mobileDesignDuration,tabSurfaceProgress,tabSurfaceAlpha,tabSurfaceFrameDelta} from './mobile-window-motion.js';
 /** Independent full-screen presentation owner.
  * The native navigation callback remains the sole owner of application data,
  * tab selection, route reset and feature lifecycle. This module only holds
@@ -64,6 +64,7 @@ export function createPrimarySurfaceTransition({doc,win,app,replay,reduced}){
   // by at most 32ms per rendered frame, never skip the visible dissolve.
   // The prior live surface and destination stay mounted until completion.
   let previousFrame=null,elapsed=0,lastFrameGap=0;
+  const duration=mobileDesignDuration(doc,'tab',TAB_SURFACE_MOTION.dissolve);
   // Keep the normal absolute watchdog. If the browser event loop itself was
   // suspended past its deadline, allow exactly one short recovery window so
   // the next delivered frames can finish the actual dissolve. Repeated sparse
@@ -74,7 +75,7 @@ export function createPrimarySurfaceTransition({doc,win,app,replay,reduced}){
   const armWatchdog=()=>{timer=win.setTimeout(()=>{
    const now=clock();
    const stalled=Number.isFinite(now)&&now-deadline>=1000&&(previousFrame===null||now-previousFrame>=1000||lastFrameGap>=1000);
-   if(stalled&&!doc.hidden&&stillCurrent()&&elapsed<TAB_SURFACE_MOTION.dissolve){timer=win.setTimeout(cleanup,1500);return;}
+   if(stalled&&!doc.hidden&&stillCurrent()&&elapsed<duration){timer=win.setTimeout(cleanup,1500);return;}
    cleanup();
   },4000);};
   const paint=now=>{
@@ -92,7 +93,7 @@ export function createPrimarySurfaceTransition({doc,win,app,replay,reduced}){
    if(directPair)write(incoming,{display:'flex',visibility:'visible','z-index':'7001',animation:'none',transition:'none'});
    if(previousFrame!==null){lastFrameGap=Math.max(0,now-previousFrame);elapsed+=tabSurfaceFrameDelta(lastFrameGap,true);}
    previousFrame=now;
-   const progress=tabSurfaceProgress(elapsed),alpha=tabSurfaceAlpha(progress);
+   const progress=tabSurfaceProgress(elapsed,duration),alpha=tabSurfaceAlpha(progress);
    write(fade,{opacity:String(revealIncoming?alpha:1-alpha)});
    if(progress<1){raf=win.requestAnimationFrame(paint);}
    else cleanup();

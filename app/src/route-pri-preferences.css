@@ -1,11 +1,11 @@
 /* Shared in-flow component; this exact CSS is also imported into the V3 shadow root. */
-.dj-route-pri-preferences{
+:is(.dj-route-pri-preferences,.dj-route-pri-footer){
   --pri-ink:#203d32;--pri-muted:#50695f;--pri-border:#d3e2da;--pri-tint:#edf4ef;--pri-accent:#138873;
   box-sizing:border-box;width:100%;min-width:0;margin:4px 0 0;color:var(--pri-ink);font:inherit;
 }
-#app[data-theme=dark] .dj-route-pri-preferences,:host([data-transit-theme=dark]) .dj-route-pri-preferences{--pri-ink:#e6f1ec;--pri-muted:#b5c8be;--pri-border:#47635a;--pri-tint:#2a4640;--pri-accent:#208b76}
-.dj-route-pri-preferences :is(button,input,label){box-sizing:border-box}
-.dj-route-pri-preferences button{appearance:none;min-height:44px;border:1px solid var(--pri-border);border-radius:999px;background:var(--pri-tint);color:var(--pri-ink);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap}
+#app[data-theme=dark] .dj-route-pri-preferences,:host([data-transit-theme=dark]) :is(.dj-route-pri-preferences,.dj-route-pri-footer){--pri-ink:#e6f1ec;--pri-muted:#b5c8be;--pri-border:#47635a;--pri-tint:#2a4640;--pri-accent:#208b76}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) :is(button,input,label){box-sizing:border-box}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) button{appearance:none;min-height:44px;border:1px solid var(--pri-border);border-radius:999px;background:var(--pri-tint);color:var(--pri-ink);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap}
 .dj-route-pri-preferences button.dj-route-pri-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 14px;text-align:left;line-height:1.35}
 .dj-route-pri-trigger svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform 160ms ease}
 .dj-route-pri-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -15,12 +15,20 @@
 .dj-route-pri-preferences .dj-route-pri-factors{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .dj-route-pri-preferences .dj-route-pri-factors label{display:flex;align-items:center;gap:9px;min-height:44px;border:1px solid var(--pri-border);border-radius:14px;padding:7px 10px;font-size:13px;font-weight:650;line-height:1.35;cursor:pointer;overflow-wrap:anywhere}
 @media(min-width:360px){.dj-route-pri-preferences .dj-route-pri-factors{grid-template-columns:repeat(2,minmax(0,1fr))}.dj-route-pri-preferences .dj-route-pri-factors label{min-height:52px;padding:6px 8px;font-size:12px}}
+/* Inherited through the V3 shadow host; leave desktop wrapping unchanged. */
+:root:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]){--dj-pri-word-break:keep-all;--dj-pri-overflow-wrap:normal;--dj-pri-text-wrap:balance}
+.dj-route-pri-preferences .dj-route-pri-factors label>span{word-break:var(--dj-pri-word-break,inherit);overflow-wrap:var(--dj-pri-overflow-wrap,inherit);text-wrap:var(--dj-pri-text-wrap,inherit)}
+/* Compact mobile factor cards; preserve a 44px minimum touch target. */
+:root:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]){--dj-pri-grid-max:100%;--dj-pri-grid-gap:5px;--dj-pri-card-height:44px;--dj-pri-card-padding:4px 6px;--dj-pri-card-font:11px;--dj-pri-card-gap:6px;--dj-pri-check-size:16px;--dj-pri-grid-margin:auto}
+.dj-route-pri-preferences .dj-route-pri-factors{max-width:var(--dj-pri-grid-max,none);margin-inline:var(--dj-pri-grid-margin,0);gap:var(--dj-pri-grid-gap,6px)}
+.dj-route-pri-preferences .dj-route-pri-factors label{min-height:var(--dj-pri-card-height,44px);padding:var(--dj-pri-card-padding,7px 10px);font-size:var(--dj-pri-card-font,13px);gap:var(--dj-pri-card-gap,9px)}
+@media(min-width:360px){.dj-route-pri-preferences .dj-route-pri-factors label{min-height:var(--dj-pri-card-height,52px);padding:var(--dj-pri-card-padding,6px 8px);font-size:var(--dj-pri-card-font,12px)}}
 .dj-route-pri-preferences .dj-route-pri-factors label:has(input:checked){background:var(--pri-tint);border-color:var(--pri-accent)}
-.dj-route-pri-preferences .dj-route-pri-factors input{appearance:auto;margin:0;width:18px;height:18px;flex:0 0 18px;accent-color:var(--pri-accent)}
+.dj-route-pri-preferences .dj-route-pri-factors input{appearance:auto;margin:0;width:var(--dj-pri-check-size,18px);height:var(--dj-pri-check-size,18px);flex:0 0 var(--dj-pri-check-size,18px);accent-color:var(--pri-accent)}
 .dj-route-pri-preferences .dj-route-pri-note{margin:9px 0;font-size:11px;line-height:1.5;color:var(--pri-muted);overflow-wrap:anywhere}
-.dj-route-pri-preferences .dj-route-pri-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.dj-route-pri-preferences [data-pri-apply]{background:var(--pri-accent);border-color:var(--pri-accent);color:#fff}
-.dj-route-pri-preferences button:disabled{opacity:.5;cursor:default}
-.dj-route-pri-preferences :is(button,input):focus-visible{outline:var(--dj-route-focus-outline,2px solid #596368);outline-offset:2px}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) .dj-route-pri-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) [data-pri-apply]{background:var(--pri-accent);border-color:var(--pri-accent);color:#fff}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) button:disabled{opacity:.5;cursor:default}
+:is(.dj-route-pri-preferences,.dj-route-pri-footer) :is(button,input):focus-visible{outline:var(--dj-route-focus-outline,2px solid #596368);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.dj-route-pri-trigger svg{transition:none}}
 :host([data-dj-reduced-motion]) .dj-route-pri-trigger svg{transition:none}

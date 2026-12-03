@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {detectPlatform} from '../platforms/shared/detect-platform.js';
+import {detectPlatform,currentPlatform} from '../platforms/shared/detect-platform.js';
 import {platformHtml} from '../platforms/shared/platform-html.js';
 import {runtimeStylesheetSources} from './helpers/runtime-stylesheets.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -46,4 +46,13 @@ test('platform output directories and Capacitor webDir are independent',()=>{
   assert.match(read('vite.config.js'),/build\/pc-chromium/);
   assert.match(read('vite.config.js'),/build\/ios-pwa/);
   assert.match(read('vite.config.js'),/build\/android/);
+});
+
+test('a shared UI owner resolves and retains the same platform before the platform entry',()=>{
+  for(const [userAgent,target] of [['Mozilla iPhone Mobile','ios-pwa'],['Mozilla Android','android'],['Mozilla Windows Chrome','pc-chromium']]){
+    const doc={documentElement:{dataset:{}},defaultView:{navigator:{userAgent}}};
+    assert.equal(currentPlatform(doc),target);
+    assert.equal(doc.documentElement.dataset.djPlatform,target);
+    assert.equal(currentPlatform(doc,{navigator:{userAgent:'different'}}),target);
+  }
 });

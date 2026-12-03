@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 import {setAttributeIfChanged,rendererOnlyMutation} from './idle-ui-work.mjs';
 /** Remaining owner-requested UI work, after the verified v8.9.9 baseline.
  * Original nodes/handlers, APIs, authentication and map state remain authoritative.
@@ -5,6 +6,21 @@ import {setAttributeIfChanged,rendererOnlyMutation} from './idle-ui-work.mjs';
 export function dockClearance(viewportHeight, navTop, gap=8){
   return Number.isFinite(navTop)&&navTop>0&&navTop<viewportHeight
     ?Math.ceil(viewportHeight-navTop+gap):88;
+}
+export const MOBILE_DOCK_PATHS=Object.freeze({
+  route:'<circle cx="6" cy="18" r="2.5"/><path d="M8.5 18h6a4 4 0 0 0 0-8h-5a3 3 0 0 1 0-6H17m-3-3 3 3-3 3"/>',
+  participate:'<path d="M20 11a7.5 7.5 0 0 1-7.5 7.5H7l-4 3v-6A7.5 7.5 0 0 1 10.5 3H13a7 7 0 0 1 7 8Z"/><path d="M7.5 9h8m-8 4h5"/>',
+  map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16"/>',
+  news:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  mine:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.3-3.7 3-6.1 7-6.1s6.7 2.4 7 6.1"/>'
+});
+export function syncMobileDockIcons(doc,win){
+  if(!['ios-pwa','android'].includes(currentPlatform(doc,win)))return false;
+  for(const [tab,path] of Object.entries(MOBILE_DOCK_PATHS)){
+    const icon=doc.querySelector(`#bottom-nav [data-tab="${tab}"] .nav-icon`);
+    if(icon&&!icon.querySelector('[data-dj-dock-glyph]'))icon.innerHTML=`<svg data-dj-dock-glyph="${tab}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">${path}</svg>`;
+  }
+  return true;
 }
 export function installRequestCompletion(doc=document,win=window){
   const app=doc.getElementById('app');if(!app||app.dataset.dj910Ready)return ()=>{};
@@ -129,7 +145,7 @@ export function installRequestCompletion(doc=document,win=window){
       route?.removeAttribute?.('data-dj-route-cta-docked');
     }
     const safety=doc.querySelector('#bottom-nav [data-tab="map"] .nav-icon');
-    if(safety&&!safety.querySelector('.dj910-map-glyph')){
+    if(!syncMobileDockIcons(doc,win)&&safety&&!safety.querySelector('.dj910-map-glyph')){
       safety.replaceChildren();
       safety.innerHTML='<svg class="dj910-map-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Z"/><path d="M9 3v16M15 5v16"/></svg>';
     }

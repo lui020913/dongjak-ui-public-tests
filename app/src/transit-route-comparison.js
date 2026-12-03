@@ -1,3 +1,4 @@
+import {currentPlatform} from '../platforms/shared/detect-platform.js';
 import {findTransitOptions} from './transit-route-planner.mjs';
 import {getSeoulBoundary,loadSeoulBoundary} from './seoul-transit-boundary.mjs';
 import {busRouteColor} from './bus-route-overlay.js';
@@ -20,6 +21,7 @@ const legLabel=p=>p.kind==='bus'?p.route:[...new Set(p.lines)].map(railLabel).jo
 const nameOf=p=>p?.name||p?.label||'선택한 장소';
 export function mountTransitComparison({doc,win,shadow,host,view,app}){
  const q=s=>shadow.querySelector(s);
+ host.dataset.djPlatform=currentPlatform(doc);
  const style=doc.createElement('style');style.textContent=css;shadow.append(style);
  const panel=doc.createElement('section');panel.className='transit-results';panel.hidden=true;panel.style.setProperty('display','none','important');panel.setAttribute('aria-label','대중교통 경로 비교');
  panel.innerHTML='<header class="tr-header"><div class="tr-grip" aria-hidden="true"></div><div class="tr-head"><h2>추천 대중교통 경로</h2><button type="button" aria-label="경로 결과 닫기">'+icon('close')+'</button></div><p class="tr-endpoints"></p></header><div class="tr-scroll"><div class="tr-review-tools"><button type="button" class="tr-pri-preference" aria-pressed="true">보행 위험도 고려</button></div><div class="tr-filter" role="group" aria-label="교통수단 필터"></div><p class="tr-note" role="status" aria-live="polite"></p><div class="tr-list"></div></div>';

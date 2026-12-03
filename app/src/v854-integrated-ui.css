@@ -220,13 +220,25 @@ html body #app#app #map-quick-search-dropdown .dj854-search-empty{
     color:var(--dj800-text,#21483b)!important;font-size:15px!important;font-weight:800!important;
     letter-spacing:0!important;
   }
-  html body #app#app #dj-mobile-utilities #dj-mobile-utilities-close{
+  html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app #dj-mobile-utilities #dj-mobile-utilities-close{
     display:grid!important;place-items:center!important;flex:0 0 36px!important;
     width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;
     max-width:36px!important;margin:0!important;padding:0!important;border-radius:11px!important;
     background:var(--dj800-elevated,#eef6f1)!important;border:1px solid var(--dj800-border,#dce8e1)!important;
     color:var(--dj800-text,#21483b)!important;font-size:25px!important;font-weight:500!important;line-height:1!important;
   }
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app #dj-mobile-utilities #dj-mobile-utilities-close{
+    display:grid!important;place-items:center!important;flex:0 0 36px!important;
+    width:var(--dj-ui-close-size,44px)!important;min-width:var(--dj-ui-close-size,44px)!important;
+    height:var(--dj-ui-close-size,44px)!important;min-height:var(--dj-ui-close-size,44px)!important;
+    max-width:var(--dj-ui-close-size,44px)!important;margin:0!important;padding:0!important;
+    border-radius:var(--dj-ui-close-radius,50%)!important;
+    background:var(--dj-ui-close-bg,#f1f6f2)!important;border:1px solid var(--dj-ui-close-border,#d3e0d8)!important;
+    color:var(--dj-ui-close-ink,#20312e)!important;font-size:0!important;font-weight:500!important;line-height:0!important;
+    box-shadow:var(--dj-ui-close-shadow,0 2px 9px rgba(12,30,27,.10))!important;
+  }
+
   html body #app#app #dj-mobile-utilities #dj-mobile-history,
   html body #app#app #dj-mobile-utilities #dj-mobile-settings{flex:0 0 auto!important;}
   html body #app#app #dj-v794-toolbar #dj-v794-weather{
@@ -279,7 +291,7 @@ html body #app#app #map-quick-search-dropdown .dj854-search-empty{
 
 /* Desktop weather: compact icon + temperature only; details open in a sheet. */
 @media(min-width:700px){
-  html body #app#app #dj854-weather-sheet:not([hidden]){
+  html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app #dj854-weather-sheet:not([hidden]){
     position:fixed!important;top:calc(var(--dj-header-h,68px) + 12px)!important;
     right:14px!important;left:auto!important;bottom:auto!important;
     box-sizing:border-box!important;width:min(360px,calc(100vw - 160px))!important;
@@ -290,10 +302,30 @@ html body #app#app #map-quick-search-dropdown .dj854-search-empty{
     border:1px solid var(--dj800-border,#dce8e1)!important;
     box-shadow:0 16px 42px rgba(15,48,38,.18)!important;
   }
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app #dj854-weather-sheet:not([hidden]){
+    position:fixed!important;top:calc(var(--dj-header-h,68px) + 12px)!important;
+    right:14px!important;left:auto!important;bottom:auto!important;
+    box-sizing:border-box!important;width:min(360px,calc(100vw - 160px))!important;
+    max-width:calc(100vw - 160px)!important;max-height:min(62dvh,460px)!important;
+    overflow-y:auto!important;overflow-x:hidden!important;z-index:4200!important;
+    padding:16px 18px!important;border-radius:var(--dj-ui-sheet-radius,24px)!important;
+    background:var(--dj800-surface,#fff)!important;color:var(--dj800-text,#21483b)!important;
+    border:1px solid var(--dj800-border,#dce8e1)!important;
+    box-shadow:0 16px 42px rgba(15,48,38,.18)!important;
+  }
+
   html body #app#app #dj854-weather-sheet[hidden]{display:none!important;}
   html body #app#app #dj854-weather-sheet .dj854-weather-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
   html body #app#app #dj854-weather-sheet .dj854-weather-head h2{margin:0;font-size:18px;font-weight:800;}
-  html body #app#app #dj854-weather-sheet .dj854-weather-close{width:36px;height:36px;border:1px solid var(--dj800-border);border-radius:10px;background:var(--dj800-elevated);color:inherit;font-size:23px;}
+  html:where(:not(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]))) body #app#app #dj854-weather-sheet .dj854-weather-close{width:36px;height:36px;border:1px solid var(--dj800-border);border-radius:10px;background:var(--dj800-elevated);color:inherit;font-size:23px;}
+
+html:where(:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) body #app#app #dj854-weather-sheet .dj854-weather-close{
+    width:var(--dj-ui-close-size,44px);height:var(--dj-ui-close-size,44px);min-width:var(--dj-ui-close-size,44px);
+    border:1px solid var(--dj-ui-close-border,#d3e0d8);border-radius:var(--dj-ui-close-radius,50%);
+    background:var(--dj-ui-close-bg,#f1f6f2);color:var(--dj-ui-close-ink,#20312e);font-size:0;
+  }
+
   html body #app#app #dj854-weather-sheet .dj854-weather-place{font-size:12px;color:var(--dj800-muted);margin:0 0 5px;}
   html body #app#app #dj854-weather-sheet .dj854-weather-main{display:block;font-size:24px;font-weight:800;margin:0 0 8px;}
   html body #app#app #dj854-weather-sheet .dj854-weather-detail{font-size:12px;line-height:1.55;color:var(--dj800-muted);margin:0 0 14px;}

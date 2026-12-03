@@ -11,7 +11,7 @@ export function getRoutePriPreferences(doc=document){
   if(existing)return existing;
 
   let selected=[...CURRENT_SIX_FACTORS],expanded=false;
-  let onApply=null,onExpansion=null;
+  let onApply=null,onExpansion=null,footer=null;
 
   const element=doc.createElement('section');
   element.className='dj-route-pri-preferences';
@@ -87,6 +87,7 @@ export function getRoutePriPreferences(doc=document){
     for(const input of inputs)input.checked=selected.includes(input.value);
     expanded=false;
     body.hidden=true;
+    if(footer)footer.hidden=true;
     delete element.dataset.expanded;
     trigger.setAttribute('aria-expanded','false');
     sync();
@@ -97,6 +98,7 @@ export function getRoutePriPreferences(doc=document){
     for(const input of inputs)input.checked=selected.includes(input.value);
     expanded=true;
     body.hidden=false;
+    if(footer)footer.hidden=false;
     element.dataset.expanded='';
     trigger.setAttribute('aria-expanded','true');
     sync();
@@ -119,7 +121,15 @@ export function getRoutePriPreferences(doc=document){
   sync();
   const controller={
     element,
-    mount(parent){if(parent&&element.parentNode!==parent)parent.append(element);return element;},
+    mount(parent,actionsParent=null){
+      if(footer&&footer!==actionsParent)footer.hidden=true;
+      if(parent&&element.parentNode!==parent)parent.append(element);
+      footer=actionsParent;
+      const destination=footer||body;
+      if(actions.parentNode!==destination)destination.append(actions);
+      if(footer)footer.hidden=!expanded;
+      return element;
+    },
     close,
     isOpen,
     getSelected:()=>[...selected],

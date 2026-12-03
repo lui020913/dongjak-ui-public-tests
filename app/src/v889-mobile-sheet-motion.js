@@ -1,4 +1,4 @@
-import {WINDOW_MOTION,scheduleWindowMotionStart} from './mobile-window-motion.js';
+import {WINDOW_MOTION,mobileDesignDuration,scheduleWindowMotionStart} from './mobile-window-motion.js';
 /**
  * v8.8.9 — staged, compositor-friendly mobile sheet motion.
  * FLIP uses the independent CSS translate property so legacy centering
@@ -82,6 +82,7 @@ function rectDelta(from,to){
 function rectHasArea(rect){return rect&&rect.width>0&&rect.height>0;}
 
 function animateGeometry(panel,{fromRect,compactRect,expandedRect,fromOpacity,collapsing,doc,win}){
+  const DURATION=mobileDesignDuration(doc,'sheet',WINDOW_MOTION.open);
   const app=doc.getElementById('app');
   const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true;
   if(reduced||!rectHasArea(fromRect)||!rectHasArea(compactRect)||!rectHasArea(expandedRect)){
@@ -200,6 +201,7 @@ export function setMobileSheetExpanded(panel,expanded,doc=document,win=window){
 }
 
 export function settleMobileSheetDrag(panel,win=window,changeLayout=()=>{}){
+  const closeDuration=mobileDesignDuration(panel?.ownerDocument,'sheet',WINDOW_MOTION.close);
   if(!panel||!panel.classList.contains(DRAGGING))return;
   cancelActive(panel);
   const fromRect=panel.getBoundingClientRect();
@@ -241,16 +243,17 @@ export function settleMobileSheetDrag(panel,win=window,changeLayout=()=>{}){
     if(started||finished||panel.dataset.dj889SettleToken!==String(token))return;
     started=true;
     cancelStart();
-    panel.style.setProperty('transition',`translate ${WINDOW_MOTION.close}ms ${EASING}`,'important');
+    panel.style.setProperty('transition',`translate ${closeDuration}ms ${EASING}`,'important');
     panel.style.setProperty('translate','0px 0px','important');
     panel.style.setProperty('opacity','1','important');
-    timer=win.setTimeout(finish,WINDOW_MOTION.close+180);
+    timer=win.setTimeout(finish,closeDuration+180);
   };
   cancelStart=scheduleWindowMotionStart(win,begin);
 }
 
 /** Animate a dismissed sheet from its current finger position instead of snapping it home. */
 export function dismissMobileSheet(panel,doc=document,win=window,onComplete=()=>{}){
+  const closeDuration=mobileDesignDuration(doc,'sheet',WINDOW_MOTION.close);
   if(!panel){onComplete?.();return false;}
   cancelActive(panel);
   const dragY=Number.parseFloat(panel.style.getPropertyValue('--dj-sheet-drag-y'))||0;
@@ -289,12 +292,12 @@ export function dismissMobileSheet(panel,doc=document,win=window,onComplete=()=>
     const distance=Math.max(100,win.innerHeight-startRect.top+24);
     panel.style.setProperty(
       'transition',
-      `translate ${WINDOW_MOTION.close}ms ${EASING}`,
+      `translate ${closeDuration}ms ${EASING}`,
       'important'
     );
     panel.style.setProperty('translate',`0px ${dragY+distance}px`,'important');
     panel.style.setProperty('opacity','1','important');
-    timer=win.setTimeout(finish,WINDOW_MOTION.close+180);
+    timer=win.setTimeout(finish,closeDuration+180);
   };
 
   panel.classList.add(TRANSITIONING);

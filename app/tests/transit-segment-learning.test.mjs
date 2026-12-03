@@ -42,7 +42,8 @@ test('resume caches only the latest short-lived genuine observations with a hard
  const rows=Array.from({length:200},(_,i)=>({id:'bus:'+i,routeId:'100100123',longitude:126.95,latitude:37.5,observedAt:new Date(now).toISOString(),prediction:{meters:99}}));
  cache.save('bus',rows);assert.equal(cache.load('bus').length,128);assert.equal(cache.load('bus')[0].prediction,undefined);
  cache.save('bus',[rows[0]]);assert.equal(cache.load('bus').length,1);
- now+=45001;assert.equal(cache.load('bus').length,0);
+ now+=45001;assert.equal(cache.load('bus').length,1);
+ now+=105000;assert.equal(cache.load('bus').length,0);
  cache.save('metro',[{id:'m',line:'7호선',trainNo:'77',station:'A',observedAt:new Date(now).toISOString()}]);
  assert.equal(cache.load('metro').length,1);now+=60001;assert.equal(cache.load('metro').length,0);
 });

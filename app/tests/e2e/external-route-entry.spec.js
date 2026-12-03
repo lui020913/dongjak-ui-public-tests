@@ -47,7 +47,7 @@ test('real transit detail buttons navigate to the visible route editor, includin
   await expect(route).toBeVisible();
   await expect(page.locator('.dj-route-endpoint-marker,.dj-route-candidate-marker')).toHaveCount(0);
   if(which==='start'){
-   const trigger=route.locator('[data-v3="pri"]'),dialog=route.locator('.route-panel .dj-route-pri-body');
+   const trigger=route.locator('.dj-route-pri-trigger'),dialog=route.locator('.route-panel .dj-route-pri-body');
    await expect(page.locator('#dj-route-pri-preferences-dialog')).toHaveCount(0);
    await expect(trigger).toHaveAttribute('aria-expanded','false');
    await trigger.click();
@@ -57,20 +57,34 @@ test('real transit detail buttons navigate to the visible route editor, includin
    expect(cardBounds.y+cardBounds.height).toBeLessThanOrEqual(ctaBounds.y+1);
    await expect(route.locator('[data-v3="calculate"]')).toBeDisabled();
    await expect(dialog.locator('input:checked')).toHaveCount(6);
+   if(await route.evaluate(e=>['ios-pwa','android'].includes(e.dataset.djPlatform))){
+    // Small phones must scroll the content without moving either control row.
+    await page.setViewportSize({width:390,height:740});
+    const content=route.locator('.route-content');
+    await expect.poll(()=>content.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeGreaterThan(0);
+    await content.evaluate(e=>{e.scrollTop=0;});
+    const fixed=async()=>route.evaluate(e=>['.transit-mode-toggle','[data-pri-footer]'].map(sel=>{const b=e.shadowRoot.querySelector(sel).getBoundingClientRect();return [b.top,b.bottom];}));
+    const before=await fixed();
+    await content.evaluate(e=>{e.scrollTop=e.scrollHeight;});
+    await expect.poll(()=>content.evaluate(e=>e.scrollTop)).toBeGreaterThan(0);
+    expect(await fixed()).toEqual(before);
+    await page.setViewportSize({width:390,height:844});
+    await content.evaluate(e=>{e.scrollTop=0;});
+   }
    await dialog.locator('input').first().uncheck();
-   await dialog.locator('[data-pri-cancel]').click();
+   await route.locator('[data-pri-cancel]').click();
    await trigger.click();
    await expect(dialog.locator('input:checked')).toHaveCount(6);
    for(const input of await dialog.locator('input').all())await input.uncheck();
-   await expect(dialog.locator('[data-pri-apply]')).toBeDisabled();
+   await expect(route.locator('[data-pri-apply]')).toBeDisabled();
    await dialog.locator('input[value="lighting"]').check();
-   await dialog.locator('[data-pri-apply]').click();
+   await route.locator('[data-pri-apply]').click();
    await expect(trigger).toContainText('1/6');
    await expect(dialog).toBeHidden();
    await expect(trigger).toHaveAttribute('aria-expanded','false');
    await trigger.click();
    await dialog.locator('[data-pri-all]').click();
-   await dialog.locator('[data-pri-apply]').click();
+   await route.locator('[data-pri-apply]').click();
    await expect(trigger).toContainText('6/6');
    await expect(dialog).toHaveCount(1);
    await route.locator('[data-v3="end"]').click();

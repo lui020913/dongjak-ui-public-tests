@@ -1,11 +1,12 @@
 import {linkMetroArrival,liveObservationStore} from './transit-live-context.mjs';
-import {WINDOW_MOTION} from './mobile-window-motion.js';
+import {WINDOW_MOTION,mobileDesignDuration} from './mobile-window-motion.js';
 import {LIVE_LINES,directionCode,directionTitle,stationKey,stationSequence,observedTrains} from './metro-live-detail-model.js';
 let active=null;
 export function closeMetroLiveDetail(){active?.close(false);}
 export function updateMetroLiveArrivals(line,station,rows){if(active?.line===line&&stationKey(active.station)===stationKey(station))active.setArrivals(rows);}
 export function openMetroLiveDetail({line,direction,station,local,arrivals=[],color,badge,transfers,endpoint='/api/transport/live-vehicles'}){
  closeMetroLiveDetail();const doc=document,win=doc.defaultView,focus=doc.activeElement;
+ const popupOpen=mobileDesignDuration(doc,'popup',WINDOW_MOTION.open),popupClose=mobileDesignDuration(doc,'popup',WINDOW_MOTION.close);
  const make=(tag,cls,value)=>{const n=doc.createElement(tag);n.className=cls||'';if(value!==undefined)n.textContent=value;return n;};
  const button=(label,fn,cls)=>{const b=make('button',cls,label);b.type='button';b.addEventListener('click',fn);return b;};
  const root=make('dialog','dj-metro-live');root.setAttribute('aria-label','실시간 열차 위치');root.dataset.theme=doc.getElementById('app')?.dataset.theme||'light';root.style.setProperty('--metro-live-line',color);
@@ -25,7 +26,7 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
  const close=(animate=true)=>{if(closed)return;if(closing){if(!animate)finish();return;}closing=true;unsubscribeObservations();win.clearTimeout(timer);controller?.abort();root.inert=true;
   const opacity=win.getComputedStyle(root).opacity;motion?.cancel();
   if(!animate||win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||!root.animate){finish();return;}
-  motion=root.animate([{opacity},{opacity:0}],{duration:WINDOW_MOTION.close,easing:WINDOW_MOTION.easing,fill:'both'});motion.onfinish=finish;closeTimer=win.setTimeout(finish,WINDOW_MOTION.close+80);
+  motion=root.animate([{opacity},{opacity:0}],{duration:popupClose,easing:WINDOW_MOTION.easing,fill:'both'});motion.onfinish=finish;closeTimer=win.setTimeout(finish,popupClose+80);
  };
  active={close,line,station,setArrivals(next){arrivals=next;paint();}};root.addEventListener('cancel',e=>{e.preventDefault();close();});root.addEventListener('click',e=>{if(e.target===root)close();});
  function paint(){
@@ -73,5 +74,5 @@ export function openMetroLiveDetail({line,direction,station,local,arrivals=[],co
   finally{controller=null;if(!closed&&!closing){refresh.disabled=quota;schedule();}}
  }
  const cached=liveObservationStore.read('metro',line);if(cached)rows=cached.rows;
- root.showModal();if(root.animate&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)motion=root.animate([{opacity:0},{opacity:1}],{duration:WINDOW_MOTION.open,easing:WINDOW_MOTION.easing});setDir(dir);void load();return {close};
+ root.showModal();if(root.animate&&!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)motion=root.animate([{opacity:0},{opacity:1}],{duration:popupOpen,easing:WINDOW_MOTION.easing});setDir(dir);void load();return {close};
 }

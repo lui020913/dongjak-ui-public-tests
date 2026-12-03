@@ -29,6 +29,8 @@
   --mf-space-6: 24px;
   color-scheme: light;
 }
+:where(html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"])) #app#app#app#app#app {--mf-radius-card: 20px;}
+
 
 
 

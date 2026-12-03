@@ -1,3 +1,5 @@
+/* Mobile visual contract wins only for platform-scoped declarations. */
+@layer dj-mobile-design;
 
 /* Hide browser scroll chrome without changing scroll containers or input behavior. */
 @layer native-scroll-chrome, request-completion, dj-tablet-unified;

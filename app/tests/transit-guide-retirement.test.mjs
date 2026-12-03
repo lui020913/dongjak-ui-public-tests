@@ -6,7 +6,7 @@ test('help guide has no update UI, but retains app tour and map attribution',()=
  const html=read('index.html'),onboarding=read('src/v860-onboarding.js'),main=read('src/main.js');
  assert.doesNotMatch(html,/id="(?:version-history-modal|version-history-trigger|dj-guide-release-details|dj-guide-latest-version)"/);
  assert.doesNotMatch(read('src/mobile-chrome-v790.js'),/id="dj-mobile-history"/);
- assert.match(onboarding,/body\.insertBefore\(button,remember\|\|null\)/);
+ assert.match(onboarding,/const footer=guide\.querySelector\('\.map-guide-footer'\)\|\|guide;[\s\S]*?footer\.insertBefore\(button,done\|\|null\)/);
  assert.match(html,/id="dj-map-attribution-template"/);
  assert.match(read('src/v7120-settings.js'),/about\.querySelector\('\.dj-about-done'\)\?\.before\(credit\)/);
  assert.doesNotMatch(main,/initVersionHistory\(\)/);
