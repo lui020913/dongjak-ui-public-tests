@@ -47,6 +47,9 @@ export function installCivicFacilities({map,maplibregl,boundaryGeometry,app}={})
   const base=map.getStyle().layers.find(layer=>layer.source&&layer['source-layer']==='poi');
   if(!base)return {ok:false,reason:'poi-vector-source-unavailable'};
   const source=base.source;
+  const win=globalThis.window;
+  const ownsMarket=win&&(win.innerWidth<=700||(win.matchMedia?.('(pointer: coarse)')?.matches&&win.innerWidth<=1100));
+  const marketFilter=ownsMarket?['!=',placeDisplayName,'노량진수산시장']:null;
   // Keep a single school/civic/sports label system; suppress matching native POI
   // symbols without altering the underlying vector data or transit POIs.
   const types=['hospital','pharmacy','police','fire','school','civic','sports','park','welfare'];
@@ -57,7 +60,7 @@ export function installCivicFacilities({map,maplibregl,boundaryGeometry,app}={})
     try{
       const original=map.getFilter(native.id);
       const exclude=['!', ['any',['in',['get','class'],['literal',hidden]],['in',['get','subclass'],['literal',hidden]]]];
-      map.setFilter(native.id,original?['all',original,exclude,notFeatured]:['all',exclude,notFeatured]);
+      map.setFilter(native.id,['all',...(original?[original]:[]),exclude,notFeatured,...(marketFilter?[marketFilter]:[])]);
     }catch(error){console.info('[기본 POI 중복 제거] 레이어별 적용 제외',native.id,error?.message);}
   }
   for(const type of types){

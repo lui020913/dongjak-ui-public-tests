@@ -47,7 +47,7 @@ export function installImportantPlaceClick({map,maplibregl}={}){
     let features=[];
     try{features=map.queryRenderedFeatures?.(evt.point)||[];}catch{}
     if(features.some(f=>['dongjak-featured-place-names','dongjak-featured-place-dots',
-      'dongjak-featured-place-logos'].includes(f.layer?.id)))return;
+      'dongjak-featured-place-logos','dongjak-featured-market-icon'].includes(f.layer?.id)))return;
     if(hasTransportPoiHit(map,evt))return;
     const place=importantPlaceFromFeatures(features)||importantPlaceNearPoint(map,evt.point);
     if(!place)return;

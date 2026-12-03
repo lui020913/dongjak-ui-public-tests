@@ -17,6 +17,9 @@
   html body #app#app#app#app#app#app #map-quick-search-dropdown .dj854-search-column{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
   html body #app#app#app#app#app#app #map-quick-search-dropdown .dj854-search-column-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important}
   html body #app#app#app#app#app#app #map-quick-search-dropdown .map-quick-search-result{width:100%!important;min-height:57px!important;padding:10px 4px!important;border:0!important;border-bottom:1px solid #e7eeea!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;text-align:left!important}
+  html body #app#app#app#app#app#app #map-quick-search-dropdown[data-search-mode="results"] .map-quick-search-result > strong{font-size:14px!important;line-height:1.4!important}
+  html body #app#app#app#app#app#app #map-quick-search-dropdown[data-search-mode="results"] .map-quick-search-result > :is(small,.dj-search-road-address){font-size:13px!important;line-height:1.45!important}
+  html body #app#app#app#app#app#app #map-quick-search-dropdown[data-search-mode="results"] .dj854-search-column h3{font-size:13px!important;line-height:1.4!important}
  }
 }
 

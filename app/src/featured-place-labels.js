@@ -7,10 +7,12 @@ import {promoteReadable3DLabelLayers} from './readable-3d-labels.js';
  */
 import {IMPORTANT_PLACES} from './important-place-click.js';
 import {openPlaceDetails} from './place-details.js';
+import {registerFacilityIcons,iconName,facilitySymbolLayout} from './v912-poi-presentation.js';
 
 export const FEATURED_PLACES_SOURCE = 'dongjak-featured-places';
 export const FEATURED_PLACES_DOTS = 'dongjak-featured-place-dots';
 export const FEATURED_PLACES_LABELS = 'dongjak-featured-place-names';
+export const FEATURED_MARKET_ICON = 'dongjak-featured-market-icon';
 export const FEATURED_PLACES_LOGOS = 'dongjak-featured-place-logos';
 // Existing user-provided official artwork under public/logos/ is reused; only resized tiles are generated.
 export const FEATURED_PLACE_LOGOS = Object.freeze({
@@ -94,7 +96,7 @@ export function featuredPlaceCollection({includeMarket=false}={}){
   return {type:'FeatureCollection',features:places.map((place,index)=>({
     type:'Feature',id:index+1,
     geometry:{type:'Point',coordinates:place.name==='숭실대학교'?[place.lng+0.00045,place.lat]:[place.lng,place.lat]},
-    properties:{name:place.name,type:place.type,address:place.address,priority:index,logo:place===NORYANGJIN_MARKET?'':logoIdForPlace(place.name)}
+    properties:{name:place.name,type:place.type,address:place.address,priority:index,logo:place===NORYANGJIN_MARKET?'':logoIdForPlace(place.name),...(place===NORYANGJIN_MARKET?{facilityIcon:iconName('store')}:{})}
   }))};
 }
 
@@ -113,10 +115,19 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
     const palette=featuredPlaceStyle();
     if(!map.getLayer?.(dotId))map.addLayer({
       id:dotId,type:'circle',source:sourceId,minzoom:13.5,
+      ...(includeMarket?{filter:['!=',['get','name'],NORYANGJIN_MARKET.name]}:{}),
       paint:{'circle-radius':['interpolate',['linear'],['zoom'],12.5,3.5,16,5],
         'circle-color':palette.dot,'circle-opacity':0.98,
         'circle-stroke-color':palette.dotOutline,'circle-stroke-width':1.8}
     });
+    if(includeMarket&&!map.getLayer?.(FEATURED_MARKET_ICON)){
+      registerFacilityIcons(map);
+      map.addLayer({id:FEATURED_MARKET_ICON,type:'symbol',source:sourceId,minzoom:13.5,
+        filter:['==',['get','name'],NORYANGJIN_MARKET.name],
+        layout:{...facilitySymbolLayout(),'icon-image':['get','facilityIcon'],
+          'icon-size':['interpolate',['linear'],['zoom'],14.3,.65,16,.78,18,.90],
+          'icon-allow-overlap':true,'icon-ignore-placement':true,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport'}});
+    }
     if(!map.getLayer?.(nameId))map.addLayer({
       id:nameId,type:'symbol',source:sourceId,minzoom:13.5,
       filter:['!=',['get','name'],'숭실대학교'],
@@ -152,7 +163,7 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
   }
   const hover=()=>{const canvas=map.getCanvas?.();if(canvas)canvas.style.cursor='pointer';};
   const leave=()=>{const canvas=map.getCanvas?.();if(canvas)canvas.style.cursor='';};
-  for(const layer of [dotId,nameId]){
+  for(const layer of [dotId,nameId,...(includeMarket?[FEATURED_MARKET_ICON]:[])]){
     map.on?.('click',layer,openFeature);
     map.on?.('mouseenter',layer,hover);
     map.on?.('mouseleave',layer,leave);
@@ -213,7 +224,7 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
             logoLayerInstalled=true;
             lastLogoMode=null;
             applyResponsiveLogoSizing();
-            if(map.getLayer?.(dotId)){if(includeMarket)map.setFilter?.(dotId,['==',['get','name'],NORYANGJIN_MARKET.name]);else map.setLayoutProperty?.(dotId,'visibility','none');}
+            if(map.getLayer?.(dotId))map.setLayoutProperty?.(dotId,'visibility','none');
             map.on?.('click',FEATURED_PLACES_LOGOS,openFeature);
             map.on?.('mouseenter',FEATURED_PLACES_LOGOS,hover);
             map.on?.('mouseleave',FEATURED_PLACES_LOGOS,leave);
@@ -237,7 +248,7 @@ export function installFeaturedPlaceLabels({map,maplibregl,app}={}){
     map.off?.('resize',applyResponsiveLogoSizing);
     if(typeof window!=='undefined')window.removeEventListener?.('resize',applyResponsiveLogoSizing);
     if(logoLayerInstalled){map.off?.('click',FEATURED_PLACES_LOGOS,openFeature);map.off?.('mouseenter',FEATURED_PLACES_LOGOS,hover);map.off?.('mouseleave',FEATURED_PLACES_LOGOS,leave);}
-    for(const layer of [dotId,nameId]){
+    for(const layer of [dotId,nameId,...(includeMarket?[FEATURED_MARKET_ICON]:[])]){
       map.off?.('click',layer,openFeature);map.off?.('mouseenter',layer,hover);map.off?.('mouseleave',layer,leave);
     }
   };

@@ -42,6 +42,7 @@ test('mobile market point has official address/contact and desktop five-place co
  assert.equal(featuredPlaceCollection().features.length,5);
  const market=featuredPlaceCollection({includeMarket:true}).features.find(f=>f.properties.name==='노량진수산시장');
  assert.deepEqual(market.geometry.coordinates,[126.941373,37.515236]);
+ assert.equal(market.properties.facilityIcon,'dj912-poi-store');
  const data=placeData(NORYANGJIN_MARKET);assert.equal(data.address,'서울특별시 동작구 노들로 674');assert.equal(data.phone,'02-2254-8000');assert.equal(data.website,'https://www.susansijang.co.kr/');
  assert.match(read('src/featured-place-labels.js'),/includeMarket\?\[\.\.\.IMPORTANT_PLACES,NORYANGJIN_MARKET\]/);
 });
@@ -92,4 +93,20 @@ test('confirmed cached vehicle prefers average while waiting and fresh ETA regai
  assert.ok(Math.abs(haversineMeters(sampleBusMotion(cached,now).coordinates,sampleBusMotion(cached,now+5000).coordinates)-5*DEFAULT_BUS_SPEED_KMH/3.6)<.2);
  const fresh=addBusPrediction(m,null,now,undefined,null);assert.equal(fresh.prediction.source,'next-stop-eta');
  assert.equal(addBusPrediction({...m,atStop:true},null,now,undefined,null,{startupAverage:true}).prediction,undefined);
+});
+
+test('market uses one native facility symbol, not a second featured dot, and the native click owner is retained',async()=>{
+ const {installFeaturedPlaceLabels,FEATURED_MARKET_ICON,FEATURED_PLACES_DOTS,FEATURED_PLACES_SOURCE}=await import('../src/featured-place-labels.js');
+ const prev=globalThis.window;
+ globalThis.window={innerWidth:390,matchMedia:()=>({matches:true}),addEventListener(){},removeEventListener(){}};
+ const map=mockMap();
+ try{
+  const dispose=installFeaturedPlaceLabels({map});
+  assert.equal(map.getSource(FEATURED_PLACES_SOURCE).data.features.filter(f=>f.properties.name===NORYANGJIN_MARKET.name).length,1);
+  const layer=map.getLayer(FEATURED_MARKET_ICON);
+  assert.equal(layer.type,'symbol');assert.deepEqual(layer.layout['icon-image'],['get','facilityIcon']);
+  assert.deepEqual(layer.filter,['==',['get','name'],NORYANGJIN_MARKET.name]);
+  assert.deepEqual(map.getLayer(FEATURED_PLACES_DOTS).filter,['!=',['get','name'],NORYANGJIN_MARKET.name]);
+  dispose();
+ }finally{if(prev===undefined)delete globalThis.window;else globalThis.window=prev;}
 });

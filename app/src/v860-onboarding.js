@@ -258,7 +258,7 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
     visualPane.dataset.direction=direction;
     visualPane.classList.remove('dj860-entering');if(animate){void visualPane.offsetWidth;visualPane.classList.add('dj860-entering');}
     copy.dataset.direction=direction;
-    copy.innerHTML=`<h1 id="dj860-title" tabindex="-1">${escapeHtml(slide.title)}</h1>
+    copy.innerHTML=`<h1 id="dj860-title">${escapeHtml(slide.title)}</h1>
       <p class="dj860-description" id="dj860-description">${escapeHtml(slide.description)}</p>
       <ul class="dj860-points">${slide.points.map(point=>`<li><span aria-hidden="true">✓</span><span>${escapeHtml(point)}</span></li>`).join('')}</ul>
       <p class="dj860-note">${escapeHtml(slide.note)}</p>
@@ -316,7 +316,7 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
     opened=true;render(0,'next',false);app.dataset.dj860OnboardingOpen='true';
     markGuideAutoShown();
     if(!auto)overlay.dataset.dj860Manual='true';else delete overlay.dataset.dj860Manual;
-    win.requestAnimationFrame?.(()=>overlay.querySelector('#dj860-title')?.focus?.({preventScroll:true}));
+    win.requestAnimationFrame?.(()=>{if(opened)overlay.focus?.({preventScroll:true});});
   }
   function transitionSlide(target,direction='next'){
     if(!opened||target<0||target>=ONBOARDING_SLIDES.length||target===index)return;
@@ -421,8 +421,8 @@ export function installV860Onboarding({app=document.getElementById('app'),doc=ap
       const items=[...overlay.querySelectorAll('button:not([disabled]):not([hidden])')];
       if(!items.length)return;
       const first=items[0],last=items.at(-1);
-      if(event.shiftKey&&doc.activeElement===first){event.preventDefault();last.focus();}
-      else if(!event.shiftKey&&doc.activeElement===last){event.preventDefault();first.focus();}
+      if(event.shiftKey&&(doc.activeElement===first||doc.activeElement===overlay)){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&(doc.activeElement===last||doc.activeElement===overlay)){event.preventDefault();first.focus();}
     }
   }
   let swipeClickUntil=0;

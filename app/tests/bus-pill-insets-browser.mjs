@@ -25,13 +25,13 @@ for(const engine of [chromium,webkit]){
        const c=rect(card);
        if(!inside(s,c,0))failures.push('card outside sheet');
        const cs=getComputedStyle(card);
-       if(parseFloat(cs.paddingLeft)<12||parseFloat(cs.paddingRight)<12||parseFloat(cs.borderTopLeftRadius)<30)failures.push('capsule padding/radius');
+       if(parseFloat(cs.paddingLeft)<8||parseFloat(cs.paddingRight)<8||parseFloat(cs.borderTopLeftRadius)!==14)failures.push('compact card padding/radius');
        const walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);let text;
        while((text=walker.nextNode())){
         const range=document.createRange();range.selectNodeContents(text);
         for(const r of range.getClientRects())if(!inside(c,r,5))failures.push('text outside safe card bounds: '+text.textContent);
        }
-       for(const x of card.querySelectorAll('.transport-arrival-main,.transport-arrival-main>strong,.transport-arrival-main>small,.transport-arrival-time,.dj875-stop-count')){
+       for(const x of card.querySelectorAll('.transport-arrival-main>strong,.transport-arrival-main>small,.transport-arrival-time,.dj875-stop-count')){
         if(x.scrollWidth>x.clientWidth+2)failures.push('horizontal clipping: '+x.textContent);
        }
       }

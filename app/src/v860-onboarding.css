@@ -279,5 +279,6 @@ html body #app#app#app .dj860-onboarding .dj860-actions {
   }
 }
 
-/* Phone onboarding heading receives programmatic focus for screen readers. */
-html:is([data-dj-platform="ios-pwa"],[data-dj-platform="android"]) body #app .dj860-onboarding #dj860-title:focus {outline:none!important;box-shadow:none!important;}
+/* Dialog itself receives programmatic focus; heading is not a focus target.
+   Actual controls retain their keyboard focus indicators. */
+#app #dj860-onboarding:focus {outline:none!important;box-shadow:none!important;}
